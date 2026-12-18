@@ -22,7 +22,8 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `src/baseUI.ts` | Basemap tools, layer stack and feature inspector |
 | `src/vehicles.ts` | Vehicle illustrations, departure scheduling and motion along the rendered tracks |
 | `src/ui.ts` | Controls, icons, route list, sidebar editors, route previews and shortcuts |
-| `src/app.ts` | Pointer, keyboard and touch handling, sidebar state, selection, history, dialogs and storage |
+| `src/contextMenu.ts` | Right-click menus for the map, routes, stops, zones, labels, basemap features and drawing in progress |
+| `src/app.ts` | Pointer, keyboard and touch handling, context menu actions, sidebar state, selection, history, dialogs and storage |
 | `src/files.ts` | Local GTFS ZIP import and SVG, PNG and JPEG output |
 | `build.mjs` | esbuild browser bundle, licenses and standalone HTML generation |
 | `serve.mjs` | Optional local server for the separate files |
@@ -39,6 +40,21 @@ The left sidebar switches between the network or route navigator and a single in
 The lower-right **Grid** button opens a [compact grid panel](grid-controls.png) directly above the button. It keeps the active sidebar editor and drawing draft intact. Grid size, Show grid and Snap to grid share their values with **Map settings**. The controls stay mounted during map redraws so the slider retains focus throughout a drag. Escape closes the grid panel first and returns focus to the button. Clicking outside or tabbing away also closes it.
 
 Valid edits to existing items apply immediately. Consecutive keystrokes in a field share an undo step. Undo and redo rebuild the editor against the restored project. Done, Back and Escape return to the list. Draw route enters drawing mode immediately. The optional sidebar fields set initial properties until the first point creates the route. Leaving the tool before that point creates no route. Subsequent points save individually. Service zones and basemap features use temporary points with undo and redo until Finish, Enter or double-click. Clicking the first vertex closes a polygon. Escape discards unfinished shapes. New text labels and landmarks keep their drafts until submitted. Project operations, export and help still use dialogs.
+
+## Context menus
+
+Right-click the map or an item in network view to open a menu at the pointer. Control-click works on a Mac. On touch screens press and hold for about half a second. Shift F10 or the Menu key opens the menu for the selection, or for the middle of the map when nothing is selected. Arrow keys, Home and End move through the items. Escape closes the menu and returns focus to the map. Right-clicking an item selects it but leaves the sidebar on the list until an action needs an editor. Each action records a single undo step.
+
+- **Map**: Start route here, Start zone here, Add label here and Add landmark here begin at the clicked grid point. Center here, Zoom in, Zoom out and Fit map adjust the camera. Show grid and Snap to grid share their state with the Grid panel. A shortcut to Basemap & layers follows. Exit tool appears while a tool other than Select & pan is active.
+- **Route**: Edit route, Add stop here, Add bend here, Extend start or end, Open in route view, Duplicate, Add variant, Hide route and Delete route. Add stop here inserts a stop at the nearest grid point on the clicked segment and opens its editor. A route badge adds Reset badge position and Hide route badges.
+- **Stop** or **stop label**: Edit stop, Extend for each route that ends there, Show or hide label, Reset label position, Duplicate label, Convert to bend and Delete stop. A bend offers Convert to stop and Delete bend.
+- **Service zone**: Edit zone, Remove corner on a vertex, Duplicate, Duplicate label, Hide zone and Delete zone.
+- **Label or landmark**: Edit, Show or hide name for landmarks, Duplicate and Delete.
+- **Basemap feature**: Edit, Bring to front, Bring forward, Send backward, Send to back, Reverse path for line features, Duplicate, Include in exports, Lock, Hide and Delete. Remove vertex appears on a vertex handle and Add vertex here on a plus handle. Locking or hiding points to Basemap & layers, where the feature can be restored.
+- **Drawing**: While a route, zone or basemap shape is in progress the menu offers Finish, Undo last point, Next point is a bend or Snap vertices to grid, and Exit or Discard.
+- **Also here** lists up to four other editable objects under the pointer, such as routes that share a corridor or a park beneath a line. Choose one to switch the menu to it.
+
+Items show their keyboard shortcuts. Items that would change a hidden or locked layer are disabled, and items on a hidden or locked layer cannot be targeted. Route view offers only camera controls and Back to network.
 
 ## Project data
 
@@ -75,6 +91,8 @@ The editor stores projects in browser local storage under `transit-map-v1:<id>`.
 ## Verification
 
 Run `pnpm test` for geometry and model checks. For browser regression testing, open the standalone HTML in a fresh browser profile. Compare the initial screen with [the desktop preview](preview.png). Draw a route, add a bend, join a shared stop, duplicate a route, edit the service metadata and use undo and redo. Add a variant and skip a stop. Check both straight-line orientations. Change the style, place a landmark, resize a label and export the SVG, PNG and JPEG. Reload the page, then reopen a downloaded JSON project. Use a small GTFS ZIP to check stop ordering and map alignment.
+
+Right-click empty map, a route, a shared stop, a zone, a landmark and a basemap feature. Add a stop and a bend from the route menu, reorder and lock a feature, then undo each step. Open the menu with Shift F10 on a selected stop and move through it with the arrow keys. Press and hold on a touch screen and check that a short tap still selects and a drag still pans.
 
 Also verify a saved map without a feature array. Move a river vertex, insert and remove a point, reposition a curved label, change layer order and verify lock and export behavior. Switch presets after customizing one, then switch back. Check both dark switches, animated vehicle colors, the three-vehicle limit and reduced motion. Repeat drawing and editing with a narrow viewport.
 

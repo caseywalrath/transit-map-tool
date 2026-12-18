@@ -16,7 +16,7 @@ const mini:Record<Kind,string>={
   Path:'<path d="M1 18L10 6L20 14L27 4" stroke="#768cb7" stroke-width="3"/>',
   Polygon:'<path d="M3 13L10 3L25 7L20 20H7Z" fill="#fac6da" stroke="#e98cac" stroke-width="2"/>'
 }
-function glyph(k:Kind){
+export function glyph(k:Kind){
   return `<svg width="28" height="24" viewBox="0 0 28 24" fill="none" stroke-linejoin="round">${mini[k]}</svg>`
 }
 const tool=(k:Kind,disabled:boolean)=>`<button type="button" data-act="terrain" data-kind="${k}" ${disabled?'disabled':''}>${glyph(k)}${k}</button>`

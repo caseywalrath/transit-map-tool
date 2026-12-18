@@ -10,6 +10,7 @@ import {layout,rounded,nearest,snap,elbow,coord,type Drawing} from './geometry.t
 import {drawNote,artwork,grid,tileLayer,esc,fontFace,badgeOffset,drawZone,type Camera,type Selection} from './render.ts'
 import {modePanel,modePreview,vehicleIcon,styleCards,symbols,typeForm,icon,btn,item,sep,badge,header,side,tools,type Tool,toolRow,help,field,routeForm,zoneForm,toggle,inspectorForm,routeSample,routeActions} from './ui.ts'
 import {exportMap,readFeed} from './files.ts'
+import {contextMenu,resolve,type Draft,type MenuTarget} from './contextMenu.ts'
 
 const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id)! as T
 const svg=document.querySelector<SVGSVGElement>('#canvas')!
@@ -43,6 +44,10 @@ let undo:Project[]=[],redo:Project[]=[]
 let camera:Camera={center:pt(504,312),w:0,h:0,scale:1},base=1
 let tipTimer=0,toastTimer=0,saveTimer=0,space=false
 let modalSave:(data:FormData)=>void
+// An open context menu: its target, the map point and the screen point it was opened at.
+type Context={t?:Target,q:XY,x:number,y:number}
+let ctx:Context|undefined,last:Context|undefined,menuAt=0,pressTimer=0
+const mac=/Mac|iPhone|iPad/.test(navigator.platform)
 function toast(message:string){
   $('toast').textContent=message
   clearTimeout(toastTimer)
@@ -490,10 +495,11 @@ function copyLabel(id:string){
   const copy:Note={...position,id:uid(),text:source.name,size:source.size||14,color:z?.color||themeFor(p).ink,font:source.font,bold:source.bold}
   checkpoint();p.notes.push(copy);editNote(copy,copy);changed()
 }
-function closeMenu(){menu.innerHTML='';hideTip()}
+function closeMenu(){menu.innerHTML='';menu.className='';menu.removeAttribute('role');ctx=undefined;hideTip()}
 function popup(body:string,target:HTMLElement){
   const rect=target.getBoundingClientRect()
   const x=rect.left,y=rect.bottom+6
+  menu.className='';menu.removeAttribute('role')
   menu.innerHTML=body
   const mw=menu.offsetWidth,mh=menu.offsetHeight
   menu.style.left=clamp(x,8,innerWidth-mw-8)+'px'
@@ -815,8 +821,10 @@ document.addEventListener('click',e=>{
   if(!el)return
   const act=el.dataset.act!,id=el.closest<HTMLElement>('[data-id]')?.dataset.id||''
   const r=route(id),z=chosenZone(id)
+  last=ctx
   closeMenu()
   if(act.startsWith('tool-')){use(act.slice(5) as Tool);return}
+  if(act.startsWith('ctx-')){contextAction(act,el,e.detail===0);return}
   if(['load','import'].includes(act))dialog.close()
   switch(act){
     case 'back':backToList();break
@@ -1025,8 +1033,9 @@ type Drag={start:XY,client:XY,center:XY,moving:boolean,pan:boolean,target?:Targe
 let drag:Drag|undefined
 const fingers=new Map<number,XY>()
 let pinch=0
-function pick(e:MouseEvent):Target|undefined{
-  const el=(e.target as Element).closest<SVGElement>('[data-kind],[data-hit]')
+function pick(e:MouseEvent){return pickAt(e.target as Element)}
+function pickAt(target:Element):Target|undefined{
+  const el=target.closest<SVGElement>('[data-kind],[data-hit]')
   if(el?.dataset.hit)return {kind:'route',id:el.dataset.hit,i:0}
   if(el){
     const id=el.dataset.id!
@@ -1072,10 +1081,165 @@ function moveAlong(f:Feature,q:XY){
   setRange('position',f.position);setRange('offset',f.label.y)
 }
 function fingerGap(){const [a,b]=[...fingers.values()];return length(minus(a,b))}
+
+// Context menus
+function drafting():Draft|undefined{
+  if(shape)return {kind:'shape',obj:shape,ready:shape.points.length>=minimum(shape.kind),undo:shape.points.length>0}
+  if(tool==='zone'&&zoneDraft)return {kind:'zone',obj:zoneDraft,ready:zoneDraft.points.length>=3,undo:zoneDraft.points.length>0}
+  const r=tool==='line'?route():undefined
+  if(r)return {kind:'route',obj:r,ready:!pending,undo:!pending&&undo.length>0,bend:nextBend}
+}
+// Everything editable under the pointer, so stacked routes and shapes stay reachable.
+function underPointer(x:number,y:number,skip=''):MenuTarget[]{
+  const seen=new Set([skip]),list:MenuTarget[]=[]
+  for(const el of document.elementsFromPoint(x,y)){
+    if(!svg.contains(el))continue
+    const t=pickAt(el),o=t&&resolve(p,t)
+    if(!o||seen.has(o.obj.id))continue
+    seen.add(o.obj.id);list.push({kind:o.type,id:o.obj.id,i:0})
+  }
+  return list.slice(0,4)
+}
+function openContext(t:Target|undefined,x:number,y:number,keyboard=false){
+  clearTimeout(pressTimer);drag=undefined;hideTip()
+  const draft=drafting()
+  const o=t&&!single()&&!draft?resolve(p,t):undefined
+  if(!o)t=undefined
+  // Select the item, as a click would, but keep the sidebar on the list until an action needs it.
+  if(t&&!editor?.submit){
+    if(editor?.id&&editor.id!==o!.obj.id)closeEditor()
+    sel=t;corner=t.kind==='corner'?t.i:-1
+    render()
+  }
+  const others=keyboard||draft||single()?[]:underPointer(x,y,o?.obj.id)
+  const body=contextMenu(p,d,t,{single:single(),tool,draft,others})
+  menu.className='ctx';menu.setAttribute('role','menu');menu.setAttribute('aria-label',o?'Item actions':'Map actions')
+  menu.tabIndex=-1;menu.innerHTML=body
+  const mw=menu.offsetWidth,mh=menu.offsetHeight
+  const left=clamp(x+mw>innerWidth-8?x-mw:x,8,innerWidth-mw-8),top=clamp(y+mh>innerHeight-8?y-mh:y,8,innerHeight-mh-8)
+  menu.style.left=left+'px';menu.style.top=top+'px'
+  menu.style.transformOrigin=`${x>left+mw/2?'right':'left'} ${y>top+mh/2?'bottom':'top'}`
+  ctx={t,q:place({clientX:x,clientY:y}),x,y}
+  const first=menu.querySelector<HTMLButtonElement>('button:enabled')
+  if(keyboard&&first)first.focus({preventScroll:true})
+  else menu.focus({preventScroll:true})
+}
+function screenPoint(q:XY){
+  const r=svg.getBoundingClientRect()
+  return pt(clamp(r.left+r.width/2+(q.x-camera.center.x)*camera.scale,r.left+8,r.right-8),clamp(r.top+r.height/2+(q.y-camera.center.y)*camera.scale,r.top+8,r.bottom-8))
+}
+// Shift F10 or the Menu key opens the menu for the selection, or for the middle of the map.
+function keyboardMenu(){
+  const t=sel&&!single()?{i:0,...sel} as Target:undefined
+  const o=t&&resolve(p,t)
+  let q=camera.center
+  if(o?.type==='stop')q=o.obj
+  if(o?.type==='note')q=o.obj
+  if(o?.type==='zone')q=mean(o.obj.points)
+  if(o?.type==='feature')q=t!.kind==='corner'?o.obj.points[t!.i]:mean(o.obj.points)
+  if(o?.type==='route'){const s=d.segments.get(o.obj.id)?.[0];if(s)q=mean([s.a,s.b])}
+  const at=screenPoint(q)
+  openContext(o?t:undefined,at.x,at.y,true)
+}
+// Rebuild an open editor or layer list after a menu action changes what it shows.
+function refresh(id:string){
+  if(editor?.id===id)swapPanel(()=>edit(id))
+  else if(editor?.reopen===baseSettings)swapPanel(baseSettings)
+}
+function addStopOnRoute(q:XY,id:string){
+  if(!editable('transit'))return
+  const seg=segmentAt(q,id)
+  if(!seg)return
+  const pos=gridPoint(seg.pos)
+  if(seg.r.stops.some(k=>length(minus(stop(k)!,pos))<.01)){toast('Choose a point between stops');return}
+  const old=p.stops.find(s=>!s.bend&&length(minus(s,pos))<.01)
+  checkpoint()
+  const s=old||stopAt(pos,'Stop '+(1+p.stops.filter(s=>!s.bend).length))
+  if(!old)p.stops.push(s)
+  seg.r.stops.splice(seg.index,0,s.id)
+  editStop(s);changed(s.id)
+}
+function reorder(f:Feature,to:string){
+  const i=p.features.indexOf(f),j={front:0,forward:i-1,backward:i+1,back:p.features.length-1}[to]
+  if(j===undefined||j<0||j>=p.features.length||j===i)return
+  checkpoint();p.features.splice(i,1);p.features.splice(j,0,f);refresh(f.id);changed()
+}
+function contextAction(act:string,el:HTMLElement,keyboard:boolean){
+  const c=last
+  if(!c)return
+  const id=el.closest<HTMLElement>('[data-id]')?.dataset.id||'',i=Number(el.dataset.i)
+  const f=terrain(id),s=stop(id),r=route(id),z=chosenZone(id),n=p.notes.find(k=>k.id===id)
+  switch(act){
+    case 'ctx-edit':edit(id);break
+    case 'ctx-pick':openContext({kind:el.dataset.target!,id,i:0},c.x,c.y,keyboard);break
+    case 'ctx-route':
+      use('line')
+      if(tool==='line'&&pending)placeStop(c.q,undefined,false,false)
+      break
+    case 'ctx-zone':
+      use('zone')
+      if(zoneDraft){zoneDraft.points.push(gridPoint(c.q));render()}
+      break
+    case 'ctx-label':case 'ctx-landmark':
+      if(editable('labels'))editNote(gridPoint(c.q),undefined,act==='ctx-landmark')
+      break
+    case 'ctx-center':camera.center=c.q;draw();break
+    case 'ctx-zoom-in':zoom(1.5,c.q);break
+    case 'ctx-zoom-out':zoom(1/1.5,c.q);break
+    case 'ctx-add-stop':addStopOnRoute(c.q,id);break
+    case 'ctx-add-bend':
+      if(editable('transit')&&insertBend(c.q,{kind:'route',id,i:0}))changed()
+      break
+    case 'ctx-hide-badge':if(r){checkpoint();r.hideCode=true;refresh(id);changed()}break
+    case 'ctx-reset-badge':if(r){checkpoint();r.badges[i]=pt();changed()}break
+    case 'ctx-stop-label':
+      if(s){checkpoint();s.hidden=!s.hidden;if(!s.hidden)p.labels=true;refresh(id);changed()}
+      break
+    case 'ctx-zone-vertex':
+      if(z&&z.points.length>3){checkpoint();z.points.splice(i,1);changed()}
+      break
+    case 'ctx-note-name':if(n){checkpoint();n.hidden=!n.hidden;refresh(id);changed()}break
+    case 'ctx-order':if(f)reorder(f,el.dataset.to!);break
+    case 'ctx-reverse':
+      if(f){checkpoint();f.points.reverse();f.position=100-f.position;refresh(id);changed()}
+      break
+    case 'ctx-add-vertex':if(f){checkpoint();addVertex({kind:'midpoint',id,i},c.q);changed()}break
+    case 'ctx-drop-vertex':if(f){corner=i;dropVertex(f)}break
+    case 'ctx-export':if(f){checkpoint();f.exported=!f.exported;refresh(id);changed()}break
+    case 'ctx-feature-lock':case 'ctx-feature-hide':{
+      if(!f)break
+      const lock=act==='ctx-feature-lock'
+      checkpoint()
+      if(lock)f.locked=true
+      else f.visible=false
+      if(editor?.id===id)closeEditor()
+      sel=undefined;corner=-1;refresh(id)
+      toast(`${f.name} ${lock?'locked':'hidden'}. Find it in Basemap & layers.`)
+      changed();break
+    }
+  }
+}
+// Arrow keys move through the menu. Other keys close it and keep their usual meaning.
+menu.addEventListener('keydown',e=>{
+  if(!ctx)return
+  const items=[...menu.querySelectorAll<HTMLButtonElement>('button:enabled')]
+  const at=items.indexOf(document.activeElement as HTMLButtonElement)
+  const move=(to:number)=>{e.preventDefault();e.stopPropagation();items[(to+items.length)%items.length]?.focus()}
+  if(e.key==='ArrowDown')move(at+1)
+  else if(e.key==='ArrowUp')move(at<0?-1:at-1)
+  else if(e.key==='Home')move(0)
+  else if(e.key==='End')move(-1)
+  else if(e.key==='Escape'||e.key==='Tab'){e.preventDefault();e.stopPropagation();closeMenu();svg.focus({preventScroll:true})}
+  else if(e.key==='Enter'||e.key===' ')e.stopPropagation()
+  else if(!['Shift','Control','Alt','Meta'].includes(e.key)){closeMenu();svg.focus({preventScroll:true})}
+})
+menu.addEventListener('contextmenu',e=>e.preventDefault())
 svg.addEventListener('pointerdown',e=>{
   document.body.classList.remove('opened')
   if(inspector.contains(document.activeElement)||gridDock.contains(document.activeElement))svg.focus({preventScroll:true})
-  if(e.button===2)return
+  clearTimeout(pressTimer)
+  // Control-click opens the context menu on a Mac.
+  if(e.button===2||mac&&e.ctrlKey&&e.pointerType==='mouse')return
   e.preventDefault()
   svg.setPointerCapture(e.pointerId)
   const client=pt(e.clientX,e.clientY)
@@ -1085,6 +1249,11 @@ svg.addEventListener('pointerdown',e=>{
   const original=target&&dragPoint(target)
   const pan=e.button===1||space||single()||tool==='pointer'&&(!original||!!editor?.submit)
   drag={start:place(e),client,center:camera.center,moving:false,pan,target,original:original&&pt(original.x,original.y)}
+  // Press and hold stands in for a right-click on touch screens.
+  if(e.pointerType!=='mouse')pressTimer=window.setTimeout(()=>{
+    if(!drag||drag.moving||fingers.size!==1)return
+    fingers.clear();menuAt=performance.now();openContext(target,client.x,client.y)
+  },550)
 })
 svg.addEventListener('pointermove',e=>{
   const client=pt(e.clientX,e.clientY)
@@ -1099,6 +1268,7 @@ svg.addEventListener('pointermove',e=>{
   const delta=minus(client,drag.client)
   if(!drag.moving&&length(delta)<4)return
   const t=drag.target
+  clearTimeout(pressTimer)
   if(!drag.moving){
     if(!drag.pan&&tool==='pointer'&&t&&drag.original){
       if(editor?.id&&editor.id!==t.id)closeEditor()
@@ -1144,9 +1314,10 @@ svg.addEventListener('pointermove',e=>{
     draw()
   }else preview(q,e.shiftKey,e.altKey)
 })
-svg.addEventListener('pointercancel',e=>{fingers.delete(e.pointerId);drag=undefined})
+svg.addEventListener('pointercancel',e=>{clearTimeout(pressTimer);fingers.delete(e.pointerId);drag=undefined})
 svg.addEventListener('pointerleave',()=>{if(!drag)preview()})
 svg.addEventListener('pointerup',e=>{
+  clearTimeout(pressTimer)
   fingers.delete(e.pointerId)
   const prev=drag;drag=undefined
   if(!prev)return
@@ -1210,13 +1381,15 @@ svg.addEventListener('dblclick',e=>{
 })
 svg.addEventListener('contextmenu',e=>{
   e.preventDefault()
-  if(tool==='line'||tool==='zone'||tool==='terrain'){finish();return}
-  const t=pick(e);if(t&&!single()&&!editor?.submit)edit(t.id)
+  // A key press or a long touch already opened the menu.
+  if(performance.now()-menuAt<600||drag?.moving)return
+  openContext(pick(e),e.clientX,e.clientY)
 })
 svg.addEventListener('wheel',e=>{
   e.preventDefault();closeMenu();zoom(Math.exp(-clamp(e.deltaY,-150,150)*.0019),place(e))
 },{passive:false})
 window.addEventListener('keydown',e=>{
+  if(ctx&&e.key==='Escape'){e.preventDefault();closeMenu();svg.focus({preventScroll:true});return}
   if(!gridPanel.hidden&&e.key==='Escape'){
     e.preventDefault();showGridPanel(false);gridButton.focus({preventScroll:true});return
   }
@@ -1224,6 +1397,9 @@ window.addEventListener('keydown',e=>{
   if(!dialog.open&&editor&&e.key==='Escape'){e.preventDefault();backToList();return}
   if(dialog.open||e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return
   const key=e.key.toLowerCase(),ctrl=e.ctrlKey||e.metaKey
+  if((key==='contextmenu'||e.shiftKey&&key==='f10')&&(e.target===svg||e.target===document.body)){
+    e.preventDefault();menuAt=performance.now();keyboardMenu();return
+  }
   if(inspector.contains(e.target as Node)&&(key===' '||key==='enter'))return
   if(ctrl){
     if(['s','z','y','d'].includes(key))e.preventDefault()

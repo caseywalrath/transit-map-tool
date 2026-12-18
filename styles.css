@@ -368,6 +368,32 @@ p{font-size:13.5px;line-height:1.55;color:#5c6980;margin:10px 0}
 .paletteEdit input{height:24px;width:100%;display:block}
 #inspector .customize select{padding:5px;font-size:13px}
 @media(max-height:860px){.foot{gap:0;padding-block:6px}.footrow,.footrow>button:not(.switch){height:36px}.entry{height:55px}.section{padding-block:12px}}
+/* Context menus share the popup surface with the project menu. */
+#menu.ctx{min-width:232px;max-width:min(300px,96vw);padding:5px;border-radius:13px;animation:ctx-in .12s ease-out}
+#menu:focus{outline:none}
+@keyframes ctx-in{from{opacity:0;transform:scale(.96)}}
+.ctxBody{display:contents}
+.ctx .item{flex:none;height:33px;min-height:33px;padding:0 9px;gap:10px;font-size:13px;font-weight:580;border-radius:7px}
+.ctx .item:focus-visible{outline:none;background:#f1f3f9;color:var(--ink);box-shadow:inset 0 0 0 2px #c6bcff}
+.ctx .item[data-danger]:is(:hover,:focus-visible){background:#fff1f3}
+.itemText{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.ctx kbd{background:none;padding:0 0 0 14px;color:#98a1b4;font-size:11.5px;font-weight:600;letter-spacing:0}
+.ctx .tick{display:grid;place-items:center;width:16px;height:16px}
+.ctx .tick svg,.ctx .item[aria-checked=true]>svg:first-child{color:var(--violet)}
+.ctx hr{margin:5px 4px}
+.ctx .menu-title{padding:6px 7px 9px;gap:10px;min-width:0}
+.ctx .menuText{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
+.ctx .menu-title strong{font-size:13.5px;font-weight:740;letter-spacing:-.3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ctx .menu-title small{font-size:11.5px;font-weight:540;color:var(--muted)}
+.ctx .menu-title .badge{width:auto;min-width:28px;height:28px;padding:0 5px;border-radius:8px}
+.ctx .menu-title .swatch{width:28px;height:28px;border-radius:8px}
+.ctxMark{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:8px;background:var(--gray);color:#59657d}
+.ctxMark>svg[width="28"]{width:22px;height:19px}
+.menu-label{font-size:11px;font-weight:680;color:var(--muted);padding:4px 9px 3px;letter-spacing:.3px;text-transform:uppercase}
+.ctx .item :is(.badge,.swatch,.ctxMark){width:auto;min-width:20px;height:20px;padding:0 3px;border-radius:6px;font-size:10.5px!important;border-width:1.5px}
+.ctx .item .ctxMark{width:20px;padding:0}
+.ctx .item .ctxMark svg{width:14px;height:14px}
+.ctx .item .ctxMark>svg[width="28"]{width:17px;height:15px}
 /* Editor color scheme is independent of the exported map. */
 :root.dark{color-scheme:dark;--surface:#192235;--panel:#222e44;--ink:#edf1fc;--muted:#a6b3cb;--rule:#334159;--gray:#26334b;--violet:#b69aff;--soft:#382f61;color:var(--ink)}
 .dark :is(body,aside,.foot,dialog,.float,#guide:not(:empty),#menu,.outline,.tabs .on){background:var(--surface);border-color:var(--rule)}
@@ -388,3 +414,7 @@ p{font-size:13.5px;line-height:1.55;color:#5c6980;margin:10px 0}
 .dark .panelBody{scrollbar-color:#43516a transparent}
 .dark .item[data-danger],.dark .item[data-danger] svg{color:#ff8097}
 .dark dialog::backdrop{background:#08112288}
+.dark .ctx kbd{background:none;color:#8190aa}
+.dark .ctxMark{background:var(--panel);color:#c0cce2}
+.dark .ctx .item:focus-visible{background:var(--panel);color:var(--ink);box-shadow:inset 0 0 0 2px #5d4ba8}
+.dark .ctx .item[data-danger]:is(:hover,:focus-visible){background:#3a2233}

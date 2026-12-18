@@ -4,7 +4,8 @@ import {
   TrainFront,TramFront,Ship,Map,Magnet,Settings2,HelpCircle,X,Check,Trash2,Copy,Pencil,
   FilePlus2,FolderOpen,Upload,FileJson,Keyboard,PanelLeft,Waypoints,MoveRight,MoveLeft,
   ArrowRight,Layers,RotateCcw,Grip,SquareDashed,Network,ArrowLeft,Focus,LocateFixed,
-  Circle,MousePointerClick,FileImage,TrainFrontTunnel,GitFork,MapPin,CornerDownLeft,Grid2X2,Pipette
+  Circle,MousePointerClick,FileImage,TrainFrontTunnel,GitFork,MapPin,CornerDownLeft,Grid2X2,Pipette,
+  ZoomIn,ZoomOut,BringToFront,SendToBack
 } from 'lucide'
 import {esc,sign,stopSymbol} from './render.ts'
 import {sprite} from './vehicles.ts'
@@ -19,7 +20,8 @@ const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,m
   folder:FolderOpen,upload:Upload,json:FileJson,keyboard:Keyboard,sidebar:PanelLeft,waypoints:Waypoints,forward:MoveRight,
   backward:MoveLeft,arrow:ArrowRight,layers:Layers,reset:RotateCcw,grid:Grip,dashed:SquareDashed,network:Network,
   back:ArrowLeft,focus:Focus,locate:LocateFixed,ring:Circle,click:MousePointerClick,image:FileImage,branch:GitFork,
-  pin:MapPin,enter:CornerDownLeft,squares:Grid2X2,pipette:Pipette}
+  pin:MapPin,enter:CornerDownLeft,squares:Grid2X2,pipette:Pipette,
+  'zoom-in':ZoomIn,'zoom-out':ZoomOut,'to-front':BringToFront,'to-back':SendToBack}
 export function icon(name:string,size=18){
   if(name==='saved')return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 19a7 7 0 1 1 7.8-10.1A5.1 5.1 0 1 1 17 19H7.5Z"/><path d="m8.5 12.7 2.3 2.3 4.5-4.6"/></svg>`
   if(name==='strip')return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 12H9M15 12h3"/><circle cx="3.5" cy="12" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="20.5" cy="12" r="2.5"/></svg>`
@@ -182,5 +184,6 @@ export function styleCards(p:Project){
 }
 export const help=`<div class="shortcuts">${Object.values(tools).map(([name,key])=>`<div>${name}<kbd>${key}</kbd></div>`).join('')}
 <div>Pan with any tool<kbd>Space + drag</kbd></div><div>Zoom<kbd>Scroll</kbd></div><div>Fit map<kbd>0</kbd></div><div>Finish drawing<kbd>Enter</kbd></div><div>Exit tool<kbd>Esc</kbd></div>
-<div>Draw a bend<kbd>Alt + click</kbd></div><div>Flip the bend<kbd>Shift</kbd></div><div>Undo / redo<kbd>Ctrl Z / Ctrl Y</kbd></div></div>
-<p>Drag empty space to pan. Drag a segment with Bend route to shape it. Select a label and drag its corner to resize.</p>`
+<div>Draw a bend<kbd>Alt + click</kbd></div><div>Flip the bend<kbd>Shift</kbd></div><div>Undo / redo<kbd>Ctrl Z / Ctrl Y</kbd></div>
+<div>Item and map actions<kbd>Right-click</kbd></div><div>Actions for the selection<kbd>Shift F10</kbd></div></div>
+<p>Drag empty space to pan. Drag a segment with Bend route to shape it. Select a label and drag its corner to resize. Right-click, or press and hold on touch screens, for actions on an item or the map.</p>`
