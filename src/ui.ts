@@ -1,21 +1,21 @@
 import {
   Lock,LockOpen,ChevronUp,ArrowLeftRight,Moon,MousePointer2,Spline,Palette,Route as Line,CircleDot,Type,Pentagon,Eraser,Undo2,Redo2,Cloud as CloudCheck,CloudOff,
   Save,Download,ChevronDown,ChevronRight,Plus,Minus,Maximize,Eye,EyeOff,Ellipsis,BusFront,
-  TrainFront,TramFront,Ship,Map,Magnet,Settings2,HelpCircle,X,Check,Trash2,Copy,Pencil,
+  Map,Magnet,Settings2,HelpCircle,X,Check,Trash2,Copy,Pencil,
   FilePlus2,FolderOpen,Upload,FileJson,Keyboard,PanelLeft,Waypoints,MoveRight,MoveLeft,
   ArrowRight,Layers,RotateCcw,Grip,SquareDashed,Network,ArrowLeft,Focus,LocateFixed,
-  Circle,MousePointerClick,FileImage,TrainFrontTunnel,GitFork,MapPin,CornerDownLeft,Grid2X2,Pipette,
+  Circle,MousePointerClick,FileImage,GitFork,MapPin,CornerDownLeft,Grid2X2,Pipette,
   ZoomIn,ZoomOut,BringToFront,SendToBack,SlidersHorizontal
 } from 'lucide'
 import {esc,sign,stopSymbol} from './render.ts'
-import {sprite} from './vehicles.ts'
+import {disc} from './vehicles.ts'
 import {slider,colorField} from './baseUI.ts'
 import {fonts,landmarks,themes,themeFor,lineColor,modeStyle,dashArray,type Landmark,type ModeStyle,type MapTheme} from './styles.ts'
 import {colors} from './colorPicker.ts'
 import {type Project,type Route,type Settings,type Zone,type Lettering,serves,countStops,textColor,modes,week} from './model.ts'
 const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,moon:Moon,pointer:MousePointer2,bend:Spline,styles:Palette,landmark:MapPin,line:Line,stop:CircleDot,text:Type,zone:Pentagon,erase:Eraser,undo:Undo2,redo:Redo2,
   saved:CloudCheck,unsaved:CloudOff,save:Save,download:Download,down:ChevronDown,right:ChevronRight,add:Plus,minus:Minus,fit:Maximize,eye:Eye,hide:EyeOff,more:Ellipsis,
-  Bus:BusFront,BRT:BusFront,Rail:TrainFront,'Light rail':TramFront,Tram:TramFront,Subway:TrainFrontTunnel,Ferry:Ship,Other:Line,
+  Bus:BusFront,
   map:Map,magnet:Magnet,settings:Settings2,help:HelpCircle,close:X,check:Check,trash:Trash2,copy:Copy,edit:Pencil,new:FilePlus2,
   folder:FolderOpen,upload:Upload,json:FileJson,keyboard:Keyboard,sidebar:PanelLeft,waypoints:Waypoints,forward:MoveRight,
   backward:MoveLeft,arrow:ArrowRight,layers:Layers,reset:RotateCcw,grid:Grip,dashed:SquareDashed,network:Network,
@@ -58,7 +58,7 @@ export function side(p:Project,v:Settings,selected:string){
     return `<div class="entry ${r.visible?'':'muted'} ${selected===r.id?'active':''}" data-id="${r.id}">
       <button data-act="${type}-edit" class="entryMain" aria-label="Edit ${esc(r.name)}">
       ${route?badge(r):`<span class="swatch" style="background:${r.color}20;border-color:${r.color}"></span>`}
-      <span class="entryText"><strong>${esc(r.name)}</strong><small>${route?`${icon(r.mode,14)}${esc(r.mode)}<b>·</b>${count} stop${count===1?'':'s'}`:esc(r.type)}</small></span></button>
+      <span class="entryText"><strong>${esc(r.name)}</strong><small>${route?`${vehicleIcon(r.mode,r.color,16)}${esc(r.mode)}<b>·</b>${count} stop${count===1?'':'s'}`:esc(r.type)}</small></span></button>
       ${btn(type+'-eye',r.visible?'eye':'hide',(r.visible?'Hide ':'Show ')+r.name,'tiny')}
       ${btn(type+'-more','right',r.name+' options','tiny','',17)}
     </div>`
@@ -82,7 +82,7 @@ export function side(p:Project,v:Settings,selected:string){
   </div>`
 }
 export const field=(title:string,name:string,value:string,max=60,attr='')=>`<label>${title}<input name="${name}" value="${esc(value)}" ${name==='frequency'?'':'required'} maxlength="${max}" autocomplete="off" ${attr}></label>`
-export const vehicleIcon=(mode:string,color:string)=>`<svg class="vehicle-icon" width="40" height="26" viewBox="-20 -14 40 26" aria-hidden="true">${sprite(mode,color)}</svg>`
+export const vehicleIcon=(mode:string,color:string,size=24)=>`<svg class="vehicle-icon" width="${size}" height="${size}" viewBox="-7.4 -7.4 14.8 14.8" aria-hidden="true">${disc(mode,color)}</svg>`
 export function routeForm(r:Route,theme:MapTheme){
   return `<div class="row">${field('Code','code',r.code,5)}${field('Route name','name',r.name)}</div>
     ${colors('Line color',r.color,theme)}
