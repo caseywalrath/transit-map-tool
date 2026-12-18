@@ -65,7 +65,7 @@ function mapMenu(p:Project,c:MenuContext){
       entry('ctx-label','text','Add label here',{disabled:!labels}),entry('ctx-landmark','landmark','Add landmark here',{disabled:!labels})],
     viewItems(),
     [entry('dots','grid','Show grid',{checked:p.dots}),entry('snap','magnet','Snap to grid',{checked:p.snap})],
-    [entry('basemap','layers','Basemap & layers')])
+    [entry('basemap','layers','Layers')])
 }
 function routeMenu(p:Project,r:Route,t:MenuTarget){
   const n=r.stops.length,onLine=t.kind==='route'

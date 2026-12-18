@@ -511,7 +511,7 @@ function projectMenu(el:HTMLElement){
 }
 function editable(group:Group){
   if(canEdit(p,group))return true
-  toast('Show and unlock the layer in Basemap & layers')
+  toast('Show and unlock the layer in Layers')
   return false
 }
 function owner(id:string):Group{
@@ -632,7 +632,9 @@ function styleSettings(){
 }
 function baseSettings(){
   cancel()
-  inspect('Basemap & layers',basePanel(p),{reopen:baseSettings})
+  inspect('Layers',basePanel(p),{reopen:baseSettings,live:true,apply:(fd,t)=>{
+    if(['lat','lon','z','opacity'].includes(t.name))p.street[t.name as 'lat']=Number(fd.get(t.name))
+  }})
 }
 function newFeature(kind:Kind){
   if(p.locked?.includes('base'))return
@@ -685,24 +687,26 @@ function changeGroup(g:Group,lock:boolean){
   }
   swapPanel(baseSettings);changed()
 }
-function gridControls(id:string){
-  return `<label for="${id}">Grid size <output for="${id}" data-grid-name></output></label>
+function viewControls(id:string){
+  return `<div class="view-head"><strong>View</strong><span>Not part of exports</span></div>
+    <label for="${id}">Grid size <output for="${id}" data-grid-name></output></label>
     <input id="${id}" data-grid-size type="range" min="0" max="${gridSizes.length-1}" step="1">
     <div class="ticks" aria-hidden="true">${gridNames.map(()=>'<i></i>').join('')}</div>
     <div class="grid-ends" aria-hidden="true"><span>${gridNames[0]}</span><span>${gridNames.at(-1)}</span></div>`+
-    setting('dots','grid','Show grid',p.dots)+setting('snap','magnet','Snap to grid',p.snap)
+    setting('dots','grid','Show grid',p.dots)+setting('snap','magnet','Snap to grid',p.snap)+'<hr>'+
+    setting('vehicles','Bus','Animated vehicles',moving(p))+setting('dark-ui','sidebar','Dark interface',!!(p.darkUI??p.dark))
 }
 // Keep the lower-right controls mounted during redraws so a drag keeps its pointer and focus.
-$('bottom').innerHTML=`<div id="gridDock" class="float">
+$('bottom').innerHTML=`<div id="viewDock" class="float">
     ${btn('snap','magnet','Snap to grid','','id="snapButton"')}${sep}
-    <button id="gridButton" class="grid-btn" data-act="grid" aria-label="Grid size" aria-describedby="gridValue" aria-controls="gridPanel" aria-expanded="false">
-      ${icon('grid',17)}<span>Grid</span><span id="gridValue" data-grid-name></span>${icon('up',15)}
+    <button id="viewButton" class="view-btn" data-act="view" aria-label="View settings" aria-describedby="gridValue" aria-controls="viewPanel" aria-expanded="false">
+      ${icon('sliders',17)}<span>View</span><span id="gridValue" data-grid-name></span>${icon('up',15)}
     </button>
-    <div id="gridPanel" class="float" role="group" aria-label="Grid settings" hidden>
-      <div class="grid-body">${gridControls('gridSize')}</div>
+    <div id="viewPanel" class="float" role="group" aria-label="View settings" hidden>
+      <div class="view-body">${viewControls('gridSize')}</div>
     </div>
   </div>${btn('help','help','Keyboard shortcuts  ?','float help','',20)}`
-const gridDock=$('gridDock'),gridButton=$('gridButton'),gridPanel=$('gridPanel')
+const viewDock=$('viewDock'),viewButton=$('viewButton'),viewPanel=$('viewPanel')
 function syncGrid(){
   const name=gridName(p.grid),snapButton=$('snapButton')
   snapButton.classList.toggle('chosen',p.snap)
@@ -713,31 +717,18 @@ function syncGrid(){
     field.setAttribute('aria-valuetext',name)
   }
   for(const label of document.querySelectorAll('[data-grid-name]'))if(label.textContent!==name)label.textContent=name
-  for(const key of ['dots','snap'] as const){
-    for(const button of document.querySelectorAll(`.switch[data-act="${key}"]`))button.setAttribute('aria-checked',String(p[key]))
+  const states={dots:p.dots,snap:p.snap,labels:p.labels,codes:p.codes,vehicles:moving(p),'dark-ui':!!(p.darkUI??p.dark),street:p.street.on}
+  for(const [key,on] of Object.entries(states)){
+    for(const button of document.querySelectorAll(`.switch[data-act="${key}"]`))button.setAttribute('aria-checked',String(on))
   }
 }
-function showGridPanel(open:boolean){
-  gridPanel.hidden=!open
-  gridButton.setAttribute('aria-expanded',String(open))
+function showViewPanel(open:boolean){
+  viewPanel.hidden=!open
+  viewButton.setAttribute('aria-expanded',String(open))
   if(open){
     document.body.classList.remove('opened')
     $('gridSize').focus({preventScroll:true})
   }
-}
-function settings(){
-  inspect('Map settings',gridControls('mapGridSize')+
-    setting('labels','text','Stop and zone labels',p.labels)+setting('codes','line','Route badges',p.codes)+
-    setting('vehicles','Bus','Animated vehicles',moving(p))+(single()?'':item('basemap','layers','Basemap & layers'))+`<hr>${single()?'':item('street-settings','map','Street map settings')}${item('clear','trash','Clear map','data-danger="true"')}`,{reopen:settings})
-}
-function streetSettings(){
-  inspect('Street map',`<div class="row equal">${field('Latitude','lat',String(p.street.lat),15,'type="number" step="any" min="-85" max="85"')}${field('Longitude','lon',String(p.street.lon),15,'type="number" step="any" min="-180" max="180"')}</div>
-  ${field('Map zoom','z',String(p.street.z),2,'type="number" min="1" max="19"')}
-  <label>Opacity <output id="opacityOut">${p.street.opacity}%</output></label><input type="range" id="opacity" name="opacity" min="10" max="100" value="${p.street.opacity}">
-  <p>OpenStreetMap tiles require internet access. The map is a drawing reference and stays out of exports.</p>`,{submit:'Show map',commit:fd=>{
-    checkpoint();p.street={on:true,lat:Number(fd.get('lat')),lon:Number(fd.get('lon')),z:Number(fd.get('z')),opacity:Number(fd.get('opacity'))}
-    changed();home()
-  }})
 }
 function downloadProject(){
   const a=document.createElement('a')
@@ -811,10 +802,10 @@ document.addEventListener('pointerover',e=>{
 document.addEventListener('pointerdown',e=>{
   hideTip()
   if(!menu.contains(e.target as Node))closeMenu()
-  if(!gridDock.contains(e.target as Node)&&!gridPanel.hidden)showGridPanel(false)
+  if(!viewDock.contains(e.target as Node)&&!viewPanel.hidden)showViewPanel(false)
 })
 document.addEventListener('focusin',e=>{
-  if(!gridDock.contains(e.target as Node)&&!gridPanel.hidden)showGridPanel(false)
+  if(!viewDock.contains(e.target as Node)&&!viewPanel.hidden)showViewPanel(false)
 })
 document.addEventListener('click',e=>{
   const el=(e.target as HTMLElement).closest<HTMLElement>('[data-act]')
@@ -904,16 +895,16 @@ document.addEventListener('click',e=>{
       showVertices=!showVertices;corner=-1;el.setAttribute('aria-checked',String(showVertices));draw();break
     case 'drop-point':dropVertex(terrain(id)!);break
     case 'add-harbor':checkpoint();p.features=harborScenery();p.scenery=true;swapPanel(baseSettings);changed();break
-    case 'vehicles':checkpoint();p.vehicles=!moving(p);el.setAttribute('aria-checked',String(p.vehicles));changed();break
-    case 'dark':case 'dark-ui':case 'reset-style':{
+    case 'vehicles':checkpoint();p.vehicles=!moving(p);changed();break
+    case 'dark':case 'reset-style':
       checkpoint()
-      if(act==='dark'){
-        p.dark=!p.dark
-        
-      }else if(act==='dark-ui')p.darkUI=!(p.darkUI??p.dark)
+      if(act==='dark')p.dark=!p.dark
       else delete p.mods
       swapPanel(styleSettings);changed();break
-    }
+    case 'dark-ui':
+      checkpoint();p.darkUI=!(p.darkUI??p.dark)
+      if(editor?.reopen===styleSettings)swapPanel(styleSettings)
+      changed();break
     case 'styles':styleSettings();break
     case 'mode-styles':selectedMode='Bus';modeSettings();break
     case 'edit-mode':{
@@ -951,14 +942,17 @@ document.addEventListener('click',e=>{
     case 'out':zoom(1/1.2);break
     case 'fit':fitMap();break
     case 'actual':zoom(base/camera.scale);break
-    case 'grid':showGridPanel(gridPanel.hidden);break
+    case 'view':showViewPanel(viewPanel.hidden);break
     case 'snap':case 'dots':case 'labels':case 'scenery':case 'codes':
-      checkpoint();p[act]=!p[act]
-      inspector.querySelector(`[data-act="${act}"]`)?.setAttribute('aria-checked',String(p[act]))
+      checkpoint();p[act]=!p[act];changed();break
+    case 'street':
+      checkpoint();p.street.on=!p.street.on
+      if(editor?.reopen===baseSettings){
+        swapPanel(baseSettings)
+        inspector.querySelector('.streetFields')?.scrollIntoView({block:'nearest'})
+      }
       changed();break
-    case 'settings':settings();break
-    case 'street':checkpoint();p.street.on=!p.street.on;el.setAttribute('aria-checked',String(p.street.on));changed();break
-    case 'street-settings':streetSettings();break
+    case 'street-home':home();break
     case 'help':modal('Keyboard shortcuts',help,'',()=>{});break
   }
 })
@@ -977,7 +971,6 @@ document.addEventListener('input',e=>{
     if(!t.dataset.adjusting){checkpoint();t.dataset.adjusting='true'}
     p.grid=gridSizes[Number(t.value)];changed()
   }
-  if(t.id==='opacity')$('opacityOut').textContent=t.value+'%'
   if(t.id==='pickRoute')changeView(t.value)
   if(t.id==='layout'){v.layout=t.value as Settings['layout'];fitMap()}
   if(t.id==='sx'||t.id==='sy'){
@@ -1214,7 +1207,7 @@ function contextAction(act:string,el:HTMLElement,keyboard:boolean){
       else f.visible=false
       if(editor?.id===id)closeEditor()
       sel=undefined;corner=-1;refresh(id)
-      toast(`${f.name} ${lock?'locked':'hidden'}. Find it in Basemap & layers.`)
+      toast(`${f.name} ${lock?'locked':'hidden'}. Find it in Layers.`)
       changed();break
     }
   }
@@ -1236,7 +1229,7 @@ menu.addEventListener('keydown',e=>{
 menu.addEventListener('contextmenu',e=>e.preventDefault())
 svg.addEventListener('pointerdown',e=>{
   document.body.classList.remove('opened')
-  if(inspector.contains(document.activeElement)||gridDock.contains(document.activeElement))svg.focus({preventScroll:true})
+  if(inspector.contains(document.activeElement)||viewDock.contains(document.activeElement))svg.focus({preventScroll:true})
   clearTimeout(pressTimer)
   // Control-click opens the context menu on a Mac.
   if(e.button===2||mac&&e.ctrlKey&&e.pointerType==='mouse')return
@@ -1390,10 +1383,10 @@ svg.addEventListener('wheel',e=>{
 },{passive:false})
 window.addEventListener('keydown',e=>{
   if(ctx&&e.key==='Escape'){e.preventDefault();closeMenu();svg.focus({preventScroll:true});return}
-  if(!gridPanel.hidden&&e.key==='Escape'){
-    e.preventDefault();showGridPanel(false);gridButton.focus({preventScroll:true});return
+  if(!viewPanel.hidden&&e.key==='Escape'){
+    e.preventDefault();showViewPanel(false);viewButton.focus({preventScroll:true});return
   }
-  if(gridDock.contains(e.target as Node)&&(e.key===' '||e.key==='Enter'))return
+  if(viewDock.contains(e.target as Node)&&(e.key===' '||e.key==='Enter'))return
   if(!dialog.open&&editor&&e.key==='Escape'){e.preventDefault();backToList();return}
   if(dialog.open||e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return
   const key=e.key.toLowerCase(),ctrl=e.ctrlKey||e.metaKey

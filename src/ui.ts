@@ -5,7 +5,7 @@ import {
   FilePlus2,FolderOpen,Upload,FileJson,Keyboard,PanelLeft,Waypoints,MoveRight,MoveLeft,
   ArrowRight,Layers,RotateCcw,Grip,SquareDashed,Network,ArrowLeft,Focus,LocateFixed,
   Circle,MousePointerClick,FileImage,TrainFrontTunnel,GitFork,MapPin,CornerDownLeft,Grid2X2,Pipette,
-  ZoomIn,ZoomOut,BringToFront,SendToBack
+  ZoomIn,ZoomOut,BringToFront,SendToBack,SlidersHorizontal
 } from 'lucide'
 import {esc,sign,stopSymbol} from './render.ts'
 import {sprite} from './vehicles.ts'
@@ -21,7 +21,7 @@ const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,m
   backward:MoveLeft,arrow:ArrowRight,layers:Layers,reset:RotateCcw,grid:Grip,dashed:SquareDashed,network:Network,
   back:ArrowLeft,focus:Focus,locate:LocateFixed,ring:Circle,click:MousePointerClick,image:FileImage,branch:GitFork,
   pin:MapPin,enter:CornerDownLeft,squares:Grid2X2,pipette:Pipette,
-  'zoom-in':ZoomIn,'zoom-out':ZoomOut,'to-front':BringToFront,'to-back':SendToBack}
+  'zoom-in':ZoomIn,'zoom-out':ZoomOut,'to-front':BringToFront,'to-back':SendToBack,sliders:SlidersHorizontal}
 export function icon(name:string,size=18){
   if(name==='saved')return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 19a7 7 0 1 1 7.8-10.1A5.1 5.1 0 1 1 17 19H7.5Z"/><path d="m8.5 12.7 2.3 2.3 4.5-4.6"/></svg>`
   if(name==='strip')return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 12H9M15 12h3"/><circle cx="3.5" cy="12" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="20.5" cy="12" r="2.5"/></svg>`
@@ -77,9 +77,8 @@ export function side(p:Project,v:Settings,selected:string){
   return `<div class="tabs"><button data-act="network" class="${single?'':'on'}">${icon('branch',17)}Network</button><button data-act="single" class="${single?'on':''}">${icon('strip',18)}Route view</button></div>
   <div class="scroll">${single?route:net}</div>
   <div class="foot">
-  ${!single?`<button class="footrow" data-act="basemap">${icon('layers',19)}Basemap & layers${icon('right',16)}</button><div class="footrow"><button data-act="street-settings">${icon('map',19)}Street map</button>${toggle('street','Street map',p.street.on)}</div>`:''}
+  ${!single?`<button class="footrow" data-act="basemap">${icon('layers',19)}Layers${p.street.on?`<span class="styleName">Street map</span>`:''}${icon('right',16)}</button>`:''}
   <button class="footrow" data-act="styles">${icon('styles',19)}Map style<span class="styleName">${themeFor(p).name}</span>${icon('right',16)}</button>
-  <button class="footrow" data-act="settings">${icon('settings',19)}Map settings${icon('right',16)}</button>
   </div>`
 }
 export const field=(title:string,name:string,value:string,max=60,attr='')=>`<label>${title}<input name="${name}" value="${esc(value)}" ${name==='frequency'?'':'required'} maxlength="${max}" autocomplete="off" ${attr}></label>`
@@ -160,7 +159,10 @@ export function modePanel(p:Project,active:string){
 export function styleCards(p:Project){
   const style=themeFor(p)
   const controls=`<div class="setting">${icon('moon')}Dark map${toggle('dark','Dark map',!!p.dark)}</div>
-   <div class="setting">${icon('sidebar')}Dark interface${toggle('dark-ui','Dark interface',!!(p.darkUI??p.dark))}</div>
+   <p class="hint">${p.darkUI===undefined?'The editor follows the dark map. Change it under View, lower right.':'The editor theme is set separately under View, lower right.'}</p>
+   <div class="fieldlabel">Show on map</div>
+   <div class="setting">${icon('text')}Stop and zone labels${toggle('labels','Stop and zone labels',p.labels)}</div>
+   <div class="setting">${icon('line')}Route badges${toggle('codes','Route badges',p.codes)}</div>
    <button type="button" class="mode-nav" data-act="mode-styles">${icon('layers',17)}Style by mode${icon('right',16)}</button>
    <details class="customize"><summary>${icon('settings',17)}Customize style</summary>
      <div class="row">${colorField('Paper','paper',style.paper)}${colorField('Text','ink',style.ink)}</div>
