@@ -1,0 +1,1267 @@
+import {presets,prepare,canEdit,minimum,insertFeature,feature,harborScenery,type Kind,type Feature,type Group} from './features.ts'
+import {scenery,drawFeature,vertices} from './scenery.ts'
+import {basePanel,featureForm} from './baseUI.ts'
+import {moving,traffic} from './vehicles.ts'
+import {type Font,type Landmark,type ModeStyle,modeStyle,dashArray,gridName,gridNames,gridIndex,gridSizes,lineColor,themeFor,chooseStyle} from './styles.ts'
+import {colors,installColorPicker} from './colorPicker.ts'
+import {type Lettering,setService,serves,pt,scale,plus,minus,uid,mean,length,clamp,sample,corridorDemo,newRoute,blank,isProject,removeStop,removeRoute,stopAt,palette,anchorFor,textColor,
+  type Project,type Settings,type Route,type Note,type Zone,type XY,type Stop} from './model.ts'
+import {layout,rounded,nearest,snap,elbow,coord,type Drawing} from './geometry.ts'
+import {drawNote,artwork,grid,tileLayer,esc,fontFace,badgeOffset,drawZone,type Camera,type Selection} from './render.ts'
+import {modePanel,modePreview,vehicleIcon,styleCards,symbols,typeForm,icon,btn,item,sep,badge,header,side,tools,type Tool,toolRow,help,field,routeForm,zoneForm,toggle,inspectorForm,routeSample,routeActions} from './ui.ts'
+import {exportMap,readFeed} from './files.ts'
+
+const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id)! as T
+const svg=document.querySelector<SVGSVGElement>('#canvas')!
+const dialog=$<HTMLDialogElement>('dialog'),menu=$('menu'),input=$<HTMLInputElement>('file')
+const inspector=$<HTMLFormElement>('inspector'),navigatorPanel=$('navigator')
+type Editor={
+  id?:string, accent?:string, submit?:string, focus?:string,
+  apply?:(data:FormData,field:HTMLInputElement)=>void, commit?:(data:FormData)=>void,
+  preview?:()=>string, reopen?:()=>void, live?:boolean, back?:()=>void
+}
+let editor:Editor|undefined,typing:HTMLElement|undefined
+document.head.appendChild(document.createElement('style')).textContent=fontFace
+const prefix='transit-map-v1:'
+const activeKey='transit-current-v1'
+let persistent=true
+function initial(){
+  try{
+    const raw=localStorage.getItem(prefix+localStorage.getItem(activeKey))
+    if(raw){const saved=JSON.parse(raw);if(isProject(saved))return saved as Project}
+  }catch{persistent=false}
+  return sample()
+}
+let p=prepare(initial())
+let shape:Feature|undefined,pending:Route|undefined,corner=-1,showVertices=true
+let deferredPoints:XY[]=[]
+const defaultView=():Settings=>({view:'network',routeId:'',layout:'drawn',sx:1,sy:1})
+let v=defaultView(),d:Drawing=layout(p,v)
+let tool:Tool='pointer',sel:Selection|undefined,active='',front=false,zoneDraft:Zone|undefined
+let bendRoute='',nextBend=false
+let undo:Project[]=[],redo:Project[]=[]
+let camera:Camera={center:pt(504,312),w:0,h:0,scale:1},base=1
+let tipTimer=0,toastTimer=0,saveTimer=0,space=false
+let modalSave:(data:FormData)=>void
+function toast(message:string){
+  $('toast').textContent=message
+  clearTimeout(toastTimer)
+  toastTimer=window.setTimeout(()=>$('toast').textContent='',2600)
+}
+function save(){
+  clearTimeout(saveTimer)
+  try{
+    localStorage.setItem(prefix+p.id,JSON.stringify(p))
+    localStorage.setItem(activeKey,p.id);persistent=true
+  }catch{persistent=false}
+  if($('status'))$('status').innerHTML=icon(persistent?'saved':'unsaved',17)+(persistent?'Saved':'Unsaved')
+  return persistent
+}
+function checkpoint(){
+  typing=undefined
+  undo.push(structuredClone(p));if(undo.length>80)undo.shift()
+  redo=[]
+}
+function changed(flash?:string){
+  clearTimeout(saveTimer);saveTimer=window.setTimeout(save,230)
+  render(flash)
+}
+function historyChange(back:boolean){
+  const draft=shape||zoneDraft
+  if(draft){
+    if(back&&draft.points.length)deferredPoints.push(draft.points.pop()!)
+    if(!back&&deferredPoints.length)draft.points.push(deferredPoints.pop()!)
+    render();return
+  }
+  if(pending){cancel();render();return}
+  const prev=(back?undo:redo).pop()
+  if(!prev)return
+  const editing=editor?.id,reopen=editor?.reopen,scroll=inspector.querySelector('.panelBody')?.scrollTop
+  const details=inspector.querySelector('details')?.open
+  const expandedColors=inspector.querySelector('[data-act=palette]')?.getAttribute('aria-expanded')==='true'
+  if(editor&&!editor.submit)closeEditor()
+  ;(back?redo:undo).push(p)
+  p=prev;sel=undefined;closeMenu()
+  if(!p.routes.find(r=>r.id===active)&&tool==='line'){tool='pointer';active=''}
+  if(v.view==='route'&&!p.routes.some(r=>r.id===v.routeId))v=defaultView()
+  if(editing&&obj(editing)&&(!terrain(editing)||p.scenery&&terrain(editing)?.visible&&!terrain(editing)?.locked))edit(editing)
+  else reopen?.()
+  if(editor){
+    const panel=inspector.querySelector('.panelBody')!,section=inspector.querySelector('details')
+    if(section&&details)section.open=true
+    if(expandedColors)inspector.querySelector<HTMLButtonElement>('[data-act=palette][aria-expanded=false]')?.click()
+    panel.scrollTop=scroll||0
+  }
+  changed()
+}
+function openProject(next:Project,fit=true){
+  cancel();p=prepare(next);v=defaultView();undo=[];redo=[];active='';save()
+  render()
+  if(fit)fitMap()
+  else home()
+}
+function obj(id:string){
+  return terrain(id)||p.routes.find(r=>r.id===id)||p.stops.find(s=>s.id===id)||p.notes.find(n=>n.id===id)||p.zones.find(z=>z.id===id)
+}
+function terrain(id:string){return p.features.find(f=>f.id===id)}
+function route(id=active){return pending?.id===id?pending:p.routes.find(r=>r.id===id)}
+function stop(id:string){return p.stops.find(s=>s.id===id)}
+function chosenZone(id:string){return p.zones.find(z=>z.id===id)}
+const single=()=>v.view==='route'
+function resetPanel(){
+  if(editor)return
+  const scroll=navigatorPanel.querySelector('.scroll')?.scrollTop||0
+  navigatorPanel.innerHTML=side(p,v,sel?.id||(tool==='line'?active:''))
+  navigatorPanel.querySelector('.scroll')!.scrollTop=scroll
+}
+function render(flash?:string){
+  document.documentElement.classList.toggle('dark',!!(p.darkUI??p.dark))
+  $('workspace').style.background=themeFor(p).paper
+  const draft=shape||zoneDraft
+  $('header').innerHTML=header(p,draft?!!draft.points.length:!!undo.length,draft?!!deferredPoints.length:!!redo.length,persistent)
+  resetPanel()
+  $('toolbar').innerHTML=toolRow(tool,single())
+  syncGrid()
+  let guide=''
+  if(tool==='line'&&route()){
+    const r=route()!
+    guide=badge({...r,color:lineColor(p,r)})+(nextBend?'Place bend':r.stops.length?(front?'Extend start':'Add stops'):'Place first stop')+btn('next-bend','bend','Next point is a bend  Alt',nextBend?'chosen':'',`aria-pressed="${nextBend}"`)+(pending?'':`<button class="button primary" data-act="finish">Done</button>`)
+  }
+  if(tool==='zone')guide=`Click to add corners <button class="button primary" data-act="finish" ${(zoneDraft?.points.length||0)<3?'disabled':''}>Finish zone</button>`
+  if(shape)guide=`${shape.kind} · ${shape.points.length} points ${btn('terrain-snap','magnet','Snap vertices to grid',shape.snap?'chosen':'',`aria-pressed="${shape.snap}"`)}<button class="button primary" data-act="finish" ${shape.points.length<minimum(shape.kind)?'disabled':''}>Finish</button>`
+  if(tool==='stop')guide='Click a line or the grid to place a stop'
+  if(tool==='text')guide='Click to place or edit a label'
+  if(tool==='bend')guide='Click or drag a line to add a bend'
+  if(tool==='landmark')guide='Click to place a landmark'
+  if(tool==='erase')guide='Click an item to erase'
+  $('guide').innerHTML=guide?guide+btn('cancel','close','Exit tool  Esc'):''
+  $('attribution').innerHTML=p.street.on&&!single()?'<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>':''
+  draw(flash)
+}
+function updateZoom(){
+  $('zoom').innerHTML=btn('out','minus','Zoom out  −')+`<button class="pct" data-act="actual" data-tip="Reset zoom">${Math.round(camera.scale/base*100)}%</button>`+btn('in','add','Zoom in  +')+sep+btn('fit','fit','Fit map  0')
+}
+function draw(flash?:string){
+  d=layout(p,v)
+  svg.dataset.tool=space?'pan':tool
+  const {center,w,h,scale:z}=camera
+  const bg=single()||!p.street.on?'':tileLayer(p,camera)
+  const f=sel&&terrain(sel.id)
+  svg.innerHTML=`<g transform="translate(${w/2} ${h/2}) scale(${z}) translate(${-center.x} ${-center.y})">
+    ${bg}<g id="terrain">${single()?'':scenery(p,true,showVertices?sel?.id:undefined)}</g>${p.dots?grid(p,camera):''}<g id="art">${artwork(p,v,d,sel,flash,true,tool==='bend'||tool==='line')}</g><g id="vehicles" pointer-events="none"></g><g id="draft" pointer-events="none"></g><g id="handles">${f&&showVertices&&f.visible&&!f.locked&&canEdit(p,'base')?vertices(f,z,corner):''}</g></g>`
+  traffic(p,d,z)
+  if(sel&&!f&&!single()&&tool==='pointer'&&canEdit(p,'labels'))labelHandle(sel.id)
+  preview()
+  updateZoom()
+  if(flash&&tool==='line'&&route()&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
+    const line=svg.querySelector<SVGPathElement>(`[data-kind="route"][data-id="${active}"] path:last-child`)
+    const stop=d.stops.get(flash)
+    if(line&&stop){
+      const weight=Number(line.getAttribute('stroke-width'))
+      if(line.getAttribute('stroke-dasharray')!=='none'){
+        line.animate([{strokeWidth:weight*.75},{strokeWidth:weight*1.2},{strokeWidth:weight}],{duration:310})
+        return
+      }
+      const pathLength=line.getTotalLength()
+      const overshoot=Math.min(30,pathLength*.25)
+      const stretch=front?-overshoot:overshoot
+      line.animate([
+        {strokeDasharray:`${pathLength} ${pathLength}`,strokeDashoffset:stretch+'px',strokeWidth:weight*.75},
+        {strokeDasharray:`${pathLength} ${pathLength}`,strokeDashoffset:'0px',strokeWidth:weight*1.15,offset:.65},
+        {strokeDasharray:`${pathLength} ${pathLength}`,strokeDashoffset:'0px',strokeWidth:weight}
+      ],{duration:235,easing:'ease-out'})
+    }
+  }
+}
+function home(){camera.center=pt(504,312);camera.scale=base;draw()}
+function fitMap(){
+  d=layout(p,v)
+  draw()
+  for(const ends of svg.querySelectorAll('.riverEnds'))ends.remove()
+  const boxes=[...svg.querySelectorAll<SVGGElement>('#art,#terrain')].map(g=>g.getBBox()).filter(b=>b.width||b.height)
+  if(!boxes.length){home();return}
+  const x=Math.min(...boxes.map(b=>b.x)),y=Math.min(...boxes.map(b=>b.y))
+  const box={x,y,width:Math.max(...boxes.map(b=>b.x+b.width))-x,height:Math.max(...boxes.map(b=>b.y+b.height))-y}
+  camera.center=pt(box.x+box.width/2,box.y+box.height/2)
+  camera.scale=clamp(Math.min((camera.w-70)/(box.width+38),(camera.h-170)/(box.height+26)),.02,2.1)
+  draw()
+}
+function resize(){
+  const old=base
+  camera.w=svg.clientWidth;camera.h=svg.clientHeight
+  base=Math.max(.1,Math.min((camera.w-46)/1020,(camera.h-145)/625))
+  camera.scale*=base/old
+  closeMenu();draw()
+}
+function place(e:{clientX:number,clientY:number}){
+  const r=svg.getBoundingClientRect()
+  return plus(camera.center,scale(pt(e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2),1/camera.scale))
+}
+function zoom(factor:number,center=camera.center){
+  const z=clamp(camera.scale*factor,Math.min(.04,base*.2),base*6)
+  camera.center=plus(center,scale(minus(camera.center,center),camera.scale/z))
+  camera.scale=z;draw()
+}
+function gridPoint(q:XY){return snap(q,p.snap?p.grid:0)}
+function nearStop(q:XY){
+  return [...d.stops.values()].filter(s=>!s.bend).find(s=>length(minus(s,q))*camera.scale<13||length(minus(s,gridPoint(q)))<.01)
+}
+function endStop(){
+  const r=route()
+  return r?stop(front?r.stops[0]:r.stops.at(-1)!):undefined
+}
+function preview(q?:XY,flip=false,alt=false){
+  const g=$('draft')
+  if(!g)return
+  let body=editor?.preview?.()||''
+  if(shape){
+    const points=[...shape.points,...q?[shape.snap?snap(q,p.grid):q]:[]]
+    const draft={...shape,points}
+    body=drawFeature(draft,themeFor(p))+vertices(draft,camera.scale,-1,true)
+  }
+  if(tool==='zone'&&zoneDraft){
+    const points=[...zoneDraft.points,...q?[gridPoint(q)]:[]]
+    body=drawZone(points,zoneDraft.color)+points.map(point=>`<circle cx="${point.x}" cy="${point.y}" r="6" fill="white" stroke="${zoneDraft!.color}" stroke-width="3"/>`).join('')
+  }
+  if(q&&(tool==='line'||tool==='stop')){
+    const bend=tool==='line'&&(nextBend||alt)
+    const a=endStop(),b=(!bend&&nearStop(q))||gridPoint(q),color=tool==='line'&&route()?lineColor(p,route()!):'#6944ed'
+    if(a&&tool==='line'){
+      const style=modeStyle(p,route()!.mode),theme=themeFor(p),width=theme.width*style.width/100
+      body+=`<path d="${rounded([a,...elbow(a,b,flip!==front),b],theme.radius)}" stroke="${color}" stroke-width="${width}" stroke-dasharray="${dashArray(style.pattern,width)}" fill="none" stroke-linecap="round" opacity=".55"/>`
+    }
+    body+=`<g transform="translate(${coord(b)})"><circle r="15" fill="${color}" opacity=".22"/>${bend?'<rect x="-5" y="-5" width="10" height="10" transform="rotate(45)" fill="white" stroke="#6745eb" stroke-width="2.5"/>':`<circle r="7" fill="white" stroke="${color}" stroke-width="3"/>`}</g>`
+  }
+  if(tool==='bend'&&q&&!drag){
+    const segment=segmentAt(q,bendRoute)
+    if(segment&&length(minus(q,segment.pos))*camera.scale<18)body+=`<g transform="translate(${coord(gridPoint(segment.pos))})"><rect x="-5" y="-5" width="10" height="10" transform="rotate(45)" fill="white" stroke="#6745eb" stroke-width="2.5"/></g>`
+  }
+  g.innerHTML=body
+}
+function cancel(){
+  closeEditor()
+  shape=undefined;corner=-1;showVertices=true;pending=undefined;deferredPoints=[]
+  zoneDraft=undefined;sel=undefined;nextBend=false;bendRoute='';tool='pointer';front=false;closeMenu()
+  document.body.classList.remove('opened')
+}
+function finish(){
+  if(shape){
+    if(shape.points.length<minimum(shape.kind)){toast('Add more points to finish');return}
+    const f=shape;cancel();checkpoint();p.scenery=true;insertFeature(p,f)
+    editFeature(f);changed();return
+  }
+  if(tool==='zone'&&zoneDraft){
+    if(zoneDraft.points.length<3){toast('Place at least three corners');return}
+    const z=zoneDraft;cancel();checkpoint();p.zones.push(z);sel={id:z.id,kind:'zone'};changed();return
+  }
+  cancel();render()
+}
+function extend(r:Route,start=false){
+  if(!editable('transit'))return
+  cancel();active=r.id;front=start;tool='line'
+  if(!r.visible){checkpoint();r.visible=true;changed()}
+  else render()
+}
+function use(t:Tool){
+  if(single()&&t!=='pointer')return
+  if(['line','bend','stop'].includes(t)&&!editable('transit')||t==='zone'&&!editable('zones')||['text','landmark'].includes(t)&&!editable('labels'))return
+  if(editor&&t==='pointer'&&!pending){
+    tool=t;render();return
+  }
+  cancel()
+  if(t==='line'){
+    editRoute()
+    tool='line';document.body.classList.remove('opened')
+    svg.focus({preventScroll:true});render();return
+  }
+  if(t==='zone')zoneDraft={id:uid(),color:palette[(4+p.zones.length)%palette.length],name:'Zone '+(p.zones.length+1),type:'On-demand',points:[],visible:true,label:pt()}
+  tool=t;render()
+}
+function segmentAt(q:XY,id?:string){
+  let best=Infinity,match:{r:Route,index:number,pos:XY}|undefined
+  for(const [rid,edges] of d.segments){
+    if(id&&id!==rid)continue
+    for(const s of edges){
+      const pos=nearest(q,s.a,s.b),dist=length(minus(pos,q))
+      if(dist<best&&(id||dist*camera.scale<13)){best=dist;match={r:s.r,index:s.index,pos}}
+    }
+  }
+  return match
+}
+function placeStop(q:XY,target:Selection|undefined,bend:boolean,reverse:boolean){
+  const old=bend&&tool==='line'?undefined:nearStop(q)
+  if(tool==='stop'&&old){editStop(stop(old.id)!);return}
+  const r=route()
+  const segment=tool==='stop'?segmentAt(q,target?.kind==='route'?target.id:undefined):undefined
+  const point=old||gridPoint(segment?.pos||q)
+  const s=old||stopAt(point,'Stop '+(1+p.stops.filter(s=>!s.bend).length))
+  if(!old&&bend&&tool==='line'){s.bend=true;s.name='Bend'}
+  if(tool==='line'&&r){
+    const a=endStop()
+    if(a&&(a.id===s.id||length(minus(s,a))<.01))return
+    nextBend=false
+    checkpoint()
+    if(pending){p.routes.push(pending);pending=undefined;closeEditor()}
+    if(a&&reverse){
+      const b=elbow(a,s,!front)[0]
+      if(b){const via=stopAt(b,'Bend');via.bend=true;p.stops.push(via);front?r.stops.unshift(via.id):r.stops.push(via.id)}
+    }
+    if(front)r.badges[0]=pt();else r.badges[1]=pt()
+    front?r.stops.unshift(s.id):r.stops.push(s.id)
+  }else{
+    checkpoint()
+    segment?.r.stops.splice(segment.index,0,s.id)
+  }
+  if(!old)p.stops.push(s)
+  changed(s.id)
+}
+function modal(title:string,body:string,submit:string,fn:(fd:FormData)=>void){
+  closeMenu()
+  modalSave=fn
+  dialog.innerHTML=`<form><div class="modalhead"><h2>${esc(title)}</h2>${btn('dismiss','close','Close','','type="button"',20)}</div>${body}
+    <div class="actions">
+    ${submit?'<button type="button" class="button outline" data-act="dismiss">Cancel</button>':''}
+    <button type="submit" class="button primary">${esc(submit||'Done')}</button></div></form>`
+  dialog.showModal()
+  const box=dialog.querySelector<HTMLInputElement>('input[name="name"]')
+  if(box){box.focus();box.select()}
+}
+dialog.addEventListener('submit',e=>{
+  e.preventDefault()
+  const form=e.target as HTMLFormElement
+  for(const el of form.querySelectorAll<HTMLInputElement>('input[required]')){
+    if(!el.value.trim()){el.value='';el.reportValidity();return}
+  }
+  const fd=new FormData(form)
+  dialog.close();modalSave(fd)
+})
+dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()})
+const val=(f:FormData,key:string)=>String(f.get(key)||'').trim()
+function closeEditor(){
+  if(!editor)return
+  typing=undefined;editor=undefined
+  inspector.hidden=true;inspector.replaceChildren();delete inspector.dataset.id
+  navigatorPanel.hidden=false;sel=undefined
+}
+function backToList(){
+  const back=editor?.back
+  if(pending)cancel()
+  else closeEditor()
+  if(back){back();return}
+  render()
+  if(!matchMedia('(max-width:930px)').matches)svg.focus({preventScroll:true})
+}
+function inspect(title:string,body:string,options:Editor){
+  if(options.id||options.apply)cancel()
+  else{closeEditor();closeMenu()}
+  editor=options
+  const {id,submit,focus,accent}=options
+  if(id){
+    inspector.dataset.id=id
+    sel={id,kind:route(id)?'route':stop(id)?'stop':chosenZone(id)?'zone':terrain(id)?'feature':'note'}
+    if(route(id))active=id
+  }
+  navigatorPanel.hidden=true;inspector.hidden=false
+  inspector.innerHTML=inspectorForm(title,body,submit||'Done',id,accent)
+  if(matchMedia('(max-width:930px)').matches)document.body.classList.add('opened')
+  render()
+  if(focus){
+    const field=inspector.querySelector<HTMLInputElement>(`input[name="${focus}"]`)!
+    field.focus({preventScroll:true});field.select()
+  }
+}
+inspector.addEventListener('submit',e=>{
+  e.preventDefault()
+  if(!editor)return
+  if(pending){svg.focus({preventScroll:true});return}
+  const data=new FormData(inspector),commit=editor.commit
+  backToList()
+  commit?.(data)
+})
+installColorPicker(inspector)
+inspector.addEventListener('focusout',()=>{typing=undefined})
+inspector.addEventListener('input',e=>{
+  const t=e.target as HTMLInputElement
+  if(!editor?.apply||!t.name)return
+  if(t.required)t.setCustomValidity(t.value.trim()?'':'Enter a value')
+  if(!inspector.checkValidity())return
+  // Coalesce keystrokes while a field has focus.
+  if((editor.id||editor.live)&&typing!==t)checkpoint()
+  typing=['text','number','range','color'].includes(t.type)?t:undefined
+  if(t.dataset.unit!==undefined)t.parentElement!.querySelector('output')!.textContent=t.value+t.dataset.unit
+  editor.apply(new FormData(inspector),t)
+  if(editor.id||editor.live)changed()
+  else if(pending)render()
+  else preview()
+})
+function editRoute(exists?:Route){
+  let n=p.routes.length
+  while(p.routes.some(r=>r.code===newRoute(n).code))n++
+  const r=exists||newRoute(n)
+  const display={...r,color:lineColor(p,r)}
+  const body=(exists?routeActions(display):routeSample(p,display))+routeForm(display,themeFor(p))+(exists?serviceList(r):'')
+  inspect(exists?'Route settings':'New route',body,{
+    id:exists?.id,accent:exists?badge(display):'',
+    apply:fd=>{
+      const color=val(fd,'color')
+      if(color!==lineColor(p,r)){r.customColor=true;r.color=color}
+      Object.assign(r,{name:val(fd,'name'),code:val(fd,'code'),mode:val(fd,'mode'),frequency:val(fd,'frequency'),days:fd.getAll('days'),hideCode:!fd.has('show')})
+      inspector.querySelector('.mode-label .vehicle-icon')!.outerHTML=vehicleIcon(r.mode,color)
+      if(!exists)inspector.querySelector('.sample')!.outerHTML=routeSample(p,{...r,color})
+      const tag=inspector.querySelector<HTMLElement>('.badge')!
+      tag.textContent=r.code;tag.style.background=color;tag.style.color=textColor(color)
+      tag.style.fontSize=r.code.length>2?'12px':'17px'
+      if(!exists)tag.style.visibility=r.hideCode?'hidden':'visible'
+    }
+  })
+  if(!exists){
+    pending=r;active=r.id
+    inspector.querySelector('.panelFoot')!.innerHTML='<button type="button" class="button outline" data-act="back">Cancel</button>'
+  }
+}
+function applyType(obj:Lettering,fd:FormData){
+  obj.size=Number(fd.get('size'))
+  const font=val(fd,'font'),bold=val(fd,'weight')
+  obj.font=font==='Map default'?undefined:font as Font
+  obj.bold=bold==='Map default'?undefined:bold==='Bold'
+}
+function editZone(z:Zone){
+  const actions=`<div class="quick">${item('vertices','zone','Reshape')}${item('duplicate','copy','Duplicate')}</div><hr>`
+  const extra='<hr>'+typeForm(z,14)+item('copy-label','copy','Duplicate label')
+  inspect('Zone settings',actions+zoneForm(z,themeFor(p))+extra,{
+    id:z.id,
+    apply:fd=>{z.name=val(fd,'name');z.color=val(fd,'color');z.type=val(fd,'type');applyType(z,fd)}
+  })
+}
+function serviceRow(r:Route,s:Stop,showRoute:boolean){
+  const on=r.stops.includes(s.id)&&serves(r,s)
+  return `<label class="service">${showRoute?badge({...r,color:lineColor(p,r)}):''}<span>${esc(showRoute?r.name:s.name)}</span>
+  <input type="checkbox" data-service="${r.id}" data-stop="${s.id}" ${on?'checked':''}><b>Stops</b><b>Passes</b></label>`
+}
+function serviceList(r:Route){
+  const stops=[...new Set(r.stops)].map(id=>stop(id)!).filter(s=>!s.bend)
+  if(!stops.length)return ''
+  return `<details class="serviceList"><summary>Stop service</summary>${stops.map(s=>serviceRow(r,s,false)).join('')}</details>`
+}
+function editStop(s:Stop){
+  if(s.bend){
+    inspect('Route bend','<p>Drag the diamond to reshape this route.</p>'+item('make-stop','stop','Convert to stop'),{id:s.id})
+    return
+  }
+  const links=p.routes.filter(r=>r.stops[0]===s.id||r.stops.at(-1)===s.id)
+  const actions=links.length?'<hr>'+links.map(k=>item('from-stop','line','Extend '+k.name,`data-rid="${k.id}"`)).join(''):''
+  const nearby=p.routes.filter(r=>r.stops.includes(s.id)||d.segments.get(r.id)?.some(seg=>length(minus(nearest(s,seg.a,seg.b),s))<.01))
+  const service=nearby.length?'<label>Route service</label>'+nearby.map(r=>serviceRow(r,s,true)).join(''):''
+  inspect('Stop settings',field('Stop name','name',s.name)+service+`<hr><label class="checkline"><input type="checkbox" name="show" ${s.hidden?'':'checked'}>Show stop label</label>
+  ${typeForm(s,(d.counts.get(s.id)||0)>1?15:14)}
+  ${item('reset-label','reset','Reset label position')}${item('copy-label','copy','Duplicate label')}${actions}
+  ${nearby.length?item('make-bend','bend','Convert to bend'):''}`,{id:s.id,apply:fd=>{
+    if(s.hidden&&fd.has('show'))p.labels=true
+    s.name=val(fd,'name');s.hidden=!fd.has('show');applyType(s,fd)
+  }})
+}
+function editNote(pos:XY,n?:Note,landmark=false){
+  const note:Note=n||{id:uid(),x:pos.x,y:pos.y,text:landmark?'Airport':'Label',color:landmark?'#164d94':'#273249',size:landmark?15:18,symbol:landmark?'Airport':undefined}
+  const name=note.symbol?'landmark':'label'
+  const signs=note.symbol?symbols(note.symbol):''
+  const visible=note.symbol?`<label class="checkline"><input type="checkbox" name="show" ${note.hidden?'':'checked'}>Show name</label>`:''
+  const body=signs+field(note.symbol?'Name':'Text','name',note.text,120)+visible+typeForm(note,note.size)+colors('Color',note.color,themeFor(p))
+  inspect(n?(note.symbol?'Landmark settings':'Label settings'):'Add '+name,body+(n?'<hr>'+item('duplicate','copy','Duplicate'):''),{
+    id:n?.id,submit:n?undefined:'Add '+name,focus:n?undefined:'name',
+    apply:fd=>{
+      note.text=val(fd,'name');note.color=val(fd,'color');applyType(note,fd)
+      if(note.symbol){
+        const symbol=val(fd,'symbol') as Landmark
+        if(note.text===note.symbol&&symbol!==note.symbol){
+          note.text=symbol
+          inspector.querySelector<HTMLInputElement>('input[name=name]')!.value=symbol
+        }
+        note.symbol=symbol;note.hidden=!fd.has('show')
+      }
+    },
+    preview:n?undefined:()=>drawNote(note,themeFor(p)),
+    commit:n?undefined:()=>{checkpoint();p.notes.push(note);cancel();sel={kind:'note',id:note.id};changed()}
+  })
+}
+function copyLabel(id:string){
+  const s=d.stops.get(id),z=chosenZone(id),source=s||z
+  if(!source)return
+  const origin=s||mean(z!.points),position=plus(plus(origin,source.label),pt(0,(source.size||14)+12))
+  const copy:Note={...position,id:uid(),text:source.name,size:source.size||14,color:z?.color||themeFor(p).ink,font:source.font,bold:source.bold}
+  checkpoint();p.notes.push(copy);editNote(copy,copy);changed()
+}
+function closeMenu(){menu.innerHTML='';hideTip()}
+function popup(body:string,target:HTMLElement){
+  const rect=target.getBoundingClientRect()
+  const x=rect.left,y=rect.bottom+6
+  menu.innerHTML=body
+  const mw=menu.offsetWidth,mh=menu.offsetHeight
+  menu.style.left=clamp(x,8,innerWidth-mw-8)+'px'
+  menu.style.top=clamp(y+mh>innerHeight-8?rect.top-mh-6:y,8,innerHeight-mh-8)+'px'
+}
+function projectMenu(el:HTMLElement){
+  popup(item('rename','edit','Rename project')+item('new','new','New project')+item('open','folder','Open project')+item('sample','reset','Open demo copy')+item('corridor','branch','Shared routes demo')+'<hr>'+
+    item('json','json','Download project')+item('import','upload','Import project')+item('gtfs','map','Import GTFS ZIP')+'<hr>'+item('clear','trash','Clear map','data-danger="true"'),el)
+}
+function editable(group:Group){
+  if(canEdit(p,group))return true
+  toast('Show and unlock the layer in Basemap & layers')
+  return false
+}
+function owner(id:string):Group{
+  return terrain(id)?'base':route(id)||stop(id)?'transit':chosenZone(id)?'zones':'labels'
+}
+function edit(id:string){
+  if(!editable(owner(id)))return
+  const f=terrain(id)
+  if(f&&!f.locked){editFeature(f);return}
+  const r=route(id),z=chosenZone(id),s=stop(id),n=p.notes.find(k=>k.id===id)
+  if(r)editRoute(r)
+  if(z)editZone(z)
+  if(s)editStop(s)
+  if(n)editNote(n,n)
+}
+function remove(id:string){
+  const r=route(id)
+  if(!obj(id)||!editable(owner(id))||terrain(id)?.locked)return
+  closeEditor()
+  checkpoint()
+  if(terrain(id)){p.features=p.features.filter(f=>f.id!==id);baseSettings()}
+  else if(r)removeRoute(p,r)
+  else if(stop(id))removeStop(p,id)
+  else{p.notes=p.notes.filter(n=>n.id!==id);p.zones=p.zones.filter(z=>z.id!==id)}
+  sel=undefined
+  if(r&&r.id===active&&tool==='line')cancel()
+  if(r&&single()){cancel();v=defaultView();home()}
+  changed()
+}
+function duplicate(id:string,variant=false){
+  const r=route(id),z=chosenZone(id),note=p.notes.find(n=>n.id===id)
+  if(!editable(owner(id)))return
+  const f=terrain(id)
+  if(f&&!f.locked){
+    checkpoint()
+    const copy={...structuredClone(f),id:uid(),name:f.name.slice(0,74)+' copy',points:f.points.map(q=>plus(q,pt(p.grid,p.grid)))}
+    p.features.splice(p.features.indexOf(f),0,copy)
+    editFeature(copy);changed();return
+  }
+  if(!r&&!z&&!note)return
+  closeEditor()
+  checkpoint()
+  const delta=pt(p.grid,p.grid)
+  if(r){
+    let n=0
+    while(p.routes.some(k=>k.code===newRoute(n).code))n++
+    const copy=newRoute(n)
+    const stops=new Map<string,string>()
+    for(const key of r.stops){
+      if(stops.has(key))continue
+      const s=stop(key)!
+      if(variant&&!s.bend){stops.set(key,key);continue}
+      const clone={...structuredClone(s),id:uid(),...plus(s,variant?pt():delta)}
+      p.stops.push(clone);stops.set(key,clone.id)
+    }
+    const baseName=r.name.slice(0,48)+(variant?' limited':' copy')
+    let name=baseName
+    for(let i=2;p.routes.some(k=>k.name===name);i++)name=baseName+' '+i
+    const added={...structuredClone(r),id:copy.id,code:copy.code,color:copy.color,customColor:false,
+      name,visible:true,stops:r.stops.map(key=>stops.get(key)!),
+      skipped:r.skipped?.map(key=>stops.get(key)!)}
+    p.routes.push(added)
+    active=copy.id;sel={kind:'route',id:active}
+    if(variant){
+      editRoute(added)
+      const section=inspector.querySelector('details')
+      if(section){section.open=true;section.scrollIntoView({block:'nearest'})}
+    }
+  }else if(z){
+    const copy={...structuredClone(z),id:uid(),name:z.name+' copy',points:z.points.map(q=>plus(q,delta)),visible:true}
+    p.zones.push(copy);sel={kind:'zone',id:copy.id}
+  }else if(note){
+    const copy={...note,id:uid(),...plus(note,delta)}
+    p.notes.push(copy);editNote(copy,copy)
+  }
+  changed()
+}
+function changeView(id?:string){
+  if(id&&!route(id))return
+  if(!id&&single()){v=defaultView();cancel();render();fitMap();return}
+  const r=route(id||active)||p.routes[0]
+  if(!r){toast('Add a route first');return}
+  cancel();active=r.id
+  v={...v,view:'route',routeId:r.id}
+  render();fitMap()
+}
+function setting(act:string,ic:string,name:string,enabled:boolean){
+  return `<div class="setting">${icon(ic)}${name}${toggle(act,name,enabled)}</div>`
+}
+function swapPanel(open:()=>void){
+  const panel=inspector.querySelector('.panelBody')
+  const scroll=panel?.scrollTop||0,expanded=panel?.querySelector('details')?.open
+  open()
+  const details=inspector.querySelector('details')
+  if(details)details.open=!!expanded
+  inspector.querySelector('.panelBody')!.scrollTop=scroll
+}
+let selectedMode='Bus'
+function modeSettings(){
+  inspect('Style by mode',modePanel(p,selectedMode),{back:styleSettings,reopen:modeSettings,live:true,apply:fd=>{
+    const styles=p.modeStyles??={}
+    styles[selectedMode]={width:Number(fd.get('modeWidth')),stop:Number(fd.get('modeStop')),pattern:val(fd,'pattern') as ModeStyle['pattern']}
+    inspector.querySelector('.mode-card [aria-expanded=true] .mode-preview')!.outerHTML=modePreview(p,selectedMode)
+  }})
+}
+function styleSettings(){
+  inspect('Map style',styleCards(p),{reopen:styleSettings,live:true,apply:(fd,t)=>{
+    const m=p.mods??={}
+    if(p.dark&&t.name==='paper')m.nightPaper=t.value
+    else if(p.dark&&t.name==='ink')m.nightInk=t.value
+    else if(t.name.startsWith('swatch'))m.palette=themeFor(p).palette.map((_,i)=>val(fd,'swatch'+i))
+    else if(t.name==='width'||t.name==='radius')m[t.name]=Number(t.value)
+    else Object.assign(m,{[t.name]:t.value})
+    const preview=document.createElement('div')
+    preview.innerHTML=styleCards(p)
+    inspector.querySelector('.styles')!.replaceChildren(...preview.querySelector('.styles')!.children)
+  }})
+}
+function baseSettings(){
+  cancel()
+  inspect('Basemap & layers',basePanel(p),{reopen:baseSettings})
+}
+function newFeature(kind:Kind){
+  if(p.locked?.includes('base'))return
+  cancel();shape=feature(kind,1+p.features.filter(f=>f.kind===kind).length)
+  tool='terrain';svg.focus({preventScroll:true});render()
+}
+function editFeature(f:Feature){
+  if(f.locked||p.locked?.includes('base'))return
+  if(!p.scenery||!f.visible){checkpoint();p.scenery=true;f.visible=true}
+  inspect(f.kind+' settings',featureForm(f,p),{
+    id:f.id,back:baseSettings,
+    apply:(fd,t)=>{
+      f.name=val(fd,'name');f.color=val(fd,'color');f.text=val(fd,'text')
+      f.labelColor=val(fd,'labelColor')
+      if(fd.has('outline')){f.outline=val(fd,'outline');f.filled=fd.has('filled')}
+      f.width=Number(fd.get('width'));f.curve=Number(fd.get('curve'));f.opacity=Number(fd.get('opacity'))
+      f.snap=fd.has('geoSnap');f.extend=fd.has('extend');f.exported=fd.has('exported');f.dashed=fd.has('dashed');f.decoration=fd.has('decoration')
+      f.position=Number(fd.get('position'))
+      if(t.name==='follow'){
+        f.label=pt();f.follow=fd.has('follow');$('followFields').hidden=!f.follow
+        setRange('offset',0)
+      }
+      if(t.name==='offset')f.label.y=Number(t.value)
+      applyType(f,fd)
+    }
+  })
+  changed()
+}
+function setRange(key:string,value:number){
+  const input=inspector.querySelector<HTMLInputElement>('input[name='+key+']')
+  if(input){input.value=String(value);input.parentElement!.querySelector('output')!.textContent=input.value+input.dataset.unit}
+}
+function dropVertex(f:Feature){
+  if(corner<0){toast('Select a vertex first');return}
+  if(f.points.length<=minimum(f.kind)){toast('Too few points');return}
+  checkpoint();f.points.splice(corner,1);corner=-1;syncCorner(f);changed()
+}
+function syncCorner(f:Feature){
+  const button=inspector.querySelector<HTMLButtonElement>('[data-act=drop-point]')
+  if(button)button.disabled=f.points.length<=minimum(f.kind)
+}
+function changeGroup(g:Group,lock:boolean){
+  checkpoint()
+  if(!lock&&g==='base')p.scenery=!p.scenery
+  else{
+    const list=lock?p.locked??=[]:p.hidden??=[]
+    const i=list.indexOf(g)
+    if(i<0)list.push(g)
+    else list.splice(i,1)
+  }
+  swapPanel(baseSettings);changed()
+}
+function gridControls(id:string){
+  return `<label for="${id}">Grid size <output for="${id}" data-grid-name></output></label>
+    <input id="${id}" data-grid-size type="range" min="0" max="${gridSizes.length-1}" step="1">
+    <div class="ticks" aria-hidden="true">${gridNames.map(()=>'<i></i>').join('')}</div>
+    <div class="grid-ends" aria-hidden="true"><span>${gridNames[0]}</span><span>${gridNames.at(-1)}</span></div>`+
+    setting('dots','grid','Show grid',p.dots)+setting('snap','magnet','Snap to grid',p.snap)
+}
+// Keep the lower-right controls mounted during redraws so a drag keeps its pointer and focus.
+$('bottom').innerHTML=`<div id="gridDock" class="float">
+    ${btn('snap','magnet','Snap to grid','','id="snapButton"')}${sep}
+    <button id="gridButton" class="grid-btn" data-act="grid" aria-label="Grid size" aria-describedby="gridValue" aria-controls="gridPanel" aria-expanded="false">
+      ${icon('grid',17)}<span>Grid</span><span id="gridValue" data-grid-name></span>${icon('up',15)}
+    </button>
+    <div id="gridPanel" class="float" role="group" aria-label="Grid settings" hidden>
+      <div class="grid-body">${gridControls('gridSize')}</div>
+    </div>
+  </div>${btn('help','help','Keyboard shortcuts  ?','float help','',20)}`
+const gridDock=$('gridDock'),gridButton=$('gridButton'),gridPanel=$('gridPanel')
+function syncGrid(){
+  const name=gridName(p.grid),snapButton=$('snapButton')
+  snapButton.classList.toggle('chosen',p.snap)
+  snapButton.setAttribute('aria-pressed',String(p.snap))
+  snapButton.dataset.tip=p.snap?'Disable snapping':'Enable snapping'
+  for(const field of document.querySelectorAll<HTMLInputElement>('[data-grid-size]')){
+    field.value=String(gridIndex(p.grid))
+    field.setAttribute('aria-valuetext',name)
+  }
+  for(const label of document.querySelectorAll('[data-grid-name]'))if(label.textContent!==name)label.textContent=name
+  for(const key of ['dots','snap'] as const){
+    for(const button of document.querySelectorAll(`.switch[data-act="${key}"]`))button.setAttribute('aria-checked',String(p[key]))
+  }
+}
+function showGridPanel(open:boolean){
+  gridPanel.hidden=!open
+  gridButton.setAttribute('aria-expanded',String(open))
+  if(open){
+    document.body.classList.remove('opened')
+    $('gridSize').focus({preventScroll:true})
+  }
+}
+function settings(){
+  inspect('Map settings',gridControls('mapGridSize')+
+    setting('labels','text','Stop and zone labels',p.labels)+setting('codes','line','Route badges',p.codes)+
+    setting('vehicles','Bus','Animated vehicles',moving(p))+(single()?'':item('basemap','layers','Basemap & layers'))+`<hr>${single()?'':item('street-settings','map','Street map settings')}${item('clear','trash','Clear map','data-danger="true"')}`,{reopen:settings})
+}
+function streetSettings(){
+  inspect('Street map',`<div class="row equal">${field('Latitude','lat',String(p.street.lat),15,'type="number" step="any" min="-85" max="85"')}${field('Longitude','lon',String(p.street.lon),15,'type="number" step="any" min="-180" max="180"')}</div>
+  ${field('Map zoom','z',String(p.street.z),2,'type="number" min="1" max="19"')}
+  <label>Opacity <output id="opacityOut">${p.street.opacity}%</output></label><input type="range" id="opacity" name="opacity" min="10" max="100" value="${p.street.opacity}">
+  <p>OpenStreetMap tiles require internet access. The map is a drawing reference and stays out of exports.</p>`,{submit:'Show map',commit:fd=>{
+    checkpoint();p.street={on:true,lat:Number(fd.get('lat')),lon:Number(fd.get('lon')),z:Number(fd.get('z')),opacity:Number(fd.get('opacity'))}
+    changed();home()
+  }})
+}
+function downloadProject(){
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(p,null,2)],{type:'application/json'}))
+  a.download=p.name+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+function saveAs(){
+  modal('Save project',field('Project name','name',p.name)+'<label class="checkline"><input type="checkbox" name="copy">Save as a new copy</label><label class="checkline"><input type="checkbox" name="download">Download project file (.json)</label>','Save',fd=>{
+    if(fd.has('copy')){save();p.id=uid();undo=[];redo=[]}
+    p.name=val(fd,'name')
+    const ok=save()
+    if(fd.has('download')||!ok)downloadProject()
+    render();toast(ok?'Project saved':'Project downloaded')
+  })
+}
+function openList(){
+  const projects:Project[]=[]
+  try{
+    save()
+    for(let i=0;i<localStorage.length;i++){
+      const key=localStorage.key(i)!
+      if(!key.startsWith(prefix))continue
+      const record=JSON.parse(localStorage.getItem(key)!)
+      if(isProject(record))projects.push(record)
+    }
+  }catch{toast('Browser storage unavailable')}
+  modal('Open project','<div class="projectList">'+projects.map(q=>item('load','folder',q.name,`data-id="${q.id}"`)).join('')+'<hr>'+item('import','upload','Open a JSON file')+'</div>','',()=>{})
+}
+function filePrompt(gtfs:boolean){
+  input.value='';input.accept=gtfs?'.zip':'.json'
+  input.onchange=async()=>{
+    const f=input.files?.[0];if(!f)return
+    try{
+      let next:Project
+      if(gtfs){
+        toast('Reading transit feed…')
+        next=await readFeed(f)
+      }else{
+        next=JSON.parse(await f.text())
+        if(!isProject(next))throw Error()
+        next.id=uid()
+      }
+      save();openProject(next)
+      toast(gtfs?'Imported '+next.routes.length+' routes · one trip pattern per route':'Project imported')
+    }catch(e){toast(gtfs&&e instanceof Error?e.message:'Could not open the project file')}
+  }
+  input.click()
+}
+function exportDialog(){
+  modal('Export map',`<label>File format<select name="format"><option value="svg">SVG · Vector</option><option value="png">PNG · Image</option><option value="jpeg">JPEG · Image</option></select></label>
+    <label>Area<select name="area"><option value="full">Entire ${single()?'route':'network'}</option><option value="screen">Current view</option></select></label>
+    <label>Image resolution<select name="resolution"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select></label>
+    <label class="checkline"><input type="checkbox" name="transparent">Transparent background (SVG, PNG)</label>
+    ${p.scenery&&p.features.length&&!single()?'<label class="checkline"><input type="checkbox" name="scenery" checked>Include basemap</label>':''}`,'Export',async fd=>{
+      try{await exportMap(p,v,d,camera,fd);toast('Map exported')}catch{toast('Export failed. Try a lower resolution.')}
+    })
+}
+function hideTip(){clearTimeout(tipTimer);$('tip').textContent=''}
+document.addEventListener('pointerover',e=>{
+  hideTip()
+  const b=(e.target as HTMLElement).closest<HTMLElement>('[data-tip]')
+  if(!b||dialog.open||e.pointerType==='touch'||b.hasAttribute('disabled'))return
+  tipTimer=window.setTimeout(()=>{
+    if(!b.isConnected)return
+    const xy=b.getBoundingClientRect(),tip=$('tip')
+    tip.textContent=b.dataset.tip!
+    tip.style.left=clamp(xy.left+(xy.width-tip.offsetWidth)/2,5,innerWidth-tip.offsetWidth-5)+'px'
+    tip.style.top=(xy.bottom+45<innerHeight?xy.bottom+7:xy.top-37)+'px'
+  },520)
+})
+document.addEventListener('pointerdown',e=>{
+  hideTip()
+  if(!menu.contains(e.target as Node))closeMenu()
+  if(!gridDock.contains(e.target as Node)&&!gridPanel.hidden)showGridPanel(false)
+})
+document.addEventListener('focusin',e=>{
+  if(!gridDock.contains(e.target as Node)&&!gridPanel.hidden)showGridPanel(false)
+})
+document.addEventListener('click',e=>{
+  const el=(e.target as HTMLElement).closest<HTMLElement>('[data-act]')
+  if(!el)return
+  const act=el.dataset.act!,id=el.closest<HTMLElement>('[data-id]')?.dataset.id||''
+  const r=route(id),z=chosenZone(id)
+  closeMenu()
+  if(act.startsWith('tool-')){use(act.slice(5) as Tool);return}
+  if(['load','import'].includes(act))dialog.close()
+  switch(act){
+    case 'back':backToList();break
+    case 'dismiss':dialog.close();break
+    case 'sidebar':document.body.classList.toggle('opened');break
+    case 'project':projectMenu(el);break
+    case 'save':saveAs();break
+    case 'json':downloadProject();break
+    case 'export':exportDialog();break
+    case 'open':openList();break
+    case 'load':openProject(JSON.parse(localStorage.getItem(prefix+id)!));break
+    case 'sample':save();openProject(sample(),false);break
+    case 'corridor':save();openProject(corridorDemo());break
+    case 'new':modal('New project',field('Project name','name','Untitled map'),'Create project',fd=>{save();openProject(blank(val(fd,'name')))});break
+    case 'rename':modal('Rename project',field('Project name','name',p.name),'Rename',fd=>{p.name=val(fd,'name');changed()});break
+    case 'gtfs':case 'import':filePrompt(act==='gtfs');break
+    case 'clear':modal('Clear map?','<p>Remove all routes, stops, zones, labels and basemap features from this project?</p>','Clear map',()=>{
+      checkpoint();cancel();v=defaultView();p={...blank(p.name),id:p.id,grid:p.grid,snap:p.snap,dots:p.dots,style:p.style,dark:p.dark,darkUI:p.darkUI,mods:p.mods,savedMods:p.savedMods,modeHierarchy:p.modeHierarchy,modeStyles:p.modeStyles,vehicles:p.vehicles};changed();home()
+    });break
+    case 'undo':historyChange(true);break
+    case 'redo':historyChange(false);break
+    case 'network':if(single())changeView();break
+    case 'single':if(!single())changeView();break
+    case 'isolate':changeView(id);break
+    case 'reset-scale':v.sx=v.sy=1;render();fitMap();break
+    case 'show-stop':sel={kind:'stop',id};camera.center=d.stops.get(id)!;camera.scale=Math.max(base,camera.scale);draw(id);document.body.classList.remove('opened');break
+    case 'route-edit':case 'zone-edit':case 'route-more':case 'zone-more':edit(id);break
+    case 'route-eye':case 'zone-eye':{
+      const q=r||z
+      if(q){checkpoint();q.visible=!q.visible;changed()}break
+    }
+    case 'reset-label':{
+      const s=stop(id)
+      if(s){checkpoint();s.label=pt(0,-23);s.auto=true;delete s.anchor;changed()}
+      break
+    }
+    case 'from-stop':{const k=route(el.dataset.rid)!;extend(k,k.stops[0]===id&&k.stops.length>1);break}
+    case 'extend':case 'prepend':if(r)extend(r,act==='prepend');break
+    case 'vertices':cancel();sel={id,kind:'zone'};render();break
+    case 'duplicate':duplicate(id);break
+    case 'variant':duplicate(id,true);break
+    case 'copy-label':copyLabel(id);break
+    case 'next-bend':nextBend=!nextBend;render();break
+    case 'bend-route':use('bend');bendRoute=id;sel={id,kind:'route'};render();break
+    case 'make-bend':case 'make-stop':{
+      const s=stop(id)!
+      checkpoint();s.bend=act==='make-bend'
+      if(!s.bend&&['Bend','_bend'].includes(s.name))s.name='Stop '+p.stops.filter(s=>!s.bend).length
+      editStop(s);changed();break
+    }
+    case 'basemap':baseSettings();break
+    case 'terrain-snap':shape!.snap=!shape!.snap;render();break
+    case 'terrain':newFeature(el.dataset.kind as Kind);break
+    case 'layer-eye':case 'layer-lock':
+      changeGroup(el.closest<HTMLElement>('[data-layer]')!.dataset.layer as Group,act==='layer-lock');break
+    case 'feature-edit':editFeature(terrain(id)!);break
+    case 'feature-lock':case 'feature-eye':{
+      const f=terrain(id)!
+      checkpoint()
+      if(act==='feature-lock')f.locked=!f.locked
+      else{f.visible=!f.visible;if(f.visible)p.scenery=true}
+      swapPanel(baseSettings);changed();break
+    }
+    case 'raise':case 'lower':case 'reverse':{
+      const f=terrain(id)!
+      checkpoint()
+      if(act==='reverse'){
+        f.points.reverse()
+        f.position=100-f.position
+      }else{
+        const i=p.features.indexOf(f)
+        p.features.splice(i,1);p.features.splice(i+(act==='raise'?-1:1),0,f)
+      }
+      editFeature(f);break
+    }
+    case 'show-vertices':
+      showVertices=!showVertices;corner=-1;el.setAttribute('aria-checked',String(showVertices));draw();break
+    case 'drop-point':dropVertex(terrain(id)!);break
+    case 'add-harbor':checkpoint();p.features=harborScenery();p.scenery=true;swapPanel(baseSettings);changed();break
+    case 'vehicles':checkpoint();p.vehicles=!moving(p);el.setAttribute('aria-checked',String(p.vehicles));changed();break
+    case 'dark':case 'dark-ui':case 'reset-style':{
+      checkpoint()
+      if(act==='dark'){
+        p.dark=!p.dark
+        
+      }else if(act==='dark-ui')p.darkUI=!(p.darkUI??p.dark)
+      else delete p.mods
+      swapPanel(styleSettings);changed();break
+    }
+    case 'styles':styleSettings();break
+    case 'mode-styles':selectedMode='Bus';modeSettings();break
+    case 'edit-mode':{
+      const mode=el.closest<HTMLElement>('[data-mode]')!.dataset.mode!
+      selectedMode=mode===selectedMode?'':mode
+      swapPanel(modeSettings)
+      const card=inspector.querySelector<HTMLElement>(`[data-mode="${mode}"]`)!
+      card.querySelector('button')!.focus({preventScroll:true})
+      card.scrollIntoView({block:'nearest'})
+      break
+    }
+    case 'hierarchy':
+      checkpoint();p.modeHierarchy=p.modeHierarchy===false
+      swapPanel(modeSettings);changed();break
+    case 'reset-mode':
+      if(p.modeStyles?.[selectedMode]){
+        checkpoint();delete p.modeStyles[selectedMode];swapPanel(modeSettings);changed()
+      }
+      break
+    case 'style':{
+      const key=el.dataset.style!
+      if((p.style||'harbor')!==key){
+        checkpoint();chooseStyle(p,key)
+        swapPanel(styleSettings)
+        changed()
+      }
+      break
+    }
+    case 'remove':remove(id);break
+    case 'add-route':use('line');break
+    case 'add-zone':use('zone');break
+    case 'cancel':cancel();render();break
+    case 'finish':finish();break
+    case 'in':zoom(1.2);break
+    case 'out':zoom(1/1.2);break
+    case 'fit':fitMap();break
+    case 'actual':zoom(base/camera.scale);break
+    case 'grid':showGridPanel(gridPanel.hidden);break
+    case 'snap':case 'dots':case 'labels':case 'scenery':case 'codes':
+      checkpoint();p[act]=!p[act]
+      inspector.querySelector(`[data-act="${act}"]`)?.setAttribute('aria-checked',String(p[act]))
+      changed();break
+    case 'settings':settings();break
+    case 'street':checkpoint();p.street.on=!p.street.on;el.setAttribute('aria-checked',String(p.street.on));changed();break
+    case 'street-settings':streetSettings();break
+    case 'help':modal('Keyboard shortcuts',help,'',()=>{});break
+  }
+})
+document.addEventListener('input',e=>{
+  const t=e.target as HTMLInputElement
+  if(t.dataset.service){
+    const r=route(t.dataset.service)!,s=stop(t.dataset.stop!)!
+    const insert=!r.stops.includes(s.id)?segmentAt(s,r.id):undefined
+    if(!insert&&!r.stops.includes(s.id))return
+    checkpoint()
+    if(insert)r.stops.splice(insert.index,0,s.id)
+    setService(r,s.id,t.checked)
+    changed(s.id)
+  }
+  if(t.hasAttribute('data-grid-size')){
+    if(!t.dataset.adjusting){checkpoint();t.dataset.adjusting='true'}
+    p.grid=gridSizes[Number(t.value)];changed()
+  }
+  if(t.id==='opacity')$('opacityOut').textContent=t.value+'%'
+  if(t.id==='pickRoute')changeView(t.value)
+  if(t.id==='layout'){v.layout=t.value as Settings['layout'];fitMap()}
+  if(t.id==='sx'||t.id==='sy'){
+    const prev=v[t.id]
+    v[t.id]=Number(t.value)/100
+    camera.center[t.id==='sx'?'x':'y']*=v[t.id]/prev
+    $(t.id+'Out').textContent=t.value+'%';draw()
+  }
+})
+document.addEventListener('change',e=>{delete (e.target as HTMLElement).dataset.adjusting;typing=undefined})
+function labelObject(id:string){
+  return stop(id)||chosenZone(id)||p.notes.find(n=>n.id===id)
+}
+function labelHandle(id:string){
+  const label=svg.querySelector<SVGGraphicsElement>(`#art :is([data-kind=label],[data-kind=zoneLabel],[data-kind=note])[data-id="${id}"]`)
+  if(!label)return
+  const box=label.getBBox(),unit=1/camera.scale
+  const pad=4*unit,left=box.x-pad,top=box.y-pad,w=box.width+2*pad,h=box.height+2*pad
+  const x=box.x+box.width/2< -1?left:left+w,y=top+h
+  const size=Number((label.getAttribute('font-size')||labelObject(id)?.size||14))
+  $('handles').innerHTML=`<g transform="${label.getAttribute('transform')}">
+    <rect x="${left}" y="${top}" width="${w}" height="${h}" rx="${3*unit}" fill="none" stroke="#7550ef" stroke-width="${unit}" pointer-events="none"/>
+    <g data-kind="size" data-id="${id}" data-i="${size}" transform="translate(${x} ${y})">
+    <circle r="${11*unit}" fill="transparent"/><rect x="${-5*unit}" y="${-5*unit}" width="${10*unit}" height="${10*unit}" rx="${2*unit}" stroke="#6944ed" stroke-width="${2*unit}" fill="white"/></g></g>`
+}
+function resizeLabel(t:Target,delta:XY){
+  const item=labelObject(t.id)!
+  const s=d.stops.get(t.id),z=chosenZone(t.id)
+  const origin=s?plus(s,s.label):z?plus(mean(z.points),z.label):item as Note
+  const radial=minus(drag!.start,origin)
+  const size=Math.round(clamp(t.i*length(plus(radial,delta))/Math.max(1,length(radial)),8,96))
+  if(s&&s.auto)Object.assign(item,{auto:false,label:s.label})
+  item.size=size
+  const field=inspector.querySelector<HTMLInputElement>('input[name=size]')
+  if(field)field.value=String(size)
+}
+function insertBend(q:XY,t?:Target,dest?:XY){
+  const seg=segmentAt(q,bendRoute||(t?.kind==='route'?t.id:undefined))
+  if(!seg||length(minus(seg.pos,q))*camera.scale>Math.max(17,14*camera.scale))return
+  const pos=gridPoint(dest||seg.pos)
+  if(!dest&&[seg.index-1,seg.index].some(i=>length(minus(stop(seg.r.stops[i])!,pos))<.01)){
+    toast('Choose a point between stops or drag the line');return
+  }
+  checkpoint()
+  const s=stopAt(pos,'Bend')
+  s.bend=true
+  p.stops.push(s);seg.r.stops.splice(seg.index,0,s.id)
+  sel={kind:'stop',id:s.id}
+  return s
+}
+type Target=Selection & {i:number}
+type Drag={start:XY,client:XY,center:XY,moving:boolean,pan:boolean,target?:Target,original?:XY}
+let drag:Drag|undefined
+const fingers=new Map<number,XY>()
+let pinch=0
+function pick(e:MouseEvent):Target|undefined{
+  const el=(e.target as Element).closest<SVGElement>('[data-kind],[data-hit]')
+  if(el?.dataset.hit)return {kind:'route',id:el.dataset.hit,i:0}
+  if(el){
+    const id=el.dataset.id!
+    if(!single()&&!canEdit(p,owner(id)))return
+    return {kind:el.dataset.kind!,id,i:Number(el.dataset.i)}
+  }
+}
+function dragPoint(t:Target):XY|undefined{
+  const {kind,id,i}=t
+  if(kind==='feature')return terrain(id)?.points[0]
+  if(kind==='corner')return terrain(id)?.points[i]
+  if(kind==='midpoint')return pt()
+  if(kind==='geoLabel')return terrain(id)?.label
+  if(kind==='stop')return stop(id)
+  if(kind==='size')return pt(i,0)
+  if(kind==='label')return d.stops.get(id)?.label
+  if(kind==='note')return p.notes.find(n=>n.id===id)
+  if(kind==='vertex')return chosenZone(id)?.points[i]
+  if(kind==='zoneLabel')return chosenZone(id)?.label
+  if(kind==='badge')return badgeOffset(route(id)!,i,d)
+}
+function addVertex(t:Target,q:XY){
+  const f=terrain(t.id)!
+  const pos=f.snap?snap(q,p.grid):q
+  f.points.splice(t.i,0,pos);t.kind='corner';corner=t.i;syncCorner(f)
+  return pos
+}
+function moveAlong(f:Feature,q:XY){
+  const path=document.querySelector<SVGPathElement>('#terrain-'+f.id)!
+  const l=path.getTotalLength()
+  if(!l)return
+  let best=Infinity,at=0
+  for(let step=l/64;step>.02;step/=8){
+    const left=Math.max(0,at-step*8),right=best===Infinity?l:Math.min(l,at+step*8)
+    for(let i=left;i<=right;i+=step){
+      const dist=length(minus(path.getPointAtLength(i),q))
+      if(dist<best){best=dist;at=i}
+    }
+  }
+  const axis=minus(path.getPointAtLength(at+1),path.getPointAtLength(at-1)),delta=minus(q,path.getPointAtLength(at))
+  f.position=clamp(at/l*100,0,100)
+  f.label.y=clamp((delta.y*axis.x-delta.x*axis.y)/(length(axis)||1),-100,100)
+  setRange('position',f.position);setRange('offset',f.label.y)
+}
+function fingerGap(){const [a,b]=[...fingers.values()];return length(minus(a,b))}
+svg.addEventListener('pointerdown',e=>{
+  document.body.classList.remove('opened')
+  if(inspector.contains(document.activeElement)||gridDock.contains(document.activeElement))svg.focus({preventScroll:true})
+  if(e.button===2)return
+  e.preventDefault()
+  svg.setPointerCapture(e.pointerId)
+  const client=pt(e.clientX,e.clientY)
+  fingers.set(e.pointerId,client)
+  if(fingers.size>=2){pinch=fingerGap();drag=undefined;return}
+  const target=pick(e)
+  const original=target&&dragPoint(target)
+  const pan=e.button===1||space||single()||tool==='pointer'&&(!original||!!editor?.submit)
+  drag={start:place(e),client,center:camera.center,moving:false,pan,target,original:original&&pt(original.x,original.y)}
+})
+svg.addEventListener('pointermove',e=>{
+  const client=pt(e.clientX,e.clientY)
+  if(fingers.has(e.pointerId))fingers.set(e.pointerId,client)
+  if(fingers.size>=2){
+    const dist=fingerGap(),mid=mean([...fingers.values()])
+    if(dist&&pinch)zoom(dist/pinch,place({clientX:mid.x,clientY:mid.y}))
+    pinch=dist;return
+  }
+  const q=place(e)
+  if(!drag){preview(q,e.shiftKey,e.altKey);return}
+  const delta=minus(client,drag.client)
+  if(!drag.moving&&length(delta)<4)return
+  const t=drag.target
+  if(!drag.moving){
+    if(!drag.pan&&tool==='pointer'&&t&&drag.original){
+      if(editor?.id&&editor.id!==t.id)closeEditor()
+      checkpoint();sel=t
+      if(t.kind==='midpoint')drag.original=addVertex(t,drag.start)
+      if(t.kind==='corner')corner=t.i
+      else corner=-1
+    }
+    if(!drag.pan&&tool==='bend'){
+      if(t?.kind==='stop'&&stop(t.id)?.bend){
+        checkpoint();sel=t
+      }else{
+        const s=insertBend(drag.start,t,q)
+        if(!s){drag.pan=true}
+        else drag.target={kind:'stop',id:s.id,i:0}
+        draw()
+      }
+    }
+    drag.moving=true
+  }
+  if(drag.pan){
+    camera.center=minus(drag.center,scale(delta,1/camera.scale));draw();svg.dataset.tool='drag'
+  }else if(tool==='bend'&&drag.target){
+    Object.assign(stop(drag.target.id)!,gridPoint(q));draw()
+  }else if(tool==='pointer'&&t&&drag.original){
+    const dest=plus(drag.original,minus(q,drag.start))
+    const loc=['stop','vertex','note'].includes(t.kind)?gridPoint(dest):dest
+    const f=terrain(t.id)
+    if(f&&t.kind==='feature'){
+      const delta=minus(f.snap?snap(dest,p.grid):dest,f.points[0])
+      f.points=f.points.map(point=>plus(point,delta))
+    }
+    else if(f&&t.kind==='corner')f.points[t.i]=f.snap?snap(dest,p.grid):dest
+    else if(f&&t.kind==='geoLabel'&&f.follow)moveAlong(f,q)
+    else if(t.kind==='size')resizeLabel(t,minus(q,drag.start))
+    else if(t.kind==='badge')route(t.id)!.badges[t.i]=loc
+    else if(t.kind==='label'){
+      const s=stop(t.id)!
+      s.anchor??=anchorFor(drag.original)
+      s.auto=false;s.label=loc
+    }
+    else Object.assign(dragPoint(t)!,loc)
+    draw()
+  }else preview(q,e.shiftKey,e.altKey)
+})
+svg.addEventListener('pointercancel',e=>{fingers.delete(e.pointerId);drag=undefined})
+svg.addEventListener('pointerleave',()=>{if(!drag)preview()})
+svg.addEventListener('pointerup',e=>{
+  fingers.delete(e.pointerId)
+  const prev=drag;drag=undefined
+  if(!prev)return
+  const t=prev.target
+  svg.dataset.tool=space?'pan':tool
+  if(prev.moving&&prev.pan)return
+  if(prev.moving&&(tool==='pointer'||tool==='bend')){changed(t?.kind==='stop'?t.id:undefined);return}
+  if(space||e.button===1)return
+  const q=place(e)
+  if(single()){
+    sel=t;draw(t?.id);return
+  }
+  switch(tool){
+    case 'pointer':
+      if(editor?.submit)break
+      if(t?.kind==='corner'||t?.kind==='midpoint'){
+        if(t.kind==='midpoint'){checkpoint();addVertex(t,q);changed()}
+        else {corner=t.i;draw()}
+      }
+      else if(t&&editor?.id===t.id)document.body.classList.add('opened')
+      else if(t)edit(t.id)
+      else if(editor?.id)backToList()
+      else{sel=undefined;draw();resetPanel()}
+      break
+    case 'landmark':editNote(gridPoint(q),undefined,true);break
+    case 'bend':{
+      if(t?.kind==='stop'&&stop(t.id)?.bend)editStop(stop(t.id)!)
+      else if(insertBend(q,t))changed()
+      break
+    }
+    case 'text':
+      if(t&&['label','stop','note','badge','zoneLabel'].includes(t.kind))edit(t.id)
+      else editNote(gridPoint(q))
+      break
+    case 'erase':
+      if(t?.kind==='label'){checkpoint();stop(t.id)!.hidden=true;changed()}
+      else if(t?.kind==='badge'){checkpoint();route(t.id)!.hideCode=true;changed()}
+      else if(t)remove(t.id)
+      break
+    case 'line':case 'stop':placeStop(q,t,nextBend||e.altKey,e.shiftKey);break
+    case 'terrain':{
+      if(!shape)return
+      const pts=shape.points,point=shape.snap?snap(q,p.grid):q
+      if(presets[shape.kind].area&&pts.length>=3&&length(minus(pts[0],q))*camera.scale<15)finish()
+      else if(!pts.length||length(minus(pts.at(-1)!,point))>1){pts.push(point);deferredPoints=[];render()}
+      break
+    }
+    case 'zone':{
+      if(!zoneDraft)return
+      const pts=zoneDraft.points,point=gridPoint(q)
+      if(pts.length>=3&&length(minus(pts[0],q))*camera.scale<15)finish()
+      else if(!pts.length||length(minus(pts.at(-1)!,point))>1){pts.push(point);deferredPoints=[];render()}
+      break
+    }
+  }
+})
+svg.addEventListener('dblclick',e=>{
+  if(tool==='line'||tool==='zone'||tool==='terrain')finish()
+  else if(editor?.id&&tool==='pointer'&&!single())inspector.querySelector<HTMLInputElement>('[name=name]')?.select()
+  e.preventDefault()
+})
+svg.addEventListener('contextmenu',e=>{
+  e.preventDefault()
+  if(tool==='line'||tool==='zone'||tool==='terrain'){finish();return}
+  const t=pick(e);if(t&&!single()&&!editor?.submit)edit(t.id)
+})
+svg.addEventListener('wheel',e=>{
+  e.preventDefault();closeMenu();zoom(Math.exp(-clamp(e.deltaY,-150,150)*.0019),place(e))
+},{passive:false})
+window.addEventListener('keydown',e=>{
+  if(!gridPanel.hidden&&e.key==='Escape'){
+    e.preventDefault();showGridPanel(false);gridButton.focus({preventScroll:true});return
+  }
+  if(gridDock.contains(e.target as Node)&&(e.key===' '||e.key==='Enter'))return
+  if(!dialog.open&&editor&&e.key==='Escape'){e.preventDefault();backToList();return}
+  if(dialog.open||e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return
+  const key=e.key.toLowerCase(),ctrl=e.ctrlKey||e.metaKey
+  if(inspector.contains(e.target as Node)&&(key===' '||key==='enter'))return
+  if(ctrl){
+    if(['s','z','y','d'].includes(key))e.preventDefault()
+    if(key==='s')saveAs()
+    if(key==='z'||key==='y')historyChange(key==='z'&&!e.shiftKey)
+    if(key==='d'&&sel&&!single()){
+      if((stop(sel.id)&&!stop(sel.id)?.bend)||sel.kind==='zoneLabel')copyLabel(sel.id)
+      else duplicate(sel.id)
+    }
+    return
+  }
+  if(key===' '){e.preventDefault();space=true;svg.dataset.tool='pan';return}
+  if(key==='escape'){cancel();render();return}
+  if(key==='enter'&&['terrain','zone','line'].includes(tool)){e.preventDefault();finish();return}
+  if(key==='delete'||key==='backspace'){
+    e.preventDefault()
+    if(tool==='line'||tool==='zone'||tool==='terrain')historyChange(true)
+    else if(sel&&terrain(sel.id)&&corner>=0)dropVertex(terrain(sel.id)!) 
+    else if(sel&&!single()){closeMenu();remove(sel.id)}
+    return
+  }
+  if(key==='0')fitMap()
+  if(key==='+'||key==='=')zoom(1.2)
+  if(key==='-')zoom(1/1.2)
+  if(key==='?')modal('Keyboard shortcuts',help,'',()=>{})
+  const selected=(Object.keys(tools) as (keyof typeof tools)[]).find(t=>tools[t][1].toLowerCase()===key)
+  if(selected&&!e.repeat)use(selected)
+})
+function release(){space=false;svg.dataset.tool=tool}
+window.addEventListener('keyup',e=>{if(e.key===' ')release()})
+window.addEventListener('blur',release)
+window.addEventListener('pagehide',save)
+let tileFailed=false
+svg.addEventListener('error',e=>{
+  if(e.target instanceof SVGImageElement&&!tileFailed){
+    tileFailed=true;toast('Street tiles unavailable. Check internet access.')
+  }
+},true)
+resize();save();render()
+if(p.features.length||p.routes.length||p.notes.length||p.zones.length)document.fonts.ready.then(fitMap)
+new ResizeObserver(resize).observe(svg)

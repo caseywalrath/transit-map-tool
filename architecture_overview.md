@@ -1,0 +1,90 @@
+# Transit Map Builder
+
+## Run
+
+Open [Transit Map Builder.html](Transit%20Map%20Builder.html) directly. This self-contained build includes the UI, icons, typeface, import code and licenses. It works offline except for street tiles.
+
+For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pnpm test` and `pnpm start`. Open [the local editor](http://127.0.0.1:4173). Rebuild after changing TypeScript or updating the standalone copy.
+
+## Structure
+
+| File | Responsibility |
+| --- | --- |
+| `index.html`, `styles.css`, `mark.svg` | Editor shell, responsive layout, animation and brand |
+| `src/model.ts` | Project schema, IDs, validation, route service, Harbor City and Juniper Bay examples |
+| `src/styles.ts` | Map presets, per-mode rendering rules, typefaces, palette generation, color resolution, landmark choices and grid sizes |
+| `src/colorPicker.ts` | Swatches, native color selection, RGB and hex input, and synchronization with the sidebar form |
+| `src/geometry.ts` | Grid, octilinear segments, diagram layouts, terminal badges, label placement and map projection |
+| `src/corridors.ts` | Collinear spans, shared lane ordering, variable line widths and transitions |
+| `src/render.ts` | Network SVG, labels, grid and optional background tiles |
+| `src/features.ts` | Basemap feature types, drawing defaults, project migration and validation |
+| `src/scenery.ts` | Curved basemap paths, fills, symbols, labels and vertex handles |
+| `src/baseUI.ts` | Basemap tools, layer stack and feature inspector |
+| `src/vehicles.ts` | Vehicle illustrations, departure scheduling and motion along the rendered tracks |
+| `src/ui.ts` | Controls, icons, route list, sidebar editors, route previews and shortcuts |
+| `src/app.ts` | Pointer, keyboard and touch handling, sidebar state, selection, history, dialogs and storage |
+| `src/files.ts` | Local GTFS ZIP import and SVG, PNG and JPEG output |
+| `build.mjs` | esbuild browser bundle, licenses and standalone HTML generation |
+| `serve.mjs` | Optional local server for the separate files |
+| `test/geometry.test.ts` | Layout, transfer, validation and geometry tests |
+
+## GitHub Pages
+
+`.github/workflows/pages.yml` builds the app on pushes to `main` and publishes the static output through GitHub Pages. The Pages source must be set to GitHub Actions. The project site is `https://caseywalrath.github.io/transit-map-tool/`. Browser storage is scoped to the site origin, so projects saved in a local copy must be exported as JSON and imported on the published site.
+
+## Sidebar editing
+
+The left sidebar switches between the network or route navigator and a single inline editor. The editor keeps its form mounted when the map redraws, preserving focus and draft values during pan and zoom. Selecting a route in the list or on the map opens [route settings](route-settings.png). Extend, duplicate, isolate and delete actions are available there. Stops, labels, service zones, map and street settings share the same sidebar.
+
+The lower-right **Grid** button opens a [compact grid panel](grid-controls.png) directly above the button. It keeps the active sidebar editor and drawing draft intact. Grid size, Show grid and Snap to grid share their values with **Map settings**. The controls stay mounted during map redraws so the slider retains focus throughout a drag. Escape closes the grid panel first and returns focus to the button. Clicking outside or tabbing away also closes it.
+
+Valid edits to existing items apply immediately. Consecutive keystrokes in a field share an undo step. Undo and redo rebuild the editor against the restored project. Done, Back and Escape return to the list. Draw route enters drawing mode immediately. The optional sidebar fields set initial properties until the first point creates the route. Leaving the tool before that point creates no route. Subsequent points save individually. Service zones and basemap features use temporary points with undo and redo until Finish, Enter or double-click. Clicking the first vertex closes a polygon. Escape discards unfinished shapes. New text labels and landmarks keep their drafts until submitted. Project operations, export and help still use dialogs.
+
+## Project data
+
+Each version 1 project owns its routes, stops, zones, free labels, basemap features, grid preferences, layer states, style overrides, vehicle preference and street map settings. New fields are optional for older projects. Routes store ordered stop IDs. Moving a stop updates every connected route. A crossing alone does not create a transfer. Each route may also list skipped stop IDs. Skipped stops and bend points retain path geometry and stay out of the service count and straight-line diagrams. A service choice applies to all visits to the same stop on one route.
+
+Network coordinates use SVG units. The grid slider offers Fine, Small, Medium, Large and Wide at 8, 12, 24, 36 and 48 units respectively. Medium is the default. Older grid intervals remain active until the slider changes. Changing the grid affects snapping and dots. Stored coordinates stay in place. Route view derives positions from the network or stop order, then applies independent width and height factors. The camera and diagram controls are session state.
+
+## Basemap and layers
+
+Open [Basemap & layers](basemap.png) in network view. The drawing order from front to back is labels and landmarks, routes and stops, service zones, ordered basemap features and the optional street reference. The four editable groups have visibility and lock controls. The street reference stays underneath. Isolated route diagrams omit the basemap.
+
+- Select River, Stream, Lake, Coast, Park, District, Road, Highway, Boundary, Path or Polygon to begin drawing. Each has defaults for curvature, paint and snapping. The magnet in the drawing guide controls feature snapping independently of transit snapping.
+- Select a shape or layer row to edit its properties. Drag the body to move it or a vertex to reshape it. Click a plus to insert a point. Select a vertex and press Delete to remove it. Hide vertices for label work. A path label uses SVG textPath and can slide along and away from the centerline. Reverse path changes its reading direction. A free label moves relative to the feature center.
+- The feature array stores the frontmost item first. Move up and Move down reorder entries. Each feature can be duplicated, locked, hidden or excluded from export. Area outlines, line widths, transparency and curve settings update immediately.
+- Existing projects with scenery enabled and no feature array receive an editable Harbor River and two parks on load. An empty feature array stays empty. The basemap panel offers Add Harbor City scenery when empty. River extensions continue to the viewport edges and are excluded from fit and export bounds.
+
+## Shared tracks and limited service
+
+Open **Shared routes demo** in the project menu to explore [Juniper Bay](shared-routes.png). Five lines run together through Market St. Select the stop and toggle **Stops** or **Passes** per route. The route editor also offers a **Stop service** list. **Add variant** copies a route with shared stops and independent bends. **Duplicate** creates a separate offset copy.
+
+Layout splits coincident track at overlap boundaries. Lane order follows connected bends and uses branch approach angles and the number of converging routes to reduce crossings. Shared tracks compress proportionally to fit 22 drawing units. Each lane's offset accounts for the widths of its neighbors. Shared stops span the lanes, while limited stops mark only the serving lanes and show small route codes by the label. Route selection dims other lines sharing the corridor. Coincident endpoint codes form compact stacks. These adjustments affect the drawing only. Very dense networks, conflicting branch orders and manually positioned labels may still require adjustment.
+
+## Drawing and appearance
+
+- **Select & pan** moves objects and pans on empty space. Space plus drag pans with any tool. **Bend route** (B) inserts a bend by clicking or dragging a segment. The route editor scopes this tool to one route. Use the bend toggle or Alt during route drawing for a single bend.
+- **Add landmark** (M) saves a free label with a preset icon and optional visible name. Select a landmark, free label, stop or zone to edit its text style. Drag the corner handle to resize. Duplicating a stop label or zone name makes an independent text label.
+- **Map style** offers Harbor, Underground, Midtown, Atlas, Citrus, Sorbet, Signal and Fjord. Customize style changes the palette, paper and text colors, corner radius, line width, stop markers and font. Each project retains overrides per preset, with separate paper and ink for light and dark maps. Dark interface initially follows [Dark map](dark-mode.png) and can be set independently. Explicit route colors and imported feed colors take priority. DM Sans is embedded. Alternate fonts use the browser's installed fonts and fallbacks.
+- **Map style → [Style by mode](mode-styles.png)** sets line width (40–140% of preset width), ordinary stop size (60–135%) and solid, dashed or dotted strokes independently for each mode. Bus defaults to 75% width and 85% stop size. BRT and the other modes default to 100% for both. Transfer symbols retain their own sizing. Existing projects inherit these defaults. The optional project fields `modeStyles` and `modeHierarchy` persist across preset changes. Switching off **Use mode styles** applies uniform styling while retaining edits. Reset restores one mode. Network views, route diagrams and exports share the same rendering rules.
+- **[+ More colors](color-palette.png)** expands the 12 base swatches with 12 blends, 12 tints and 12 shades derived from the active palette, including customized colors. Routes, zones, labels and landmarks share this control. The pipette opens the browser's color picker. Six-digit hex (with or without #) and RGB channels from 0 to 255 update the same input. An incomplete or invalid field reverts to the last valid color on blur. A manually changed route color stays fixed across style changes.
+- **Map settings → Animated vehicles** enables up to three moving vehicles at a time. Reduced motion defaults to off for the animations. Rail, Light rail, Bus, BRT, Subway, Tram and Ferry have distinct route-colored illustrations. Other uses a direction marker. The sidebar previews reuse these graphics. Vehicles follow the actual SVG runs. Two seconds represent one service minute, with a ten-minute default for missing frequencies. The cap and trip duration can delay departures. This is a visual preview of frequency and does not simulate a timetable. Motion stays out of exports.
+
+The editor stores projects in browser local storage under `transit-map-v1:<id>`. The current project ID uses `transit-current-v1`. Undo keeps up to 80 snapshots in memory. Browser storage can be specific to the file location or web origin. Download a project JSON file to back it up or move it between devices.
+
+## Verification
+
+Run `pnpm test` for geometry and model checks. For browser regression testing, open the standalone HTML in a fresh browser profile. Compare the initial screen with [the desktop preview](preview.png). Draw a route, add a bend, join a shared stop, duplicate a route, edit the service metadata and use undo and redo. Add a variant and skip a stop. Check both straight-line orientations. Change the style, place a landmark, resize a label and export the SVG, PNG and JPEG. Reload the page, then reopen a downloaded JSON project. Use a small GTFS ZIP to check stop ordering and map alignment.
+
+Also verify a saved map without a feature array. Move a river vertex, insert and remove a point, reposition a curved label, change layer order and verify lock and export behavior. Switch presets after customizing one, then switch back. Check both dark switches, animated vehicle colors, the three-vehicle limit and reduced motion. Repeat drawing and editing with a narrow viewport.
+
+Change Bus to a dashed line, confirm that BRT stays solid and inspect a mixed-mode shared corridor. Disable and re-enable mode styles, change presets, export and reload. Switch a running route between modes and compare each vehicle with its preview. Check the swatches, browser picker, RGB and hex for matching colors and test undo with the palette expanded.
+
+## Prototype scope
+
+- A new session opens the editable Harbor City sample. Use the project menu for a blank map or a new demo copy.
+- GTFS reads the first trip listed for each route. It orders stops by sequence, projects their coordinates onto a grid and uses calendar and frequency rows when available. Branches, alternate patterns, service exceptions and shape matching are outside the importer. Limits are 60 MB compressed, 220 MB of selected text files, 200 routes and 3,500 referenced stops.
+- Automatic label placement uses approximate text bounds for up to 350 stops. GTFS starts with labels off for 90 or more stops. Drag labels for manual adjustments.
+- Street map uses OpenStreetMap tiles. The switch enables requests for the visible area. Click the Street map label to set center, zoom and opacity. Harbor City is fictional. The default street reference is Denver. Imported feeds use their geographic center.
+- Exports include visible artwork in the active view. The basemap checkbox and per-feature export flags control background artwork. Exports omit grid dots, vehicles, editing controls and online tiles. Raster images are limited to 8,192 pixels on either side.
+- Project data and GTFS files stay in the browser. No backend or shared project service is required.

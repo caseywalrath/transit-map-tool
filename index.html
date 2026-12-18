@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" type="image/svg+xml" href="mark.svg">
+  <title>Transit Map Builder</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="dist/app.js"></script>
+</head>
+<body>
+  <header id="header"></header>
+  <main>
+    <aside id="sidebar" aria-label="Map controls">
+      <div id="navigator"></div>
+      <form id="inspector" hidden aria-labelledby="editorTitle"></form>
+    </aside>
+    <section id="workspace" aria-label="Map workspace">
+      <svg id="canvas" xmlns="http://www.w3.org/2000/svg" role="application" aria-label="Interactive transit map" tabindex="0"></svg>
+      <div id="toolbar" class="float"></div>
+      <div id="guide"></div>
+      <div id="zoom" class="float"></div>
+      <div id="bottom"></div>
+      <div id="attribution"></div>
+    </section>
+  </main>
+  <div id="menu"></div>
+  <dialog id="dialog"></dialog>
+  <div id="toast" role="status"></div>
+  <div id="tip" role="tooltip"></div>
+  <input id="file" type="file" hidden>
+</body>
+</html>

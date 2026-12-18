@@ -1,0 +1,183 @@
+import {Plane,Hospital,GraduationCap,Landmark,Trees,Trophy,Ship,SquareParking,ShoppingBag,Hotel,BookOpen,Star} from 'lucide'
+import {themeFor,fonts,mix,dashArray,type Landmark as SymbolName,type MapTheme as Theme} from './styles.ts'
+import {normal,laneOffset,pointKey,type Band} from './corridors.ts'
+import {type Lettering,type Note,type Stop,type XY,type Project,type Settings,type Route,pt,plus,minus,mean,scale,length,unit,textColor,clamp,anchorFor} from './model.ts'
+import {type Drawing,badgeWidth,rounded,coord,world} from './geometry.ts'
+declare const FONT_DATA:string
+export const fontFace=`@font-face{font-family:DM;src:url("data:font/woff2;base64,${FONT_DATA}") format("woff2");font-weight:100 1000;font-style:normal}`
+export const esc=(v:unknown)=>String(v).replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]!))
+export type Camera={center:XY,scale:number,w:number,h:number}
+export type Selection={kind:string,id:string}
+export function tileLayer(p:Project,cam:Camera){
+  const {lat,lon,z,opacity}=p.street
+  const delta=clamp(Math.round(Math.log2(cam.scale)),-z,19-z)
+  const tile=256/2**delta
+  const origin=minus(pt(504,312),world(lat,lon,z))
+  const top=minus(cam.center,pt(cam.w/2/cam.scale,cam.h/2/cam.scale))
+  const first=scale(minus(top,origin),1/tile)
+  const limit=2**(z+delta)
+  let body=''
+  for(let x=Math.floor(first.x);x<=first.x+cam.w/cam.scale/tile;x++){
+    for(let y=Math.floor(first.y);y<=first.y+cam.h/cam.scale/tile;y++){
+      if(y<0||y>=limit)continue
+      body+=`<image href="https://tile.openstreetmap.org/${z+delta}/${(x%limit+limit)%limit}/${y}.png" x="${origin.x+x*tile}" y="${origin.y+y*tile}" width="${tile+.2}" height="${tile+.2}"/>`
+    }
+  }
+  return `<g opacity="${opacity/100}" pointer-events="none">${body}</g>`
+}
+export function drawZone(points:XY[],color:string){
+  return `<polygon points="${points.map(coord).join(' ')}" fill="${color}" fill-opacity=".105" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-dasharray="7 6"/>`
+}
+const at=(pos:XY)=>`translate(${coord(pos)})`
+const data=(kind:string,id:string,i=0)=>`data-kind="${kind}" data-id="${id}" data-i="${i}"`
+const halo=(r:number)=>`<circle r="${r}" fill="#8257ff" stroke="#7753f8" fill-opacity=".12" stroke-width="1.5" stroke-dasharray="4 3"/>`
+const signs={Airport:Plane,Hospital,University:GraduationCap,Museum:Landmark,Park:Trees,Stadium:Trophy,Ferry:Ship,Parking:SquareParking,Shopping:ShoppingBag,Hotel,Library:BookOpen,Star}
+export function sign(symbol:SymbolName,size:number){
+  const children=signs[symbol][2]!.map(([tag,attrs])=>'<'+tag+' '+Object.entries(attrs).map(([key,v])=>key+'="'+v+'"').join(' ')+'/>').join('')
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" x="${-size/2}" y="${-size/2}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${children}</svg>`
+}
+export function badgeOffset(r:Route,i:number,d:Drawing){return d.offsets.get(r.id)?.[i]||pt(-34,0)}
+function typeface(n:Lettering,style:Theme,size:number,weight:number){
+  return `font-family="${fonts[n.font||style.font]}" font-weight="${n.bold===undefined?weight:n.bold?800:450}" font-size="${n.size||size}"`
+}
+export function drawNote(n:Note,style:Theme){
+  const size=n.size
+  const marker=n.symbol?`<g color="${textColor(n.color)}"><circle r="${size*1.15}" fill="${n.color}" stroke="white" stroke-width="2"/>${sign(n.symbol,size*1.38)}</g>`:''
+  const label=n.hidden?'':`<text y="${n.symbol?size*2.22:0}" text-anchor="middle" ${typeface(n,style,size,700)} fill="${style.dark?mix(n.color,'#ffffff',.6):n.color}" stroke="${style.paper}" stroke-width="2.8" paint-order="stroke">${esc(n.text)}</text>`
+  return `<g ${data('note',n.id)} transform="${at(n)}">${marker}${label}</g>`
+}
+function rotation(band?:Band){
+  return band?Math.atan2(band.axis.y,band.axis.x)*180/Math.PI:0
+}
+function serviceCodes(s:Stop,d:Drawing,served:Set<string>,pos:XY,anchor:string){
+  const routes=d.routes.filter(r=>served.has(r.id)&&!r.hideCode)
+  const widths=routes.map(r=>Math.max(17,8+7*r.code.length))
+  const total=widths.reduce((a,b)=>a+b+2,0)-2
+  const dy=(s.label.y<0?-1:1)*((s.size||14)/2+12)
+  let x=anchor==='middle'?-total/2:anchor==='end'?-total:0
+  const marks=routes.map((r,i)=>{
+    const w=widths[i],color=d.colors.get(r.id)!
+    const mark=`<g transform="translate(${x} ${dy})"><rect y="-8" width="${w}" height="16" rx="5" fill="${color}"/><text x="${w/2}" dy=".35em" font-family="DM,Arial,sans-serif" font-size="11" font-weight="800" fill="${textColor(color)}" text-anchor="middle">${esc(r.code)}</text></g>`
+    x+=w+2
+    return mark
+  }).join('')
+  return `<g ${data('label',s.id)} transform="${at(pos)}">${marks}</g>`
+}
+// On a rounded corner the center of each stripe is slightly inside its vertex.
+function laneMark(d:Drawing,id:string,stop:XY,band:Band,radius:number){
+  const expected=plus(stop,scale(normal(band.axis),laneOffset(band,id)))
+  let best=Infinity,at=expected,axis=band.axis
+  for(const {points} of d.runs.get(id)||[]){
+    for(let i=0;i<points.length;i++){
+      const v=points[i],dist=length(minus(expected,v))
+      if(dist>=best)continue
+      best=dist;at=v
+      if(!i||i===points.length-1)continue
+      const a=minus(points[i-1],v),b=minus(points[i+1],v)
+      const r=Math.min(radius,length(a)/2,length(b)/2)
+      at=plus(v,scale(plus(unit(a),unit(b)),r*.25))
+      axis=minus(unit(b),unit(a))
+    }
+  }
+  return `translate(${coord(minus(at,stop))}) rotate(${Math.atan2(axis.y,axis.x)*180/Math.PI})`
+}
+function station(d:Drawing,s:Stop,style:Theme,multi:boolean,band:Band|undefined,served:Set<string>,color:string){
+  const ink=style.ink
+  const shared=band&&band.ids.length>1
+  const partial=shared&&band.ids.some(id=>!served.has(id))
+  if(partial&&band.ids.some(id=>served.has(id))){
+    // Only cover the lanes that serve this stop. The others stay continuous.
+    return band.ids.filter(id=>served.has(id)).map(id=>{
+      const step=band.widths.get(id)!+band.gap,r=Math.min(5.8,step*.42)
+      return `<rect transform="${laneMark(d,id,s,band,style.radius)}" x="-5.5" y="${-r}" width="11" height="${r*2}" rx="${r}" fill="${style.dark?style.paper:'white'}" stroke="${ink}" stroke-width="${Math.min(2,step*.28)}"/>`
+    }).join('')
+  }
+  if(multi&&shared){
+    const height=Math.max(18,band.total+3)
+    return `<rect transform="rotate(${rotation(band)})" x="-7.5" y="${-height/2}" width="15" height="${height}" rx="${style.stop==='square'?2:7.5}" stroke="${ink}" stroke-width="3" fill="${style.dark?style.paper:'white'}"/><circle r="3.5" fill="${ink}"/>`
+  }
+  if(!multi)return stopSymbol(style,color,d.styles.get([...served][0])?.stop,band)
+  if(style.stop==='disc')return `<circle r="10" fill="${style.dark?style.paper:'white'}" stroke="${ink}" stroke-width="3"/>`
+  const shape=style.stop==='square'?'rect x="-10.5" y="-10.5" width="21" height="21" rx="2"':'circle r="10.5"'
+  return `<${shape} fill="${style.dark?style.paper:'white'}" stroke="${ink}" stroke-width="3.4"/><circle r="4.1" fill="${ink}"/>`
+}
+export function stopSymbol(style:Theme,color:string,percent=100,band?:Band){
+  const shape=style.stop==='square'?'rect x="-6.8" y="-6.8" width="13.6" height="13.6" rx="2"':'circle r="6.8"'
+  const mark=style.stop==='tick'?`<path transform="rotate(${rotation(band)})" d="M0 -10V10" stroke="${color}" stroke-width="5"/>`:
+    style.stop==='disc'?'<circle r="4.5" fill="white"/>':
+    `<${shape} fill="${style.dark?style.paper:'white'}" stroke="${style.ink}" stroke-width="2.9"/>`
+  return `<g transform="scale(${percent/100})">${mark}</g>`
+}
+export function artwork(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:string,edit=false,bends=false){
+  let zones='',hits='',paths='',stops='',texts='',codes='',handles=''
+  const theme=themeFor(p)
+  const colors=d.colors
+  const show=(g:'transit'|'labels'|'zones')=>d.single||!p.hidden?.includes(g)
+  const layer=(g:'transit'|'labels'|'zones',body:string)=>!show(g)||!body?'':edit&&p.locked?.includes(g)?'<g pointer-events="none">'+body+'</g>':body
+  const peers=new Set<string>()
+  if(edit&&sel&&colors.has(sel.id))for(const band of d.bands.values()){
+    if(band.ids.includes(sel.id))for(const id of band.ids)if(id!==sel.id)peers.add(id)
+  }
+  if(!d.single){
+    for(const z of p.zones.filter(z=>z.visible)){
+      const mid=plus(mean(z.points),z.label)
+      zones+=`<g ${data('zone',z.id)}>${drawZone(z.points,z.color)}</g>`
+      if(p.labels&&show('zones'))texts+=`<text ${data('zoneLabel',z.id)} transform="${at(mid)}" text-anchor="middle" ${typeface(z,theme,14,750)} fill="${theme.dark?mix(z.color,'#ffffff',.38):z.color}">${esc(z.name)}</text>`
+      if(edit&&sel?.id===z.id)handles+=z.points.map((q,i)=>`<circle ${data('vertex',z.id,i)} transform="${at(q)}" r="6" fill="white" stroke="${z.color}" stroke-width="3"/>`).join('')
+    }
+    for(const n of p.notes)texts+=drawNote(n,theme)
+  }
+  if(show('transit'))for(const r of d.routes){
+    const color=colors.get(r.id)!
+    const selected=sel?.id===r.id
+    let ink=''
+    for(const run of d.runs.get(r.id)!){
+      const line=rounded(run.points,theme.radius)
+      if(edit)hits+=`<path data-hit="${r.id}" fill="none" d="${line}" stroke="${selected?color:'transparent'}" stroke-opacity=".20" stroke-width="19"/>`
+      const dash=dashArray(d.styles.get(r.id)!.pattern,run.width)
+      ink+=`<path d="${line}" stroke="${color}" stroke-width="${run.width}" stroke-dasharray="${dash}"/>`
+    }
+    paths+=`<g ${data('route',r.id)} ${peers.has(r.id)?'opacity=".42"':''} stroke-linecap="round" stroke-linejoin="round" fill="none">${ink}</g>`
+    if(!p.codes||r.hideCode)continue
+    const ends=[r.stops[0],r.stops.at(-1)]
+    ends.forEach((id,i)=>{
+      if(!id||!d.stops.get(id)||(i===1&&id===ends[0]))return
+      const pos=plus(d.stops.get(id)!,badgeOffset(r,i,d))
+      const w=badgeWidth(r)
+      codes+=`<g ${data('badge',r.id,i)} transform="${at(pos)} scale(${d.sizes.get(r.id+':'+i)||1})">
+        <rect x="${-w/2}" y="-13" rx="${theme.badge}" width="${w}" height="26" fill="${color}"/>
+        <text fill="${textColor(color)}" font-family="${fonts[theme.font]}" font-size="15" font-weight="850" text-anchor="middle" dy=".35em">${esc(r.code)}</text>
+      </g>`
+    })
+  }
+  if(show('transit'))for(const s of d.stops.values()){
+    if(s.bend){
+      if(edit&&!d.single&&(bends||sel?.id===s.id||d.routes.some(r=>r.id===sel?.id&&r.stops.includes(s.id))))
+        handles+=`<g ${data('stop',s.id)} transform="${at(s)}"><circle r="12" fill="transparent"/><rect x="-5.5" y="-5.5" width="11" height="11" rx="2" transform="rotate(45)" fill="white" stroke="#6745eb" stroke-width="2.5"/></g>`
+      continue
+    }
+    const count=d.counts.get(s.id)
+    if(count===0&&!(edit&&!d.single&&sel?.id===s.id))continue
+    const multi=(count||0)>1
+    const band=d.bands.get(pointKey(s)),served=d.service.get(s.id)||new Set<string>()
+    const color=colors.get([...served][0])||theme.ink
+    stops+=`<g ${data('stop',s.id)} transform="${at(s)}">
+      ${edit?'<circle r="14" fill="transparent"/>':''}${sel?.id===s.id?halo(16):''}
+      <g ${flash===s.id?'class="pop"':''}>${station(d,s,theme,multi,band,served,color)}</g>
+    </g>`
+    if(!p.labels||s.hidden||count===0)continue
+    const h=d.straight&&v.layout==='horizontal'
+    const delta=d.straight?(h?pt(0,-17):pt(18,0)):s.label
+    const anchor=d.straight?'start':s.anchor||anchorFor(delta)
+    texts+=`<text class="label" ${data('label',s.id)} transform="${at(plus(s,delta))}${h?' rotate(-42)':''}" dy=".34em" text-anchor="${anchor}" fill="${theme.ink}" ${typeface(s,theme,multi?15:14,multi?780:theme.weight)} stroke="${theme.paper}" stroke-opacity=".86" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${esc(s.name)}</text>`
+    if(!d.single&&p.codes&&d.passes.has(s.id))texts+=serviceCodes(s,d,served,plus(s,delta),anchor)
+  }
+  return layer('zones',zones)+layer('transit',hits+paths+stops)+layer('labels',texts+codes)+handles
+}
+export function grid(p:Project,cam:Camera){
+  const g=p.grid*(cam.scale*p.grid<8?4:1)
+  const x=cam.center.x-cam.w/2/cam.scale,y=cam.center.y-cam.h/2/cam.scale
+  return `<defs><pattern id="dots" x="0" y="0" width="${g}" height="${g}" patternUnits="userSpaceOnUse">
+  <circle cx="${g/2}" cy="${g/2}" r="${clamp(cam.scale,.85,1.35)/cam.scale}" fill="${mix(themeFor(p).paper,themeFor(p).ink,.16)}"/></pattern></defs>
+  <rect x="${x-g}" y="${y-g}" width="${cam.w/cam.scale+g*2}" height="${cam.h/cam.scale+g*2}" transform="translate(${-g/2} ${-g/2})" pointer-events="none" fill="url(#dots)"/>`
+}

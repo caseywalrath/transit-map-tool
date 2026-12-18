@@ -1,0 +1,263 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {blank,pt,sample,corridorDemo,isProject,newRoute,stopAt,removeRoute,removeStop,setService,countStops} from '../src/model.ts'
+import {feature,prepare,canEdit,insertFeature,presets,type Kind} from '../src/features.ts'
+import {lineColor,gridSizes,gridName,themeFor,themes,chooseStyle,modeStyle,additionalColors,parseHex,parseRGB,rgbValues} from '../src/styles.ts'
+import {elbow,snap,layout,nearest,world} from '../src/geometry.ts'
+const settings={view:'network' as const,routeId:'',layout:'drawn' as const,sx:1,sy:1}
+test('grid, projection, octilinear path and reverse elbow',()=>{
+  assert.deepEqual(snap(pt(47,-43),24),pt(48,-48))
+  assert.deepEqual(nearest(pt(15,8),pt(),pt(12,0)),pt(12,0))
+  assert.deepEqual(elbow(pt(),pt(60,36)),[pt(36,36)])
+  assert.deepEqual(elbow(pt(),pt(60,36),true),[pt(24,0)])
+  assert.deepEqual(world(0,0,0),pt(128,128))
+})
+test('sample preserves references and transfers after deleting a route',()=>{
+  const p=sample()
+  assert.ok(isProject(JSON.parse(JSON.stringify(p))))
+  const central=p.stops.find(s=>s.name==='Central')!
+  assert.equal(layout(p,settings).counts.get(central.id),2)
+  removeRoute(p,p.routes[0])
+  assert.equal(layout(p,settings).counts.get(central.id),1)
+  removeStop(p,central.id)
+  assert.equal(layout(p,settings).counts.has(central.id),false)
+  assert.ok(isProject(p))
+})
+test('shared partial track has different lanes in both directions',()=>{
+  const p=blank('Test')
+  const a=newRoute(0),b=newRoute(1)
+  p.routes.push(a,b)
+  const stops=[0,24,72,96].map(x=>stopAt(pt(x),String(x)))
+  p.stops=stops
+  a.stops=[stops[0].id,stops[3].id]
+  b.stops=[stops[2].id,stops[1].id]
+  const d=layout(p,settings)
+  assert.deepEqual(d.tracks.get(b.id),[pt(72,5),pt(24,5)])
+  assert.deepEqual(d.tracks.get(a.id)?.filter(q=>q.y!==0),[pt(24,-5),pt(72,-5)])
+})
+test('route diagrams omit bends and preserve network geometry',()=>{
+  const p=sample(),r=p.routes[3],before=structuredClone(p)
+  const d=layout(p,{...settings,routeId:r.id,view:'route',layout:'vertical',sy:.5})
+  assert.equal(d.stops.size,10)
+  assert.deepEqual(d.tracks.get(r.id)?.at(-1),pt(0,315))
+  assert.deepEqual(p,before)
+})
+test('project validator rejects malformed colors, IDs and references',()=>{
+  const p=sample()
+  p.routes[0].color='invalid'
+  assert.equal(isProject(p),false)
+  p.routes[0].color='#ff0099'
+  p.routes[0].stops.push('missing')
+  assert.equal(isProject(p),false)
+})
+test('automatic labels avoid the vertical track and terminal badges',()=>{
+  const p=blank('Test'),r=newRoute(0)
+  p.routes.push(r)
+  p.stops=[0,96,192].map(y=>stopAt(pt(0,y),'Stop'))
+  r.stops=p.stops.map(s=>s.id)
+  const result=layout(p,settings)
+  assert.ok([...result.stops.values()].every(s=>s.label.x!==0))
+})
+test('a loop has two visits to the terminal in route view',()=>{
+  const p=sample(),r=p.routes[0]
+  r.stops.push(r.stops[0])
+  const result=layout(p,{...settings,routeId:r.id,view:'route',layout:'horizontal'})
+  assert.equal(result.stops.size,r.stops.length)
+  assert.equal(result.stops.get(r.stops[0])?.x,0)
+})
+test('shared corridors cap their total width through a turn with reverse-running service',()=>{
+  for(const n of [2,3,4,5,8,12]){
+    const p=blank('Spine')
+    p.stops=[pt(0,0),pt(120,0),pt(120,-100)].map((q,i)=>stopAt(q,'S'+i))
+    for(let i=0;i<n;i++){
+      const r=newRoute(i)
+      r.stops=p.stops.map(s=>s.id)
+      if(i%2)r.stops.reverse()
+      p.routes.push(r)
+    }
+    const d=layout(p,settings)
+    const tracks=p.routes.map((r,i)=>i%2?d.tracks.get(r.id)!.toReversed():d.tracks.get(r.id)!)
+    const width=d.runs.get(p.routes[0].id)![0].width
+    assert.ok(tracks.at(-1)![0].y-tracks[0][0].y+width<=22)
+    for(const [i,[start,turn,end]] of tracks.entries()){
+      assert.ok(Math.abs(start.y-(end.x-120))<.001)
+      assert.equal(start.y,turn.y)
+      assert.equal(end.x,turn.x)
+      if(i)assert.ok(start.y-tracks[i-1][0].y>=width)
+    }
+    assert.equal(new Set([...d.offsets.values()].map(a=>JSON.stringify(a[0]))).size,n)
+  }
+})
+test('a limited route retains all track, but only served stops count and appear in a strip',()=>{
+  const p=sample(),r=p.routes[0],s=p.stops.find(s=>s.name==='Central')!
+  const before=layout(p,settings)
+  setService(r,s.id,false)
+  const d=layout(p,settings)
+  assert.equal(countStops(p,r),8)
+  assert.equal(d.counts.get(s.id),1)
+  assert.deepEqual(d.tracks.get(r.id),before.tracks.get(r.id))
+  assert.equal(layout(p,{...settings,view:'route',layout:'vertical',routeId:r.id}).stops.has(s.id),false)
+  assert.ok(isProject(p))
+  removeStop(p,s.id)
+  assert.deepEqual(r.skipped,[])
+  assert.ok(isProject(p))
+})
+test('shared lane order follows approaching branches regardless of creation order',()=>{
+  const p=corridorDemo(),order=p.routes.map(r=>r.id)
+  p.routes.reverse()
+  const d=layout(p,settings),market=p.stops.find(s=>s.name==='Market St')!
+  assert.ok(isProject(p))
+  assert.deepEqual(d.bands.get('504000,312000')!.ids,order)
+  assert.equal(d.counts.get(market.id),2)
+  assert.ok(d.passes.has(market.id))
+  assert.ok(d.runs.get(order[0])!.some(run=>run.width<5))
+  p.routes.forEach(r=>r.visible=r.code==='C')
+  const one=layout(p,settings)
+  assert.equal(one.runs.get(order[2])!.length,1)
+  assert.equal(one.passes.has(market.id),false)
+})
+test('styles preserve explicit colors, accept old saves and validate fonts, icons and service',()=>{
+  const p=sample(),r=p.routes[0]
+  assert.ok(isProject(p))
+  p.style='atlas'
+  assert.notEqual(lineColor(p,r),r.color)
+  r.customColor=true
+  assert.equal(lineColor(p,r),r.color)
+  p.notes.push({x:1,y:2,id:'test',text:'Gate',color:'#af56d2',size:20,font:'Mono',symbol:'Airport'})
+  assert.ok(isProject(p))
+  assert.equal(isProject({...p,style:'__proto__'}),false)
+  assert.equal(isProject({...p,notes:[{...p.notes[0],symbol:'wrong'}]}),false)
+  assert.equal(isProject({...p,notes:[{...p.notes[0],font:'wrong'}]}),false)
+  r.skipped=['unknown']
+  assert.equal(isProject(p),false)
+  assert.equal(new Set(gridSizes.map(gridName)).size,5)
+})
+test('legacy scenery upgrades once and deleted features stay deleted',()=>{
+  const old=JSON.parse(JSON.stringify(sample()))
+  delete old.features
+  assert.ok(isProject(old))
+  const p=prepare(old)
+  assert.deepEqual(p.features.map(f=>f.kind),['River','Park','Park'])
+  const id=p.features[0].id
+  assert.equal(prepare(p).features[0].id,id)
+  p.features=[]
+  assert.equal(prepare(p).features.length,0)
+  const blankOld={...old,features:undefined,scenery:false}
+  assert.equal(prepare(blankOld).features.length,0)
+})
+test('feature geometry and export flags survive project round trips',()=>{
+  const p=blank('Layers')
+  for(const k of Object.keys(presets) as Kind[]){
+    const f=feature(k)
+    f.points=[pt(),pt(25,20),pt(20,50)]
+    f.text='Lake & Park'
+    if(k==='River')f.exported=false
+    insertFeature(p,f)
+  }
+  p.locked=['base']
+  assert.ok(!canEdit(p,'base')&&canEdit(p,'transit'))
+  assert.ok(isProject(JSON.parse(JSON.stringify(p))))
+  assert.ok(p.features.findIndex(f=>f.kind==='Road')<p.features.findIndex(f=>f.kind==='Park'))
+  assert.equal(p.features.find(f=>f.kind==='River')?.exported,false)
+  const f=p.features.at(-1)!
+  f.points.pop()
+  assert.equal(isProject(p),false)
+  f.points.push(pt(0,20))
+  f.width=NaN
+  assert.equal(isProject(p),false)
+})
+test('preset modifiers and dark mode preserve explicit colors and validate projects',()=>{
+  const p=sample(),r=p.routes[0]
+  p.mods={width:8,stop:'square',radius:25}
+  p.dark=true
+  for(const key of Object.keys(themes)){
+    p.style=key
+    const theme=themeFor(p)
+    assert.equal(theme.width,8)
+    assert.ok(theme.dark&&theme.ink!==theme.paper)
+    assert.ok(isProject(p))
+  }
+  r.customColor=true
+  assert.equal(lineColor(p,r),r.color)
+  p.mods.palette=['#000000']
+  assert.equal(isProject(p),false)
+  p.mods={paper:'not a color'}
+  assert.equal(isProject(p),false)
+})
+test('switching presets and dark mode retains customizations per project',()=>{
+  const p=sample()
+  p.mods={ink:'#111111',nightInk:'#eeeeee',radius:38}
+  chooseStyle(p,'fjord')
+  assert.equal(themeFor(p).radius,themes.fjord.radius)
+  chooseStyle(p,'harbor')
+  assert.equal(themeFor(p).ink,'#111111')
+  p.dark=true
+  assert.equal(themeFor(p).ink,'#eeeeee')
+  assert.equal(themeFor(p).radius,38)
+  assert.ok(isProject(p))
+})
+test('bus weight is independent of BRT and mode overrides scale with map style',()=>{
+  const p=sample()
+  const width=(mode:string)=>{
+    const r=p.routes.find(r=>r.mode===mode)!
+    return layout(p,settings).runs.get(r.id)![0].width
+  }
+  assert.equal(width('Bus'),width('Rail')*.75)
+  assert.equal(width('BRT'),width('Rail'))
+  assert.equal(modeStyle(p,'Bus').stop,85)
+  p.modeStyles={Bus:{width:60,stop:72,pattern:'Dashed'}}
+  chooseStyle(p,'fjord')
+  assert.equal(width('Bus'),themes.fjord.width*.6)
+  assert.equal(width('BRT'),themes.fjord.width)
+  const routeId=p.routes.find(r=>r.mode==='Bus')!.id
+  const diagram=layout(p,{...settings,routeId,view:'route',layout:'horizontal'})
+  assert.equal(diagram.styles.get(routeId)?.pattern,'Dashed')
+  assert.ok(isProject(JSON.parse(JSON.stringify(p))))
+  p.modeHierarchy=false
+  assert.equal(width('Bus'),width('Rail'))
+  assert.equal(modeStyle(p,'Bus').pattern,'Solid')
+  p.modeHierarchy=true
+  assert.equal(modeStyle(p,'Bus').pattern,'Dashed')
+  assert.ok(!isProject({...p,modeStyles:{Plane:p.modeStyles.Bus}}))
+  assert.ok(!isProject({...p,modeStyles:{Bus:{...p.modeStyles.Bus,width:0}}}))
+  assert.ok(!isProject({...p,modeStyles:{Bus:{...p.modeStyles.Bus,pattern:'invalid'}}}))
+})
+test('mixed-width lanes stay separated, centered and proportional through a turn',()=>{
+  const p=blank('Shared line')
+  p.stops=[pt(),pt(100),pt(100,100)].map((q,i)=>stopAt(q,String(i)))
+  p.routes=['Bus','Rail','Bus','BRT'].map((mode,i)=>{
+    const stops=p.stops.map(s=>s.id)
+    return {...newRoute(i),mode,stops:i%2?stops.reverse():stops}
+  })
+  const d=layout(p,settings)
+  const lanes=p.routes.map(r=>{
+    const path=d.tracks.get(r.id)!
+    const [a,,b]=path[0].y<50?path:path.toReversed()
+    assert.ok(Math.abs(a.y-(100-b.x))<.001)
+    return {y:a.y,w:d.runs.get(r.id)![0].width}
+  })
+  assert.ok(Math.abs(lanes[0].w/lanes[1].w-.75)<.001)
+  lanes.sort((a,b)=>a.y-b.y)
+  const min=lanes[0].y-lanes[0].w/2,max=lanes[3].y+lanes[3].w/2
+  assert.ok(max-min<=22&&Math.abs(min+max)<.001)
+  for(let i=1;i<lanes.length;i++)assert.ok(lanes[i].y-lanes[i-1].y>(lanes[i].w+lanes[i-1].w)/2)
+})
+test('extended palettes reflect the current preset, theme, and custom swatches',()=>{
+  const p=blank('Palette')
+  for(const style of Object.keys(themes))for(const dark of [false,true]){
+    p.style=style;p.dark=dark
+    const base=themeFor(p).palette,extra=additionalColors(base)
+    assert.equal(new Set([...base,...extra]).size,48,style)
+    for(const color of extra)assert.equal(parseRGB(rgbValues(color).map(String)),color)
+  }
+  const base=themeFor(p).palette
+  p.mods={palette:['#aabbcc',...base.slice(1)]}
+  assert.notEqual(additionalColors(base)[0],additionalColors(themeFor(p).palette)[0])
+  assert.equal(parseHex(' 20C0aD '),'#20c0ad')
+  assert.equal(parseHex('#1122gg'),undefined)
+  assert.equal(parseRGB(['0','255','9']),'#00ff09')
+  assert.equal(parseRGB(['','2','4']),undefined)
+  assert.equal(parseRGB(['0','256','1']),undefined)
+})
+
+
