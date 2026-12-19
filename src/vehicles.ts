@@ -17,8 +17,10 @@ const GROW:Partial<Record<Kind,number>>={pieces:1,knight:1.5,ring:1.6,pixel:1.5,
 type Part={path:SVGPathElement,len:number,trail?:SVGPathElement[],cars?:[number,number][],laid?:SVGPathElement[],drop?:SVGPathElement[]}
 // A knight's ride also lists where it lands, as distances in the direction of travel, and the dotted arcs of its
 // last two hops. A ring keeps its eased width, so it turns smoothly at bends.
+// A ride that calls at stations lists them as stops, as distances in the direction of travel, and lasts total seconds.
+// at is where the mark stands now, and poked when it was last tapped, to make it jump.
 type Ride={start:number,reverse:boolean,part:Part[],distance:number,node:SVGGElement,head:SVGGElement,frames:SVGGElement[],puffs:SVGCircleElement[],label?:SVGTextElement,laid?:string,
-  marks?:number[],arcs?:SVGPathElement[],drawn?:string[],face?:number}
+  marks?:number[],arcs?:SVGPathElement[],drawn?:string[],face?:number,total:number,stops?:number[],at?:XY,poked?:number,bounce:SVGGElement,toot?:SVGTextElement}
 type Slot={route:Route,index:number,due:number,departure?:number,turns:number,ride?:Ride,stops:{id:string,at:XY}[]}
 let slots:Slot[]=[],project='',last=0,clock=0,frame=0,zoom=1,grid=12
 let host:SVGGElement,colors:Map<string,string>,kind:Kind='dot',theme:MapTheme
@@ -34,6 +36,26 @@ const fast=()=>kind==='pulse'||kind==='signal'
 // Light pulses come round more often than vehicles, as they run faster.
 const interval=(route:Route)=>Math.max(1,Number(route.frequency)||10)*(fast()?.8:2)
 const duration=(distance:number)=>fast()?clamp(distance/220,1.6,6):clamp(distance/70,4,16)
+// Vehicles wait a moment at each station; light, knights (which hop) and things that fly or drift do not.
+const WAIT=.7
+const calls=()=>!['pulse','signal','knight','petals','bat'].includes(kind)
+// How far a vehicle has gone t seconds into a ride that runs for run seconds in all and waits wait seconds at each
+// station in marks (distances in the direction of travel, both ends included). It eases out of each station and into the next.
+export function travelled(marks:number[],t:number,run:number,wait:number){
+  const total=marks.at(-1)!-marks[0]||1
+  for(let i=1;i<marks.length;i++){
+    const a=marks[i-1],b=marks[i],leg=run*(b-a)/total,ramp=Math.min(.5,leg/2)
+    if(t<leg){
+      const v=(b-a)/(leg-ramp)
+      if(t<ramp)return a+v*t*t/(2*ramp)
+      if(t>leg-ramp)return b-v*(leg-t)**2/(2*ramp)
+      return a+v*ramp/2+v*(t-ramp)
+    }
+    t-=leg
+    if(i<marks.length-1){if(t<wait)return b;t-=wait}
+  }
+  return marks.at(-1)!
+}
 
 // Strokes drawn over a copy of each track: [width factor, color, opacity, dotted].
 function trails(color:string):[number,string,number,boolean][]{
@@ -123,7 +145,7 @@ function depart(s:Slot,progress=0){
   const strokes=trails(color)
   node.innerHTML=part.map(({path})=>strokes.map(([w,c,o,dots])=>`<path d="${path.getAttribute('d')}" fill="none" stroke="${c}" stroke-width="${dots?Math.max(1.6,w*width):w*width}" stroke-opacity="${o}" stroke-linecap="round" stroke-dasharray="0 1000000"/>`).join('')).join('')+
     (kind==='train'?'<circle fill="#f3e6c4"/><circle fill="#f3e6c4"/><circle fill="#f3e6c4"/>':'')+
-    `<g class="vehicleHead">${heads(s,color,width).map((h,i)=>`<g class="frame"${i?' visibility="hidden"':''}>${h}</g>`).join('')}</g>`+
+    `<g class="bounce"><g class="vehicleHead">${heads(s,color,width).map((h,i)=>`<g class="frame"${i?' visibility="hidden"':''}>${h}</g>`).join('')}</g></g>`+
     (kind==='dimension'?`<text font-size="9" fill="#ffffff" text-anchor="middle" font-family="'Share Tech Mono',monospace"></text>`:'')
   const paths=[...node.querySelectorAll<SVGPathElement>(':scope > path')]
   part.forEach((p,i)=>{p.trail=paths.slice(i*strokes.length,(i+1)*strokes.length)})
@@ -132,14 +154,16 @@ function depart(s:Slot,progress=0){
     for(let i=0;i<2;i++){
       const arc=document.createElementNS(SVG,'path')
       arc.setAttribute('fill','none');arc.setAttribute('stroke',theme.ink);arc.setAttribute('stroke-linecap','round')
-      node.insertBefore(arc,node.querySelector('.vehicleHead'))
+      node.insertBefore(arc,node.querySelector('.bounce'))
     }
   }
   const head=node.querySelector<SVGGElement>('.vehicleHead')!
   node.dataset.vehicle=id;node.dataset.mode=s.route.mode
   node.setAttribute('opacity','0');host.appendChild(node)
-  const prior=s.ride
-  s.ride={start:prior?.start??clock-progress*duration(distance),reverse:prior?.reverse??(!s.route.loop&&!!(s.turns%2)),part,distance,node,head,
+  const prior=s.ride,reverse=prior?.reverse??(!s.route.loop&&!!(s.turns%2))
+  const stops=calls()?landings(part,distance,s.stops,reverse):undefined,total=duration(distance)+(stops?WAIT*Math.max(0,stops.length-2):0)
+  s.ride={start:prior?.start??clock-progress*total,reverse,part,distance,node,head,total,stops,poked:prior?.poked,
+    bounce:node.querySelector<SVGGElement>('.bounce')!,
     frames:[...head.querySelectorAll<SVGGElement>('.frame')],puffs:[...node.querySelectorAll<SVGCircleElement>(':scope > circle')],label:node.querySelector('text')??undefined}
   if(kind==='knight'){s.ride.marks=landings(part,distance,s.stops,s.ride.reverse);s.ride.arcs=[...node.querySelectorAll<SVGPathElement>(':scope > path')];s.ride.drawn=['','']}
   if(!prior){
@@ -163,7 +187,7 @@ function layPieces(node:SVGGElement,part:Part[],color:string,width:number){
       const g=document.createElementNS(SVG,'g') as SVGGElement
       g.setAttribute('class',cls);g.setAttribute('fill','none');g.setAttribute('stroke-linecap','butt')
       g.innerHTML=layers.map(l=>`<path d="${d}" ${l} stroke-dasharray="0 1000000"/>`).join('')
-      node.insertBefore(g,node.querySelector('.vehicleHead'))
+      node.insertBefore(g,node.querySelector('.bounce'))
       return [...g.querySelectorAll('path')]
     }
     p.laid=set('laid');p.drop=set('drop')
@@ -254,6 +278,7 @@ function knight(r:Ride,u:number,size:number){
   const state=hopAt(r.marks!,u),T=duration(r.distance)
   const s=state.flight>=0?glide(state.flight):1,travel=state.a+(state.b-state.a)*s
   const q=locate(r,r.reverse?r.distance-travel:travel)
+  r.at={x:q.x,y:q.y}
   const H=state.flight>=0?hopHeight(state.a,state.b,size)*Math.sin(Math.PI*s):0
   let sx=1,sy=1
   if(state.rest>=0&&!state.first){const sq=.22*(1-state.rest)**3;sy-=sq;sx+=sq*.6}
@@ -333,10 +358,11 @@ function tick(now:number){
   for(const s of slots){
     const r=s.ride
     if(!r)continue
-    const u=(clock-r.start)/duration(r.distance)
+    const u=(clock-r.start)/r.total
     if(u>=1){r.node.remove();s.ride=undefined;continue}
     count++
-    let x=(r.reverse?1-u:u)*r.distance
+    const gone=r.stops?travelled(r.stops,clock-r.start,duration(r.distance),WAIT):u*r.distance
+    let x=r.reverse?r.distance-gone:gone
     // 8-bit sprites hop from square to square instead of gliding.
     if(kind==='pixel')x=clamp(Math.round(x/8)*8,0,r.distance)
     r.node.setAttribute('opacity',String(Math.min(1,u*18,(1-u)*18)))
@@ -355,7 +381,7 @@ function tick(now:number){
       case 'ring':{
         // The ring rolls upright along the line. Seen across the map it is widest on an east-west stretch and
         // narrows toward edge-on where the line runs north-south; its script turns with the distance rolled.
-        const tail=clamp(r.distance*.12,40,110),travel=u*r.distance
+        const tail=clamp(r.distance*.12,40,110),travel=gone
         reveal(r,0,0,0,x,[tail,tail*.62,tail*.3])
         const wide=.28+.72*Math.abs(Math.cos(angle*Math.PI/180))
         r.face=r.face===undefined?wide:r.face+(wide-r.face)*.25
@@ -424,6 +450,8 @@ function tick(now:number){
         break
       default:r.head.setAttribute('transform',at)
     }
+    if(kind!=='knight')r.at={x:q.x,y:q.y}
+    jump(r,size)
   }
   if(kind==='signal')drawSparks()
   if(kind==='sled'&&[...snow.values()].some(c=>clock-c.time>MELT)){
@@ -434,6 +462,45 @@ function tick(now:number){
     const next=slots.filter(s=>!s.ride&&s.due<=clock).sort((a,b)=>a.due-b.due)[0]
     if(next)depart(next)
   }
+}
+// A tapped vehicle crouches, hops and lands with a squash, and a note rises from it like a toot of the horn.
+const HOP=.65
+function jump(r:Ride,size:number){
+  const b=r.poked===undefined||!r.at?1:(clock-r.poked)/HOP
+  if(b>=1){
+    if(r.toot){r.bounce.removeAttribute('transform');r.toot.remove();r.toot=undefined}
+    return
+  }
+  let lift=0,sx=1,sy=1
+  if(b<.12){const k=b/.12;sy=1-.2*k;sx=1+.12*k}
+  else if(b<.7){const k=(b-.12)/.58;lift=Math.sin(Math.PI*k)*11*size;sy=1.08;sx=.95}
+  else{const k=(b-.7)/.3,q=Math.sin(Math.PI*k)*.18*(1-k);sy=1-q;sx=1+q*.6}
+  const {x,y}=r.at!
+  r.bounce.setAttribute('transform',`translate(${x.toFixed(2)} ${(y-lift).toFixed(2)}) scale(${sx.toFixed(3)} ${sy.toFixed(3)}) translate(${(-x).toFixed(2)} ${(-y).toFixed(2)})`)
+  if(!r.toot){
+    r.toot=document.createElementNS(SVG,'text') as SVGTextElement
+    r.toot.textContent='♪'
+    r.toot.setAttribute('fill',theme.ink);r.toot.setAttribute('stroke',theme.paper);r.toot.setAttribute('stroke-width','2.4')
+    r.toot.setAttribute('paint-order','stroke');r.toot.setAttribute('font-size','11');r.toot.setAttribute('font-weight','700')
+    r.toot.setAttribute('text-anchor','middle');r.node.appendChild(r.toot)
+  }
+  r.toot.setAttribute('transform',`translate(${(x+7*size+b*4*size).toFixed(2)} ${(y-12*size-b*14*size).toFixed(2)}) scale(${size.toFixed(3)}) rotate(${(Math.sin(b*9)*14).toFixed(1)})`)
+  r.toot.setAttribute('opacity',(b<.15?b/.15:1-(b-.15)/.85).toFixed(2))
+}
+// Makes the vehicle nearest a tap jump, if there is one within reach of the point. Returns whether one did.
+export function poke(at:XY){
+  if(!slots.length)return false
+  const size=clamp(1/zoom,.6,1.9)*VEHICLE*(GROW[kind]||1)
+  let best:Ride|undefined,near=Math.max(12*size,22/zoom)
+  for(const s of slots){
+    const r=s.ride
+    if(!r?.at)continue
+    const far=Math.hypot(r.at.x-at.x,r.at.y-at.y)
+    if(far<near){near=far;best=r}
+  }
+  if(!best)return false
+  if(best.poked===undefined||clock-best.poked>HOP*.8)best.poked=clock
+  return true
 }
 // Each spark is a ring of short rays and a flash, spreading and fading over half a second.
 function drawSparks(){
