@@ -85,7 +85,7 @@ function stopMenu(p:Project,s:Stop){
   const routes=p.routes.filter(r=>r.stops.includes(s.id))
   const ends=routes.filter(r=>r.stops[0]===s.id||r.stops.at(-1)===s.id).slice(0,3)
   return title(mark('stop'),s.name,routes.length?plural(routes.length,'route'):'Not on a route')+sections(
-    [entry('ctx-edit','edit','Edit stop'),...ends.map(r=>entry('from-stop','line','Extend '+r.name,{data:`data-rid="${r.id}"`}))],
+    [...ends.map(r=>entry('from-stop','line','Extend '+r.name,{data:`data-rid="${r.id}"`}))],
     [entry('ctx-stop-label',s.hidden?'eye':'hide',s.hidden?'Show label':'Hide label'),
       entry('reset-label','reset','Reset label position',{disabled:!!s.auto}),entry('copy-label','copy','Duplicate label',{hint:mod('D')})],
     routes.length?[entry('make-bend','bend','Convert to bend')]:[],
@@ -102,7 +102,7 @@ function zoneMenu(z:Zone,t:MenuTarget){
 function noteMenu(n:Note){
   const landmark=!!n.symbol,kind=landmark?'landmark':'label'
   return title(mark(landmark?'landmark':'text'),n.text,landmark?'Landmark':'Text label')+sections(
-    [entry('ctx-edit','edit','Edit '+kind),...landmark?[entry('ctx-note-name',n.hidden?'eye':'hide',n.hidden?'Show name':'Hide name')]:[]],
+    landmark?[entry('ctx-note-name',n.hidden?'eye':'hide',n.hidden?'Show name':'Hide name')]:[],
     [entry('duplicate','copy','Duplicate',{hint:mod('D')})],
     [entry('remove','trash','Delete '+kind,{hint:del(),danger:true})])
 }
