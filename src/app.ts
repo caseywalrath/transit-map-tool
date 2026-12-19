@@ -1168,7 +1168,11 @@ document.addEventListener('input',e=>{
     p.grid=gridSizes[Number(t.value)];changed()
   }
   if(t.id==='pickRoute')changeView(t.value)
-  if(t.id==='layout'){v.layout=t.value as Settings['layout'];fitMap()}
+  if(t.name==='layout'&&t.type==='radio'){
+    v.layout=t.value as Settings['layout']
+    t.closest('.segmented')!.querySelectorAll('label').forEach(l=>l.classList.toggle('on',l.contains(t)))
+    fitMap()
+  }
   if(t.id==='sx'||t.id==='sy'){
     const prev=v[t.id]
     v[t.id]=Number(t.value)/100

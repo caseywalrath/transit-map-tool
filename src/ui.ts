@@ -53,6 +53,13 @@ export const badge=(r:Route)=>`<span class="badge" style="background:${r.color};
 export const toggle=(act:string,label:string,checked:boolean)=>`<button type="button" class="switch" role="switch" aria-label="${esc(label)}" aria-checked="${checked}" data-act="${act}"></button>`
 export const options=(choices:string[],current:string)=>choices.map(c=>`<option ${c===current?'selected':''}>${esc(c)}</option>`).join('')
 export const toolRow=(t:Tool)=>barTools.map(key=>{const [name,k]=tools[key];return (key==='erase'?sep:'')+btn('tool-'+key,key,name+'  '+k,t===key?'chosen':'',`aria-pressed="${t===key}"`,19)}).join('')
+// Route view layout as a segmented control: each option is a tiny drawing of the route in that shape.
+const layoutShapes:[Settings['layout'],string,string][]=[
+  ['drawn','As drawn','<path d="M3 17H10Q13 17 13 14V9Q13 6 16 6H25"/><circle cx="3" cy="17" r="2"/><circle cx="13" cy="11.5" r="2"/><circle cx="25" cy="6" r="2"/>'],
+  ['horizontal','Horizontal','<path d="M3 11.5H25"/><circle cx="3" cy="11.5" r="2"/><circle cx="14" cy="11.5" r="2"/><circle cx="25" cy="11.5" r="2"/>'],
+  ['vertical','Vertical','<path d="M14 2V21"/><circle cx="14" cy="2.5" r="2"/><circle cx="14" cy="11.5" r="2"/><circle cx="14" cy="20.5" r="2"/>']]
+const layoutPicker=(layout:Settings['layout'],color:string)=>`<div class="segmented" role="radiogroup" aria-labelledby="layoutLabel">${layoutShapes.map(([value,name,art])=>
+  `<label class="${layout===value?'on':''}"><input type="radio" name="layout" value="${value}" ${layout===value?'checked':''}><svg width="28" height="23" viewBox="0 0 28 23" aria-hidden="true" fill="white" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${art}</svg>${name}</label>`).join('')}</div>`
 export function side(p:Project,v:Settings,selected:string){
   const single=v.view==='route'
   function row(source:Route|Zone){
@@ -74,7 +81,7 @@ export function side(p:Project,v:Settings,selected:string){
   <div class="section"><h2>Service zones${btn('add-zone','add','Add service zone','add','',19)}</h2>
   ${p.zones.map(row).join('')}</div>`
   const route=r?`<div class="section single"><h2>Route</h2><label class="pick">${badge(r)}<strong>${esc(r.name)}</strong>${icon('down')}<select aria-label="Choose route" id="pickRoute">${p.routes.map(k=>`<option value="${k.id}" ${k.id===r.id?'selected':''}>${esc(k.code)} · ${esc(k.name)}</option>`).join('')}</select></label>
-  <div class="layout"><label>Layout</label><select id="layout"><option value="drawn">As drawn</option><option value="horizontal" ${v.layout==='horizontal'?'selected':''}>Horizontal</option><option value="vertical" ${v.layout==='vertical'?'selected':''}>Vertical</option></select>
+  <div class="layout"><span class="fieldlabel" id="layoutLabel">Layout</span>${layoutPicker(v.layout,r.color)}
   ${(['sx','sy'] as const).map((axis,i)=>`<label>${i?'Height':'Width'}<output id="${axis}Out">${Math.round(v[axis]*100)}%</output></label><input type="range" min="20" max="200" step="5" value="${v[axis]*100}" id="${axis}">`).join('')}
   <button data-act="reset-scale" class="link">${icon('reset',15)} Reset scale</button></div></div>
   <div class="section"><h2>Stops <span class="count">${countStops(p,r)}</span></h2>${r.stops.map(id=>p.stops.find(s=>s.id===id)!).filter(s=>serves(r,s)).map(s=>`<button class="liststop" data-id="${s.id}" data-act="show-stop" style="--line:${r.color}"><i></i>${esc(s.name)}</button>`).join('')}</div>`:''
