@@ -46,7 +46,7 @@
       ${ce(m+"-more","right",p.name+" options","tiny","",17)}
     </div>`}let s=e.routes.find(d=>d.id===t.routeId),n=s&&{...s,color:be(e,s)},i=`<div class="section"><h2>Routes${ce("add-route","add","Add route","add","",19)}</h2>
   ${e.routes.map(a).join("")||'<button class="empty" data-act="add-route">Draw your first route</button>'}</div>
-  <div class="section"><h2>Service zones <span class="count">${e.zones.length}</span>${ce("add-zone","add","Add service zone","add","",19)}</h2>
+  <div class="section"><h2>Service zones${ce("add-zone","add","Add service zone","add","",19)}</h2>
   ${e.zones.map(a).join("")}</div>`,l=n?`<div class="section single"><h2>Route</h2><label class="pick">${pt(n)}<strong>${T(n.name)}</strong>${B("down")}<select aria-label="Choose route" id="pickRoute">${e.routes.map(d=>`<option value="${d.id}" ${d.id===n.id?"selected":""}>${T(d.code)} \xB7 ${T(d.name)}</option>`).join("")}</select></label>
   <div class="layout"><label>Layout</label><select id="layout"><option value="drawn">As drawn</option><option value="horizontal" ${t.layout==="horizontal"?"selected":""}>Horizontal</option><option value="vertical" ${t.layout==="vertical"?"selected":""}>Vertical</option></select>
   ${["sx","sy"].map((d,p)=>`<label>${p?"Height":"Width"}<output id="${d}Out">${Math.round(t[d]*100)}%</output></label><input type="range" min="20" max="200" step="5" value="${t[d]*100}" id="${d}">`).join("")}
