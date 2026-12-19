@@ -163,7 +163,7 @@ aside{width:var(--side);background:white;flex:none;border-right:1px solid var(--
 #bottom .chosen,#bottom .view-btn:is(:hover,[aria-expanded=true]){color:var(--violet);background:var(--soft)}
 #bottom .sep{height:18px;margin:0 3px 0 6px}
 /* On touch screens the floating controls take full-size targets. */
-@media(pointer:coarse){#zoom .ib{width:44px;height:44px}#bottom>.float{height:54px}#bottom .view-btn{height:44px}#bottom .help{width:48px;height:48px}}
+@media(pointer:coarse){#zoom .ib{width:44px;height:44px}#bottom>.float{height:56px}#bottom .view-btn{height:44px}#bottom .help{width:48px;height:48px}}
 #viewPanel{bottom:calc(100% + 13px);right:-1px;width:min(268px,100vw - 78px);display:block;box-shadow:0 5px 25px #19234220,0 2px 5px #1923420c;transform-origin:calc(100% - 70px) bottom;animation:view-open .16s ease-out}
 #viewPanel::after{content:'';position:absolute;bottom:-6px;right:65px;width:10px;height:10px;border:solid var(--rule);border-width:0 1px 1px 0;background:inherit;transform:rotate(45deg)}
 @keyframes view-open{from{opacity:0;transform:translateY(6px) scale(.96)}}
@@ -330,12 +330,14 @@ p{font-size:13.5px;line-height:1.55;color:#5c6980;margin:10px 0}
  .chip{max-width:150px}
  /* Pinching zooms; Fit stays as the way back to the whole map. */
  #zoom :is([data-act=in],[data-act=out],.sep){display:none}
- #zoom{left:10px}#bottom{right:10px;gap:7px}#bottom .view-btn{padding:0 3px;gap:3px}
- #viewPanel::after{right:46px}#viewPanel{transform-origin:calc(100% - 52px) bottom}
+ #zoom{left:10px}#bottom{right:10px;gap:7px}
+ /* Grid & drawing shrinks to its icon; its name stays as the button's label. */
+ #bottom .view-btn{width:44px;padding:0;justify-content:center}#bottom .view-btn :is(span,svg:last-child){display:none}#bottom .view-btn svg{width:20px;height:20px}
+ #viewPanel::after{right:21px}#viewPanel{transform-origin:calc(100% - 27px) bottom}
  #guide:not(:empty){font-size:12px;gap:4px;white-space:normal}form{padding:18px}
 }
 @media(max-width:400px){
- #bottom{gap:5px}#bottom .view-btn{font-size:12px}
+ #bottom{gap:5px}
 }
 @media(max-width:350px){#bottom .help{display:none}body #bar .ib{width:40px}}
 @media(max-width:1160px){
