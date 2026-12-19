@@ -5,7 +5,7 @@ import {lineColor,themeFor,fonts,mix,dashArray,modeStyle,fillOf,type Landmark as
 import {normal,laneOffset,pointKey,type Band} from './corridors.ts'
 import {runsOn,type Lettering,type Note,type Stop,type XY,type Project,type Settings,type Route,pt,plus,minus,mean,scale,length,unit,textColor,clamp,anchorFor} from './model.ts'
 import {type Drawing,badgeWidth,rounded,coord,world,isLoop} from './geometry.ts'
-import {routeInk,shapedStop,shapedInterchange,squareEnds,badgeShape,dimensionLine,decoFrame,cityMark,inside,type CarContext} from './bespoke.ts'
+import {routeInk,shapedStop,shapedInterchange,squareEnds,badgeShape,dimensionLine,decoFrame,cityMark,chipPad,inside,type CarContext} from './bespoke.ts'
 declare const FONT_DATA:string
 declare const EXTRA_FONTS:Record<string,string>
 // Each face covers every weight, so single-weight faces are never synthetically bolded.
@@ -153,6 +153,12 @@ function station(d:Drawing,s:Stop,style:Theme,multi:boolean,band:Band|undefined,
     const centre=scale(plus(a.at,b.at),.5),r=Math.max(multi?10:7.6,length(minus(b.at,a.at))/2+Math.max(...band.widths.values())/2+1.5)
     return `<g transform="translate(${coord(centre)})">${cityMark(style,r)}</g>`
   }
+  // A circuit station across shared traces is one long gold pad spanning every lane.
+  if(style.stop==='via'&&shared&&served.size){
+    const points=bandLanes(d,s,band,style.radius),a=points[0],b=points.at(-1)!
+    const across=minus(b.at,a.at),centre=scale(plus(a.at,b.at),.5),rot=length(across)>.01?angle(across)-90:angle(a.axis)
+    return `<g transform="translate(${coord(centre)}) rotate(${rot})">${chipPad(style,multi?17:13,length(across)+Math.max(...band.widths.values())+8)}</g>`
+  }
   const partial=shared&&band.ids.some(id=>!served.has(id))
   if(partial&&band.ids.some(id=>served.has(id)))return partialStation(d,s,style,band,served)
 
@@ -247,7 +253,7 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
     for(const z of p.zones.filter(z=>z.visible&&runsOn(z,v.serviceDay))){
       const mid=plus(mean(z.points),z.label)
       zones+=`<g ${data('zone',z.id)}>${drawZone(z.points,z.color)}</g>`
-      if(p.labels&&show('zones'))texts+=`<text ${data('zoneLabel',z.id)} transform="${at(mid)}" text-anchor="middle" ${typeface(z.font||!theme.bespoke?.regionFont?z:{...z,font:theme.bespoke.regionFont},theme,14,theme.bespoke?.regions?400:750)} fill="${theme.bespoke?.regions?theme.bespoke.accent||theme.ink:theme.dark?mix(z.color,'#ffffff',.38):z.color}"${theme.bespoke?.regions?' letter-spacing=".55em"':''}>${esc(z.name)}</text>`
+      if(p.labels&&show('zones'))texts+=`<text ${data('zoneLabel',z.id)} transform="${at(mid)}" text-anchor="middle" ${typeface(z.font||!theme.bespoke?.regionFont?z:{...z,font:theme.bespoke.regionFont},theme,14,theme.bespoke?.regions?400:750).replace(theme.bespoke?.regions?/ letter-spacing="[^"]*"/:/$^/,'')} fill="${theme.bespoke?.regions?theme.bespoke.accent||theme.ink:theme.dark?mix(z.color,'#ffffff',.38):z.color}"${theme.bespoke?.regions?' letter-spacing=".55em"':''}>${esc(z.name)}</text>`
       // Between corners, a + handle adds a corner there: click it, or drag it to place the new corner.
       if(edit&&sel?.id===z.id)handles+=z.points.map((q,i)=>{
         const next=z.points[(i+1)%z.points.length]

@@ -593,4 +593,6 @@ svg.adjustStreet #art,svg.adjustStreet #terrain,svg.adjustStreet #insets,svg.adj
 #canvas[data-style=grandtour][data-tool=pointer] [data-kind=route]{transition:transform .15s,filter .15s,opacity .15s}
 #canvas[data-style=grandtour][data-tool=pointer] [data-kind=route]:hover{transform:translate(-1px,-2.5px);filter:drop-shadow(2px 4px 2px #1a120c55)}
 #canvas[data-style=grandtour][data-tool=pointer] #art:has([data-kind=route]:hover) [data-kind=route]:not(:hover){opacity:.45}
+/* Circuit Board: a hovered trace glows as if carrying current. */
+#canvas[data-style=circuit][data-tool=pointer] [data-kind=route]:hover{filter:brightness(1.25) drop-shadow(0 0 3px var(--hover)) drop-shadow(0 0 8px var(--hover))}
 .styles .season{display:inline-block;margin-left:5px;padding:1px 6px;border-radius:8px;background:#e9f4ff;color:#2f6aa3;font-size:10.5px;font-weight:700;vertical-align:1px}

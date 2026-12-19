@@ -50,6 +50,20 @@ export function wobble(points:XY[],amp:number,seed:number,step=8){
   }
   return out
 }
+// Corners cut at 45°, as circuit traces turn: each corner is bevelled back by up to radius along both legs.
+export function chamfer(points:XY[],radius:number){
+  if(points.length<3)return points
+  const out:XY[]=[points[0]]
+  for(let i=1;i<points.length-1;i++){
+    const q=points[i],a=minus(points[i-1],q),b=minus(points[i+1],q)
+    const cut=Math.min(radius,length(a)/2,length(b)/2)
+    const straight=Math.abs(unit(a).x*unit(b).y-unit(a).y*unit(b).x)<.02
+    if(cut<.5||straight){out.push(q);continue}
+    out.push(plus(q,scale(unit(a),cut)),plus(q,scale(unit(b),cut)))
+  }
+  out.push(points.at(-1)!)
+  return out
+}
 // Diagonals become stair steps, as on a pixel screen.
 export function staircase(points:XY[],step:number){
   if(!points.length)return points
@@ -103,6 +117,11 @@ export function routeInk(t:MapTheme,points:XY[],color:string,width:number,dash:s
     case 'wobble':
       return path(polyline(wobble(roundPoints(points,t.radius),1.1,index+1)),color,width,`${track} stroke-opacity=".93" ${dashed}`)
     case 'cars':return carTrack(t,points,color,width,cars)
+    case 'trace':{
+      // Copper under solder mask: a pale mask halo, the bright trace and a polished centre line.
+      const q=polyline(chamfer(points,t.radius))
+      return path(q,mix(color,t.paper,.62),width+3.6,dashed)+path(q,color,width,`${track} ${dashed}`)+path(q,mix(color,'#ffffff',.55),Math.max(.8,width*.22),`stroke-opacity=".6" ${dashed}`)
+    }
     case 'marker':{
       const q=roundPoints(points,t.radius)
       return path(polyline(q),'#8b8b96',width*.9,'transform="translate(2.6 3.2)" stroke-opacity=".3" stroke-dasharray="1.3 2.3" stroke-linecap="butt"')+
@@ -208,6 +227,11 @@ export function shapedStop(t:MapTheme,color:string):string|undefined{
     case 'petal':return `<g fill="white" stroke="${color}" stroke-width="1.5">${[0,72,144,216,288].map(a=>`<ellipse transform="rotate(${a})" cy="-4.3" rx="3.1" ry="4.6"/>`).join('')}</g><circle r="2.3" fill="#f2b84b"/>`
     case 'town':return `<circle r="4.6" fill="${fill}" stroke="${t.ink}" stroke-width="1.6"/><circle r="1.5" fill="${t.ink}"/>`
     case 'city':return cityMark(t,7.6)
+    case 'via':{
+      // A plated through-hole: a gold annular ring around a drilled hole.
+      const gold=t.bespoke?.gold||t.ink
+      return `<circle r="5.8" fill="${gold}" stroke="${mix(gold,'#000000',.4)}" stroke-width="1"/><circle r="2.4" fill="#06180f"/><path d="M-3.6 -2.2A4.2 4.2 0 0 1 1.8 -3.8" fill="none" stroke="#ffffff" stroke-opacity=".45" stroke-width=".9"/>`
+    }
     case 'pumpkin':return `<ellipse rx="8.2" ry="6.8" fill="#ff7518" stroke="#3a1600" stroke-width="1.6"/><path d="M-3 -6.3Q-5 0 -3 6.5M3 -6.3Q5 0 3 6.5" stroke="#b9470a" stroke-width="1.2" fill="none"/><path d="M0 -6.6Q.6 -9.6 2.8 -10.4" stroke="#5c8a1e" stroke-width="2.1" fill="none" stroke-linecap="round"/>`
   }
 }
@@ -222,6 +246,7 @@ export function shapedInterchange(t:MapTheme):string|undefined{
       return `<circle r="9.5" fill="${fill}" stroke="${ink}" stroke-width="2.2"/><circle r="5.8" fill="none" stroke="${accent}" stroke-width="1.4"/><circle r="2" fill="${accent}"/>`
     }
     case 'city':return cityMark(t,10)
+    case 'via':return chipPad(t,19,19)
     case 'cross':return `<circle r="9.5" fill="${t.paper}" stroke="${ink}" stroke-width="2.6"/><path d="M-15 0H-9.5M9.5 0H15M0 -15V-9.5M0 9.5V15" stroke="${ink}" stroke-width="2"/>`
   }
 }
@@ -229,6 +254,12 @@ export function shapedInterchange(t:MapTheme):string|undefined{
 export function cityMark(t:MapTheme,r:number){
   const fill=fillOf(t)
   return `<circle r="${fixed(r+3)}" fill="${fill}" fill-opacity=".8"/><circle r="${fixed(r)}" fill="${fill}" stroke="${t.ink}" stroke-width="${fixed(1.2+r*.07)}"/><circle r="${fixed(r*.45)}" fill="${t.bespoke?.accent||t.ink}"/>`
+}
+// A square gold pad, centred on 0,0 and long along y, with a drilled hole and a lighter inner edge.
+export function chipPad(t:MapTheme,wide:number,long:number){
+  const gold=t.bespoke?.gold||t.ink,x=wide/2,y=long/2
+  return `<rect x="${fixed(-x)}" y="${fixed(-y)}" width="${fixed(wide)}" height="${fixed(long)}" rx="1.6" fill="${gold}" stroke="${mix(gold,'#000000',.4)}" stroke-width="1.2"/>`+
+    `<rect x="${fixed(-x+2)}" y="${fixed(-y+2)}" width="${fixed(wide-4)}" height="${fixed(long-4)}" rx="1" fill="none" stroke="#ffffff" stroke-opacity=".3" stroke-width=".8"/><circle r="${fixed(Math.min(3.4,wide*.18))}" fill="#06180f"/>`
 }
 // The interchange capsule over shared lanes keeps square ends for angular styles.
 export const squareEnds=(t:MapTheme)=>['square','block','hex','cross','diamond'].includes(t.stop)
@@ -244,6 +275,12 @@ export function badgeShape(t:MapTheme,w:number,h:number,color:string,index:numbe
     }
     case 'outline':
       return {shape:`<rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="${t.badge}" fill="${fillOf(t)}" stroke="${color}" stroke-width="2.2"/>`,text:color,dy:0}
+    case 'ic':{
+      // A chip package: a black body with tinned pins above and below, a pin-1 dot and the code in the route's color.
+      const n=Math.max(2,Math.round(w/7)),pitch=w/n
+      const pins=Array.from({length:n},(_,i)=>{const px=fixed(-w/2+(i+.5)*pitch-1.2);return `<rect x="${px}" y="${fixed(-h/2-3.2)}" width="2.4" height="3.6" fill="#c9cfd3"/><rect x="${px}" y="${fixed(h/2-.4)}" width="2.4" height="3.6" fill="#c9cfd3"/>`}).join('')
+      return {shape:`${pins}<rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="1.5" fill="#15181a" stroke="#3a4044" stroke-width="1"/><circle cx="${fixed(-w/2+3.4)}" cy="${fixed(h/2-3.4)}" r="1.3" fill="#4a5256"/>`,text:color,dy:0}
+    }
     case 'car':{
       // A painted train-car piece: the route color, an ink edge and a highlight along its top.
       return {shape:`<rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="${fixed(Math.min(4,h*.18))}" fill="${color}" stroke="${t.ink}" stroke-width="1.4"/><path d="M${fixed(-w/2+4)} ${fixed(-h/2+2.8)}H${fixed(w/2-4)}" stroke="#ffffff" stroke-opacity=".45" stroke-width="1.5" stroke-linecap="round"/>`,text:textColor(color),dy:0}
@@ -332,6 +369,18 @@ export function paperArt(t:MapTheme,box:Box,id:string,view=1){
       layers+=fillRect(`url(#${id}-p)`)+(view>=.7?fillRect(`url(#${id}-scan)`):'')
       break
     }
+    case 'pcb':{
+      // Solder mask over a ghost of inner-layer copper: a fine dot grid and faint traces ending in vias.
+      const s=step(12),big=240
+      defs+=pattern(s,`<circle cx="${s/2}" cy="${s/2}" r="${fixed(Math.max(.55,.7/view))}" fill="#7fbf98" fill-opacity=".14"/>`)
+      const ghost=Array.from({length:7},(_,i)=>{
+        const x=fixed(hash(i*3+1)*big),y=fixed(hash(i*3+2)*big),l=fixed(30+hash(i*3+3)*60),d=i%2?1:-1
+        return `<path d="M${x} ${y}h${l}l${fixed(d*14)} ${fixed(d*14)}v${fixed(20+hash(i+50)*40)}" fill="none" stroke="#3f9466" stroke-opacity=".22" stroke-width="2.2" stroke-linejoin="round"/><circle cx="${x}" cy="${y}" r="3" fill="none" stroke="#3f9466" stroke-opacity=".3" stroke-width="1.6"/>`
+      }).join('')
+      defs+=pattern(big,ghost,'ghost')
+      layers+=fillRect(`url(#${id}-ghost)`)+fillRect(`url(#${id}-p)`)
+      break
+    }
     case 'stars':{
       const s=150,stars=Array.from({length:14},(_,i)=>`<circle cx="${fixed(hash(i*2+5)*s)}" cy="${fixed(hash(i*2+6)*s)}" r="${fixed(.5+hash(i+40)*1.1)}" fill="${i%3?'#f3e6c4':'#d4af37'}" fill-opacity="${fixed(.25+hash(i+80)*.45)}"/>`).join('')
       defs+=pattern(s,stars)
@@ -391,6 +440,14 @@ export function ornament(t:MapTheme,box:Box,u:number,title:string){
       <text x="${bx+u*.7}" y="${by+bh*.38}" font-size="${u*1.25}">${escape(title.slice(0,24))}</text>
       <text x="${bx+u*.7}" y="${by+bh*.84}" font-size="${u*.72}" fill-opacity=".8">Transit map · NTS</text>
       <text x="${split+u*.6}" y="${by+bh*.84}" font-size="${u*.72}" fill-opacity=".8">${date}</text></g>`
+  }
+  if(b.ornament==='pcb'){
+    // The board's routed edge in silkscreen, a plated mounting hole in each corner and two fiducial marks.
+    const i1=u*1.1,gold=b.gold||ink,hole=(cx:number,cy:number)=>`<circle cx="${fixed(cx)}" cy="${fixed(cy)}" r="${fixed(u*2.1)}" fill="none" stroke="${ink}" stroke-opacity=".6" stroke-width="${fixed(u*.08)}"/><circle cx="${fixed(cx)}" cy="${fixed(cy)}" r="${fixed(u*1.35)}" fill="${gold}"/><circle cx="${fixed(cx)}" cy="${fixed(cy)}" r="${fixed(u*.8)}" fill="#06180f"/>`
+    const fiducial=(cx:number,cy:number)=>`<circle cx="${fixed(cx)}" cy="${fixed(cy)}" r="${fixed(u*.95)}" fill="none" stroke="${ink}" stroke-opacity=".5" stroke-width="${fixed(u*.06)}"/><circle cx="${fixed(cx)}" cy="${fixed(cy)}" r="${fixed(u*.42)}" fill="${gold}"/>`
+    const c=u*3.4
+    return `<g pointer-events="none"><rect x="${fixed(x+i1)}" y="${fixed(y+i1)}" width="${fixed(w-i1*2)}" height="${fixed(h-i1*2)}" rx="${fixed(u*1.6)}" fill="none" stroke="${ink}" stroke-opacity=".75" stroke-width="${fixed(u*.13)}"/>
+      ${hole(x+c,y+c)}${hole(x+w-c,y+c)}${hole(x+c,y+h-c)}${hole(x+w-c,y+h-c)}${fiducial(x+c+u*4.2,y+c)}${fiducial(x+w-c-u*4.2,y+c)}</g>`
   }
   if(b.ornament==='board'){
     // A game board's edge: a heavy rule and a fine one inside it, with scrolled corners.
@@ -460,6 +517,7 @@ export function furnitureMargin(t:MapTheme,info:{stamp?:string}){
   if(f.includes('tape'))at('top',6)
   if(f.includes('doodles'))at('bottom',7.5)
   if(f.includes('tickets'))at('right',27)
+  if(f.includes('silkscreen'))at('bottom',9.5)
   return m
 }
 export function furniture(t:MapTheme,box:Box,u:number,info:FurnitureInfo,layer:'under'|'over'){
@@ -472,13 +530,16 @@ export function furniture(t:MapTheme,box:Box,u:number,info:FurnitureInfo,layer:'
   // In an export the margin keeps the side title clear of the map, so it can sit above water and parks.
   if(has('sideTitle')&&(layer==='under')!==info.exported){
       // A poster-size title running up the left edge.
-      const size=Math.min(u*8,h*.86/Math.max(4,info.title.length*.62))
+      // In the editor the title shares the screen with the map, so on a narrow screen it shrinks toward
+      // a twentieth of the width; from about 600 wide up it keeps its poster size. Exports give it a margin.
+      const narrow=info.exported?Infinity:w*.05+Math.max(0,w-600)*.25
+      const size=Math.min(u*8,h*.86/Math.max(4,info.title.length*.62),narrow)
       out+=`<text transform="translate(${fixed(x+u*1.6+size*.78)} ${fixed(y+h-u*2.2)}) rotate(-90)" ${font} font-size="${fixed(size)}" font-weight="700" letter-spacing="${fixed(size*.04)}" fill="${t.palette[0]}" style="text-transform:uppercase">${title}</text>
-        <rect x="${fixed(x+u*1.6+size*.95)}" y="${fixed(y+u*2.2)}" width="${fixed(size*.12)}" height="${fixed(h*.3)}" fill="${ink}"/>
+        <rect x="${fixed(x+u*1.6+size*.95)}" y="${fixed(y+u*2.2)}" width="${fixed(size*.12)}" height="${fixed(Math.min(h*.3,size*6))}" fill="${ink}"/>
 `
   }
   if(layer==='under'){
-    if(has('sideTitle'))out+=`<circle cx="${fixed(x+w-u*4)}" cy="${fixed(y+h-u*4)}" r="${fixed(u*6)}" fill="${t.palette[2]||ink}" fill-opacity=".85"/>`
+    if(has('sideTitle')){const r=info.exported?u*6:Math.min(u*6,w*.09);out+=`<circle cx="${fixed(x+w-r*.67)}" cy="${fixed(y+h-r*.67)}" r="${fixed(r)}" fill="${t.palette[2]||ink}" fill-opacity=".85"/>`}
     if(has('coffee')){
       const ox=x+w-u*10,oy=y+h-u*9,r=u*5
       out+=`<g fill="none" stroke="#8a5a2b" stroke-linecap="round"><circle cx="${fixed(ox)}" cy="${fixed(oy)}" r="${fixed(r)}" stroke-width="${fixed(u*.7)}" stroke-opacity=".16"/>
@@ -515,6 +576,7 @@ export function furniture(t:MapTheme,box:Box,u:number,info:FurnitureInfo,layer:'
     out+=`<text pointer-events="none" x="${fixed(x+u*3)}" y="${fixed(y+u*5.2)}" ${font} fill="${b.accent||ink}" font-size="${fixed(u*2.8)}" letter-spacing="${fixed(u*.04)}">${escape(info.title.slice(0,40))}</text>`
   }
   if(has('tickets'))out+=ticketPanel(t,box,u,info)
+  if(has('silkscreen'))out+=silkscreen(t,box,u,info)
   if(has('stamp')){
     // A revision mark beside the title block, and a rubber stamp when one is chosen.
     const rx=x+w-u*1.6-u*17-u*3.2,ry=y+u*1.6+u*3.1
@@ -634,6 +696,26 @@ function ticketPanel(t:MapTheme,box:Box,u:number,info:FurnitureInfo){
   if(bottom-top>u*52)out+=compass(t,mid,bottom-u*2.4,u*2.3)
   return `<g pointer-events="none">${out}</g>`
 }
+// A circuit board's silkscreen title block: the name, revision and layer stack, a part number
+// and date, a barcode and a small chip logo, in the lower right corner.
+function silkscreen(t:MapTheme,box:Box,u:number,info:FurnitureInfo){
+  const ink=t.ink,face=`font-family="${fontStack(t)}"`,gold=t.bespoke?.gold||ink
+  const title=info.title.slice(0,26),seed=[...info.title].reduce((n,c)=>(n*31+c.charCodeAt(0))%9973,7)
+  const part=`TM-${String(1000+seed%9000)}`,date=new Date().toISOString().slice(0,7)
+  const spec=`Rev A · 2 layer · 1.6 mm · ${info.lines} net${info.lines===1?'':'s'}`
+  // Monospace advance is about .55em, plus the letter spacing.
+  const bw=u*9.6+Math.max(title.length*u*(1.35*.56+.12),spec.length*u*(.78*.56+.06)),bh=u*6.6,bx=box.x+box.w-bw-u*6.6,by=box.y+box.h-bh-u*2.6
+  let bars='',x=bx+u*1
+  for(let i=0;x<bx+u*7.4;i++){const w=u*(.12+hash(seed+i)*.26);if(i%2===0)bars+=`<rect x="${fixed(x)}" y="${fixed(by+u*3.7)}" width="${fixed(w)}" height="${fixed(u*2.2)}"/>`;x+=w}
+  const chip=`<g transform="translate(${fixed(bx+u*4.2)} ${fixed(by+u*1.9)})"><rect x="${fixed(-u*1.4)}" y="${fixed(-u*1)}" width="${fixed(u*2.8)}" height="${fixed(u*2)}" rx="${fixed(u*.2)}" fill="none" stroke="${ink}" stroke-width="${fixed(u*.1)}"/>${[-1,0,1].map(k=>`<path d="M${fixed(k*u*.8)} ${fixed(-u*1)}v${fixed(-u*.5)}M${fixed(k*u*.8)} ${fixed(u*1)}v${fixed(u*.5)}" stroke="${ink}" stroke-width="${fixed(u*.12)}"/>`).join('')}<circle cx="${fixed(-u*.85)}" cy="${fixed(u*.45)}" r="${fixed(u*.18)}" fill="${gold}"/></g>`
+  const tx=bx+u*8.4
+  return `<g pointer-events="none" ${face} fill="${ink}" style="text-transform:uppercase">
+    <rect x="${fixed(bx)}" y="${fixed(by)}" width="${fixed(bw)}" height="${fixed(bh)}" rx="${fixed(u*.3)}" fill="none" stroke="${ink}" stroke-opacity=".8" stroke-width="${fixed(u*.1)}"/>
+    <path d="M${fixed(tx-u*.8)} ${fixed(by)}V${fixed(by+bh)}" stroke="${ink}" stroke-opacity=".6" stroke-width="${fixed(u*.07)}"/>${chip}<g fill-opacity=".85">${bars}</g>
+    <text x="${fixed(tx)}" y="${fixed(by+u*2.2)}" font-size="${fixed(u*1.35)}" letter-spacing="${fixed(u*.12)}">${escape(title)}</text>
+    <text x="${fixed(tx)}" y="${fixed(by+u*3.9)}" font-size="${fixed(u*.78)}" fill-opacity=".8" letter-spacing="${fixed(u*.06)}">${spec}</text>
+    <text x="${fixed(tx)}" y="${fixed(by+u*5.3)}" font-size="${fixed(u*.78)}" fill-opacity=".8" letter-spacing="${fixed(u*.06)}">${part} · ${date}</text></g>`
+}
 function compass(t:MapTheme,x:number,y:number,r:number){
   const ink=t.ink,fill=fillOf(t),points=Array.from({length:16},(_,i)=>{const a=i*Math.PI/8-Math.PI/2,l=i%4===0?r:i%2===0?r*.55:r*.28;return pt(x+Math.cos(a)*l,y+Math.sin(a)*l)})
   return `<circle cx="${fixed(x)}" cy="${fixed(y)}" r="${fixed(r*.74)}" fill="none" stroke="${ink}" stroke-width="${fixed(r*.03)}"/><path d="M${points.map(P).join('L')}Z" fill="${fill}" stroke="${ink}" stroke-width="${fixed(r*.035)}" stroke-linejoin="round"/>`+
@@ -739,13 +821,14 @@ export function peakField(ring:XY[],s:PeakStyle,size=1){
 // Mountain ranges for open ground: a fine grid over the network marks cells taken by routes,
 // stations and their names, notes, the legend, zones and scenery, and massifs fill the widest
 // free stretches that have room above them.
-export function mountainRanges(p:Project,t:MapTheme){
+type Ground={left:number,right:number,top:number,bottom:number,r:number,c:number}
+// The widest free stretches of open ground, as rectangles with room above them.
+export function openGround(p:Project):Ground[]{
   const C=20,M=110,stops=p.stops.filter(q=>!q.bend)
-  if(stops.length<2)return ''
-  const s:PeakStyle=t.bespoke?.hills?{ink:t.ink,paper:mix(t.paper,'#b8955a',.3),shade:0,line:.9,form:'hill'}:{ink:t.ink,paper:t.bespoke?.fill||t.paper,shade:.92,line:.8}
+  if(stops.length<2)return []
   const sx=stops.map(q=>q.x),sy=stops.map(q=>q.y)
   const x0=Math.min(...sx)-M,y0=Math.min(...sy)-M,cols=Math.ceil((Math.max(...sx)+M-x0)/C),rows=Math.ceil((Math.max(...sy)+M-y0)/C)
-  if(cols*rows>120000)return ''
+  if(cols*rows>120000)return []
   const taken=new Uint8Array(cols*rows)
   const mark=(q:XY,pad=0)=>{
     const c0=Math.floor((q.x-pad-x0)/C),c1=Math.floor((q.x+pad-x0)/C),rA=Math.floor((q.y-pad-y0)/C),rB=Math.floor((q.y+pad-y0)/C)
@@ -812,11 +895,18 @@ export function mountainRanges(p:Project,t:MapTheme){
     if(block(run,i=>!!used[i]))continue
     chosen.push(run);block(run,i=>{used[i]=1})
   }
+  return chosen.sort((a,b)=>a.r-b.r||a.c-b.c).map(run=>{
+    const bottom=y0+(run.r+1)*C-4
+    return {left:x0+run.c*C+6,right:x0+(run.c+run.n)*C-6,bottom,top:bottom-run.depth*C+10,r:run.r,c:run.c}
+  })
+}
+export function mountainRanges(p:Project,t:MapTheme,avoid:Box[]=[]){
+  const s:PeakStyle=t.bespoke?.hills?{ink:t.ink,paper:mix(t.paper,'#b8955a',.3),shade:0,line:.9,form:'hill'}:{ink:t.ink,paper:t.bespoke?.fill||t.paper,shade:.92,line:.8}
   // Each range is a band of peaks along a gently bending spine through its free stretch: big peaks
   // on the spine and toward the middle, smaller toward the flanks and ends, none leaving the stretch.
   const list:Placed[]=[]
-  for(const run of chosen.sort((a,b)=>a.r-b.r||a.c-b.c)){
-    const left=x0+run.c*C+6,right=x0+(run.c+run.n)*C-6,bottom=y0+(run.r+1)*C-4,top=bottom-run.depth*C+10
+  for(const run of openGround(p)){
+    const {left,right,bottom,top}=run
     const band=(bottom-top)/2,size=Math.min(15,band*.8),span=right-left
     const mid=(top+bottom)/2+size*.4,bend=hash(run.r*31+run.c)*Math.PI*2,amp=Math.min(5,band*.25)
     const n=Math.round(span/size*5.5*Math.min(2.4,Math.max(.7,band/18))*(s.form==='hill'?.16:1))
@@ -826,9 +916,139 @@ export function mountainRanges(p:Project,t:MapTheme){
       const end=Math.sin(Math.PI*t),core=1-Math.abs(side)
       const w=size*(.4+.6*end**.7*core)*(.75+hash(seed+4)*.45),h=w*(.85+hash(seed+5)*.4)
       const x=left+t*span,y=mid+Math.sin(bend+t*Math.PI*1.4)*amp+side*band*.7
-      if(x-w>=left&&x+w<=right&&y-h>=top-6&&y+w*.45<=bottom)list.push({x,y,w,h,seed})
+      const clear=avoid.every(b=>x+w<b.x||x-w>b.x+b.w||y+w*.45<b.y||y-h>b.y+b.h)
+      if(clear&&x-w>=left&&x+w<=right&&y-h>=top-6&&y+w*.45<=bottom)list.push({x,y,w,h,seed})
     }
   }
   return drawPeaks(list,s)
+}
+// Two landmarks for the Rohan style, each on a stretch of open ground: a dark tower in the
+// easternmost and a white city in the westernmost. Each gives the box the mountain ranges leave clear.
+type Spot={kind:'tower'|'city',x:number,y:number,size:number,box:Box,seed:number}
+export function landmarkSpots(p:Project):Spot[]{
+  const ground=openGround(p).filter(g=>g.bottom-g.top>=44&&g.right-g.left>=70)
+  if(!ground.length)return []
+  const mid=(g:Ground)=>(g.left+g.right)/2,out:Spot[]=[]
+  const east=ground.reduce((a,b)=>mid(b)>mid(a)?b:a)
+  {
+    const g=east,H=Math.min(g.bottom-g.top+14,118,(g.right-g.left)*1.5)/1.12,x=mid(g),y=g.bottom-4
+    out.push({kind:'tower',x,y,size:H,seed:g.r*31+g.c,box:{x:x-H*.38,y:y-H*1.12,w:H*.76,h:H*1.12+6}})
+  }
+  const rest=ground.filter(g=>g!==east&&g.right-g.left>=84)
+  if(rest.length){
+    // The city keeps to the western half, on its deepest stretch, and lower down when two are as deep,
+    // which keeps it clear of the title in the top-left corner.
+    const centre=(Math.min(...ground.map(g=>g.left))+Math.max(...ground.map(g=>g.right)))/2
+    const west=rest.filter(g=>mid(g)<centre),pool=west.length?west:rest
+    const g=pool.reduce((a,b)=>b.bottom-b.top>a.bottom-a.top+.5||Math.abs((b.bottom-b.top)-(a.bottom-a.top))<=.5&&b.bottom>a.bottom?b:a)
+    const W=Math.min((g.bottom-g.top+14)/2.7,(g.right-g.left)/3.2,46),x=mid(g),y=g.bottom-2
+    if(W>=18)out.push({kind:'city',x,y,size:W,seed:g.r*31+g.c,box:{x:x-W*1.55,y:y-W*2.7,w:W*3.1,h:W*2.7+8}})
+  }
+  return out
+}
+export function landmarks(spots:Spot[],t:MapTheme){
+  const s:PeakStyle={ink:t.ink,paper:t.bespoke?.fill||t.paper,shade:.92,line:.8},red=t.bespoke?.accent||t.ink
+  return peakGroup(s,spots.map(q=>q.kind==='tower'?darkTower(q.x,q.y,q.size,q.seed,s,red):whiteCity(q.x,q.y,q.size,q.seed,s,red)).join(''))
+}
+// A dark tower of black stone on a crag: a shaft tapering up from flared buttresses between two
+// spiked spurs, crowned by two horns curving inward around a red fire, with smoke drifting east.
+// Standing at x,y it rises to about y-H*1.1.
+export function darkTower(x:number,y:number,H:number,seed:number,s:PeakStyle,red:string){
+  const W=H*.34,Q=(a:number,b:number)=>P(pt(x+W*a,y-H*b))
+  let k=0
+  const R=()=>hash(seed*13+k++)
+  const spur=(m:number,h:number)=>`M${Q(m*.3,.05)}L${Q(m*.78,.05)}L${Q(m*.7,h*.45)}L${Q(m*.86,h*.52)}L${Q(m*.62,h*.62)}L${Q(m*.6,h*.9)}L${Q(m*.66,h)}L${Q(m*.48,h*.93)}L${Q(m*.34,h*.8)}Z`
+  const shaft=`M${Q(-.62,.06)}Q${Q(-.3,.14)} ${Q(-.26,.4)}L${Q(-.17,.78)}Q${Q(-.42,.92)} ${Q(-.2,1.08)}Q${Q(-.2,.95)} ${Q(-.1,.9)}Q${Q(0,.8)} ${Q(.1,.9)}Q${Q(.2,.95)} ${Q(.21,1.06)}Q${Q(.42,.92)} ${Q(.17,.78)}L${Q(.26,.4)}Q${Q(.3,.14)} ${Q(.62,.06)}Z`
+  const slits=[.3,.5,.66].map((h,i)=>`M${Q(i%2?.03:-.09,h)}v${r1(-H*.035)}`).join('')
+  const crag=[pt(x-W*1.05,y+H*.02)]
+  for(let i=1;i<12;i++){const f=i/12,bump=Math.sin(Math.PI*f)**.7;crag.push(pt(x-W*1.05+W*2.1*f+(R()-.5)*W*.1,y-H*(.07+.1*R())*bump))}
+  crag.push(pt(x+W*1.05,y+H*.02))
+  const scree=Array.from({length:7},(_,i)=>{const a=.15+i*.13;return `M${Q(a,.1-i*.012)}l${r1(W*.1)} ${r1(H*(.08-i*.008))}`}).join('')
+  const smoke=`M${Q(.12,1.05)}C${Q(.45,1.1)} ${Q(.2,1.16)} ${Q(.6,1.18)}M${Q(.2,1.0)}C${Q(.55,1.0)} ${Q(.45,1.08)} ${Q(.9,1.08)}`
+  return `<path d="M${Q(0,.97)}Q${Q(.12,.88)} ${Q(0,.81)}Q${Q(-.12,.88)} ${Q(0,.97)}Z" fill="${red}" fill-opacity=".25" stroke="none" transform="translate(0 ${r1(H*.01)}) "/>`+
+    `<path d="${spur(-1,.5)}${spur(1,.64)}" fill="${s.ink}" fill-opacity="${s.shade}"/>`+
+    `<path d="${shaft}" fill="${s.ink}" fill-opacity="${s.shade}"/>`+
+    `<path d="M${Q(-.46,.08)}Q${Q(-.24,.16)} ${Q(-.21,.4)}L${Q(-.13,.76)}" stroke="${s.paper}" stroke-width="${r1(s.line*.7)}"/><path d="${slits}" stroke="${red}" stroke-width="${r1(s.line*.9)}"/>`+
+    `<path d="M${Q(0,.94)}Q${Q(.08,.87)} ${Q(0,.82)}Q${Q(-.08,.87)} ${Q(0,.94)}Z" fill="${red}" stroke="none"/>`+
+    `<path d="${trace(crag)}Z" fill="${s.paper}"/><path d="${scree}" stroke-width="${r1(s.line*.6)}" stroke-opacity=".75"/>`+
+    `<path d="${smoke}" stroke-width="${r1(s.line*.6)}" stroke-opacity=".5"/>`
+}
+// A white city of seven walled tiers built against a massif, seen from high in front: each tier a
+// battlemented wall with houses on the terrace behind it, a rock prow splitting the tiers down the
+// middle, a gate at the foot and a citadel tower with a red pennant on top. Standing at x,y, W is
+// the half-width of its lowest wall; it rises to about y-W*2.7.
+export function whiteCity(x:number,y:number,W:number,seed:number,s:PeakStyle,red:string){
+  const wh=W*.14,tiers:{c:number,rx:number,ry:number}[]=[]
+  for(let i=0,c=y-W*.3-wh;i<7;i++){
+    const rx=W*(1-.1*i),ry=rx*.3
+    tiers.push({c,rx,ry})
+    c-=ry*.6+wh
+  }
+  const top=tiers[6],thin=r1(s.line*.5),pale={...s,shade:.62}
+  // The massif behind: a tall peak over the citadel and lower shoulders to either side.
+  const base=tiers[3].c
+  let out=[[-1.1,.42,.62],[1.15,.45,.7],[-.62,.58,1.02],[.7,.6,1.12],[.08,.8,1.55]].map(([dx,w,h],i)=>peak(x+W*dx,base,W*w,W*h,seed+i*17,pale)).join('')
+  tiers.forEach(({c,rx,ry},i)=>{
+    const L=r1(x-rx),Rt=r1(x+rx)
+    out+=`<path d="M${L} ${r1(c)}A${r1(rx)} ${r1(ry)} 0 0 1 ${Rt} ${r1(c)}V${r1(c+wh)}A${r1(rx)} ${r1(ry)} 0 0 1 ${L} ${r1(c+wh)}Z" fill="${s.paper}"/>`+
+      `<path d="M${Rt} ${r1(c)}V${r1(c+wh)}A${r1(rx)} ${r1(ry)} 0 0 1 ${r1(x+rx*.55)} ${r1(c+wh+ry*.835)}V${r1(c+ry*.835)}A${r1(rx)} ${r1(ry)} 0 0 0 ${Rt} ${r1(c)}Z" fill="${s.ink}" fill-opacity=".1" stroke="none"/>`
+    let teeth=''
+    const n=Math.max(4,Math.round(rx/5))
+    for(let j=1;j<n;j++){const a=Math.PI*(j+.5)/n,q=pt(x+rx*Math.cos(a),c+ry*Math.sin(a));teeth+=`M${P(q)}v${r1(-wh*.22)}`}
+    out+=`<path d="M${L} ${r1(c)}A${r1(rx)} ${r1(ry)} 0 0 0 ${Rt} ${r1(c)}"/><path d="${teeth}" stroke-width="${thin}"/>`
+    // Houses on the terrace, between this wall and the next one up.
+    const next=tiers[i+1]
+    if(next){
+      const hr=(rx+next.rx)/2,hc=(c+next.c+wh)/2,hy=(ry+next.ry)/2,m=Math.max(3,Math.round(hr/4.2)),hw=W*.05,hh=W*.045
+      let houses=''
+      for(let j=0;j<m;j++){
+        const a=Math.PI*(.12+.76*(j+.5)/m),q=pt(x+hr*Math.cos(a)+(hash(seed+i*31+j)-.5)*hw,hc+hy*Math.sin(a))
+        houses+=`M${r1(q.x-hw)} ${r1(q.y)}V${r1(q.y-hh)}L${r1(q.x)} ${r1(q.y-hh*1.8)}L${r1(q.x+hw)} ${r1(q.y-hh)}V${r1(q.y)}`
+      }
+      out+=`<path d="${houses}" fill="${s.paper}" stroke-width="${thin}"/>`
+    }
+  })
+  // The prow: a ridge of rock from the foot of the massif down through the tiers toward the gate.
+  const bl=pt(x-W*.2,top.c+top.ry*.4),br=pt(x+W*.22,top.c+top.ry*.4),tip=pt(x+W*.01,tiers[2].c+tiers[2].ry+wh*.5)
+  const ml=pt(x-W*.16,tiers[4].c+tiers[4].ry*.6),mr=pt(x+W*.19,tiers[4].c+tiers[4].ry*.6),ridge=pt(x+W*.02,top.c+top.ry*.2)
+  out+=`<path d="M${P(bl)}L${P(ml)}L${P(tip)}L${P(mr)}L${P(br)}Z" fill="${s.paper}"/><path d="M${P(ridge)}L${P(tip)}L${P(mr)}L${P(br)}Z" fill="${s.ink}" fill-opacity=".45" stroke="none"/><path d="M${P(ridge)}L${P(tip)}"/>`
+  const g=W*.07,gy=tiers[0].c+tiers[0].ry+wh
+  out+=`<path d="M${r1(x-g)} ${r1(gy)}V${r1(gy-g)}A${r1(g)} ${r1(g)} 0 0 1 ${r1(x+g)} ${r1(gy-g)}V${r1(gy)}Z" fill="${s.ink}" stroke="none"/>`
+  const tx=x+W*.02,tb=top.c+top.ry*.2,tw=W*.065,th=W*.48
+  out+=`<path d="M${r1(tx-tw)} ${r1(tb)}V${r1(tb-th)}H${r1(tx+tw)}V${r1(tb)}Z" fill="${s.paper}"/><path d="M${r1(tx+tw*.3)} ${r1(tb-th*.12)}V${r1(tb-th*.88)}" stroke-width="${thin}" stroke-opacity=".6"/>`+
+    `<path d="M${r1(tx-tw*1.25)} ${r1(tb-th)}L${r1(tx)} ${r1(tb-th-W*.2)}L${r1(tx+tw*1.25)} ${r1(tb-th)}Z" fill="${s.paper}"/>`+
+    `<path d="M${r1(tx)} ${r1(tb-th-W*.2)}v${r1(-W*.1)}" stroke-width="${thin}"/><path d="M${r1(tx)} ${r1(tb-th-W*.3)}l${r1(W*.16)} ${r1(W*.035)}l${r1(-W*.16)} ${r1(W*.04)}Z" fill="${red}" stroke="none"/>`
+  return out
+}
+// Circuit parts on open ground: in each free stretch a chip with tinned pins, then a row or two of
+// resistors and capacitors whose pads run back toward it on faint traces ending in vias. Each part
+// carries a silkscreen outline and reference designator, numbered across the board.
+export function components(p:Project,t:MapTheme){
+  const ink=t.ink,gold=t.bespoke?.gold||ink,trace=mix(t.paper,'#e8874f',.35),silk=`stroke="${ink}" stroke-opacity=".55" stroke-width=".7" fill="none"`
+  const label=(x:number,y:number,text:string)=>`<text x="${fixed(x)}" y="${fixed(y)}" font-family="${fontStack(t)}" font-size="7" fill="${ink}" fill-opacity=".7" letter-spacing=".5">${text}</text>`
+  let out='',u=0,r=0,c=0
+  for(const g of openGround(p)){
+    const h=g.bottom-g.top,mid=(g.top+g.bottom)/2
+    const bw=Math.max(26,Math.min(70,h*.95,(g.right-g.left)*.4)),bh=Math.max(16,Math.min(46,h*.5)),cx=g.left+bw/2+8
+    if(g.right-g.left<bw+20||h<34)continue
+    const n=Math.max(3,Math.floor(bw/7)),pitch=bw/n,seed=g.r*31+g.c
+    let pins=''
+    for(let i=0;i<n;i++){const x=fixed(cx-bw/2+(i+.5)*pitch-1.3);pins+=`<rect x="${x}" y="${fixed(mid-bh/2-4.5)}" width="2.6" height="4.5" fill="#c9cfd3"/><rect x="${x}" y="${fixed(mid+bh/2)}" width="2.6" height="4.5" fill="#c9cfd3"/>`}
+    out+=`<rect x="${fixed(cx-bw/2-3)}" y="${fixed(mid-bh/2-7)}" width="${fixed(bw+6)}" height="${fixed(bh+14)}" ${silk}/>${pins}`+
+      `<rect x="${fixed(cx-bw/2)}" y="${fixed(mid-bh/2)}" width="${fixed(bw)}" height="${fixed(bh)}" rx="1.5" fill="#15181a" stroke="#3a4044" stroke-width=".8"/><circle cx="${fixed(cx-bw/2+3.5)}" cy="${fixed(mid+bh/2-3.5)}" r="1.3" fill="#4a5256"/>`+
+      (bh>=24?`<text x="${fixed(cx)}" y="${fixed(mid+2.4)}" text-anchor="middle" font-family="${fontStack(t)}" font-size="6.5" fill="#8a9296" letter-spacing=".4">TM${String(100+Math.floor(hash(seed)*800))}</text>`:'')+
+      label(cx-bw/2-3,mid-bh/2-9,'U'+ ++u)
+    // Passives to the right of the chip, one or two rows, each reached by a trace from the chip side.
+    const rows=h>=78?[mid-h*.22,mid+h*.22]:[mid],start=cx+bw/2+18
+    for(const y of rows)for(let x=start;x+30<=g.right;x+=36){
+      const resistor=hash(seed+x)<.55,l=22,pad=6
+      const body=resistor?`<rect x="${fixed(x+pad-.5)}" y="${fixed(y-3.6)}" width="${fixed(l-pad*2+1)}" height="7.2" fill="#1a1a1a"/><text x="${fixed(x+l/2)}" y="${fixed(y+2)}" text-anchor="middle" font-family="${fontStack(t)}" font-size="5" fill="#eef3e6" fill-opacity=".8">${['103','472','221','100'][Math.floor(hash(seed+x+1)*4)]}</text>`:
+        `<rect x="${fixed(x+pad-.5)}" y="${fixed(y-3.8)}" width="${fixed(l-pad*2+1)}" height="7.6" rx="1" fill="#c9a26b"/>`
+      out+=`<path d="M${fixed(cx+bw/2+3)} ${fixed(y)}H${fixed(x)}" stroke="${trace}" stroke-width="1.8" fill="none"/><circle cx="${fixed(cx+bw/2+8)}" cy="${fixed(y)}" r="2.2" fill="${gold}"/><circle cx="${fixed(cx+bw/2+8)}" cy="${fixed(y)}" r=".9" fill="#06180f"/>`+
+        `<rect x="${fixed(x-2)}" y="${fixed(y-6)}" width="${l+4}" height="12" ${silk}/><rect x="${fixed(x)}" y="${fixed(y-4)}" width="${pad}" height="8" fill="${gold}"/><rect x="${fixed(x+l-pad)}" y="${fixed(y-4)}" width="${pad}" height="8" fill="${gold}"/>${body}`+
+        label(x-2,y-8,resistor?'R'+ ++r:'C'+ ++c)
+    }
+  }
+  return out?`<g pointer-events="none">${out}</g>`:''
 }
 export type {PeakStyle}

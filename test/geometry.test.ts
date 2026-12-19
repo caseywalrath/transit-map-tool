@@ -437,3 +437,85 @@ test('Grand Tour: stations sit on ribbons and the car track carries its spaces f
   assert.ok((art.match(/<rect x="[^"]+" y="[^"]+" width="[^"]+" height="[^"]+" rx="1.5" fill="#f7eed6"/g)||[]).length>=p.stops.filter(s=>!s.bend&&!s.hidden).length*.8)
   assert.ok(!art.includes('NaN'))
 })
+test('Circuit Board: traces bevel their corners, parts keep to open ground and the board carries a title block',async()=>{
+  const {chamfer,components,openGround,furniture,furnitureInfo,furnitureMargin,badgeShape}=await import('../src/bespoke.ts')
+  const bent=chamfer([pt(0,0),pt(100,0),pt(100,100)],18)
+  assert.deepEqual(bent.map(q=>[Math.round(q.x),Math.round(q.y)]),[[0,0],[82,0],[100,18],[100,100]])
+  // A short leg limits the bevel to half its length, and a straight run keeps its point.
+  assert.equal(Math.round(chamfer([pt(0,0),pt(10,0),pt(10,100)],18)[1].x),5)
+  assert.equal(chamfer([pt(0,0),pt(50,0),pt(100,0)],18).length,3)
+  const p=sample();p.style='circuit'
+  const theme=themeFor(p),parts=components(p,theme),ground=openGround(p)
+  assert.ok(ground.length>0&&parts.includes('U1')&&!parts.includes('NaN'))
+  // Every chip body sits in open ground, clear of the stations.
+  const chips=[...parts.matchAll(/<rect x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="1.5" fill="#15181a"/g)].map(m=>m.slice(1).map(Number))
+  assert.ok(chips.length>0)
+  for(const [x,y,w,h] of chips)for(const s of p.stops.filter(s=>!s.bend))
+    assert.ok(s.x<x-14||s.x>x+w+14||s.y<y-14||s.y>y+h+14,`a chip covers ${s.name}`)
+  const box={x:0,y:0,w:1200,h:800},board=furniture(theme,box,10,furnitureInfo(p,true),'over')
+  assert.ok(board.includes(p.name)&&/TM-\d{4}/.test(board)&&!board.includes('NaN'))
+  assert.ok(furnitureMargin(theme,p).bottom>=9)
+  assert.ok(badgeShape(theme,30,20,'#ff5a4e',0).shape.includes('#15181a'))
+})
+test('Fixed styles: rendered artwork never repeats an attribute on one element',async()=>{
+  // A repeated attribute is invalid XML, and the exported image then fails to load.
+  Object.assign(globalThis,{FONT_DATA:'',EXTRA_FONTS:{}})
+  const {artwork}=await import('../src/render.ts')
+  const {scenery}=await import('../src/scenery.ts')
+  for(const key of Object.keys(themes)){
+    const p=sample();p.style=key as typeof p.style
+    const art=scenery(p)+artwork(p,settings,layout(p,settings))
+    for(const tag of art.match(/<[a-zA-Z][^<>]*>/g)||[]){
+      const names=[...tag.matchAll(/\s([a-zA-Z:-]+)="/g)].map(m=>m[1])
+      assert.equal(new Set(names).size,names.length,`${key}: ${tag.slice(0,120)}`)
+    }
+  }
+})
+test('Parchment knight lands on each station in turn and never moves backward',async()=>{
+  Object.assign(globalThis,{window:{matchMedia:()=>({matches:false})}})
+  const {landings,hopAt}=await import('../src/vehicles.ts')
+  const part=[{path:{getPointAtLength:(d:number)=>pt(d,0)},len:300}]
+  const stops=[pt(0,0),pt(100,2),pt(205,0),pt(150,60),pt(303,0)].map(at=>({at}))
+  assert.deepEqual(landings(part,300,stops,false),[0,100,204,300])
+  assert.deepEqual(landings(part,300,stops,true),[0,96,200,300])
+  const marks=[0,100,204,300]
+  let was=-1
+  const rests=new Set<number>()
+  for(let i=0;i<=400;i++){
+    const h=hopAt(marks,i/400)
+    const at=h.flight>=0?h.a+(h.b-h.a)*(.5-.5*Math.cos(Math.PI*h.flight)):h.b
+    assert.ok(at>=was-1e-9&&at<=300);was=at
+    if(h.rest>=0)rests.add(at)
+  }
+  assert.deepEqual([...rests].sort((a,b)=>a-b),marks)
+  assert.equal(hopAt(marks,1).b,300)
+})
+test('Rohan landmarks: a dark tower in the east and a white city in the west, with the ranges kept clear',async()=>{
+  const {landmarkSpots,landmarks,mountainRanges,darkTower,whiteCity}=await import('../src/bespoke.ts')
+  const p=sample();p.style='rohan'
+  const theme=themeFor(p),spots=landmarkSpots(p)
+  const tower=spots.find(q=>q.kind==='tower'),city=spots.find(q=>q.kind==='city')
+  assert.ok(tower&&city&&tower.x>city.x)
+  // Neither landmark covers a station.
+  for(const q of spots)for(const s of p.stops.filter(s=>!s.bend))
+    assert.ok(s.x<q.box.x||s.x>q.box.x+q.box.w||s.y<q.box.y||s.y>q.box.y+q.box.h,`${q.kind} covers ${s.name}`)
+  const art=landmarks(spots,theme)
+  assert.ok(art.includes(theme.bespoke!.accent!)&&!art.includes('NaN'))
+  // Peaks clear out of the landmarks' ground.
+  const peaks=(svg:string)=>(svg.match(/fill-opacity="0.92"/g)||[]).length
+  assert.ok(peaks(mountainRanges(p,theme,spots.map(q=>q.box)))<peaks(mountainRanges(p,theme)))
+  const s={ink:'#000000',paper:'#ffffff',shade:.9,line:1}
+  assert.ok(!darkTower(0,0,80,3,s,'#ff0000').includes('NaN')&&!whiteCity(0,0,30,3,s,'#ff0000').includes('NaN'))
+  assert.ok(theme.bespoke!.furniture!.includes('landmarks'))
+})
+test('Bauhaus side title stays small on a phone-width editor screen but keeps its poster size elsewhere',async()=>{
+  const {furniture,furnitureInfo}=await import('../src/bespoke.ts')
+  const p=sample();p.style='bauhaus'
+  const theme=themeFor(p),font=(svg:string)=>Number(/font-size="([\d.]+)" font-weight="700"/.exec(svg)![1])
+  const phone={x:0,y:0,w:390,h:700},desk={x:0,y:0,w:1100,h:850}
+  const small=font(furniture(theme,phone,phone.w/52,furnitureInfo(p,false),'under'))
+  const wide=font(furniture(theme,desk,desk.h/52,furnitureInfo(p,false),'under'))
+  assert.ok(small<=390*.05+.01&&wide>100)
+  // An export has a margin for the title, so a narrow export keeps the full size.
+  assert.ok(font(furniture(theme,phone,phone.w/52,furnitureInfo(p,true),'over'))>small)
+})
