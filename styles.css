@@ -564,7 +564,7 @@ svg.adjustStreet{cursor:move}
 svg.adjustStreet[data-tool=drag]{cursor:grabbing}
 svg.adjustStreet[data-tool=pan]{cursor:grab}
 svg.adjustStreet #art,svg.adjustStreet #terrain,svg.adjustStreet #insets,svg.adjustStreet #handles,svg.adjustStreet #vehicles{opacity:.45;pointer-events:none}
-.streetActions{margin:8px 0 0}
+.streetActions{margin:8px 0 12px}
 .streetActions .item{width:100%;height:39px;border:1px solid var(--rule);border-radius:10px;justify-content:center;gap:6px;font-size:12.5px;font-weight:650}
 .streetActions .item[aria-pressed=true]{border-color:var(--violet);color:var(--violet);background:#f2efff}
 .dark .streetActions .item[aria-pressed=true]{background:transparent}

@@ -53,7 +53,7 @@ function streetForm(p:Project,adjusting=false){
   const round=(n:number,d:number)=>Math.round(n*10**d)/10**d
   return `<div class="streetFields">
     <div class="streetActions">${item(adjusting?'street-done':'street-adjust',adjusting?'check':'move',adjusting?'Done adjusting':'Adjust position',`aria-pressed="${adjusting}"`)}</div>
-    <p class="hint">${adjusting?'Drag the map to move the street map. Scroll or pinch to zoom it. Hold Space to move your view.':'Drag and zoom the street map to line it up with your routes.'}</p>
+    ${adjusting?'':'<p class="hint">Drag and zoom the street map to line it up with your routes.</p>'}
     ${slider('Opacity','opacity',opacity,100,10)}
     <details class="exact"><summary>Exact location</summary>
     <div class="row equal">${number('Latitude','lat',round(lat,5),'step="any" min="-85" max="85"')}${number('Longitude','lon',round(lon,5),'step="any" min="-180" max="180"')}</div>
