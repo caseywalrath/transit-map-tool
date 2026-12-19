@@ -11,6 +11,7 @@
   "dependencies": {
     "@fontsource-variable/dm-sans": "5.2.6",
     "@fontsource-variable/jost": "5.3.1",
+    "@fontsource/almendra": "5.3.1",
     "@fontsource/creepster": "5.3.1",
     "@fontsource/federo": "5.3.1",
     "@fontsource/im-fell-english": "5.3.1",

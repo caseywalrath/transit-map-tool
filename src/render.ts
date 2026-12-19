@@ -307,7 +307,7 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
     const delta=d.straight?(h?pt(0,-17):pt(18,0)):s.label
     const anchor=d.straight?'start':s.anchor||anchorFor(delta)
     if(hidden('labels',s)||hidden('labels',plus(s,delta)))continue
-    labels+=`<text class="label" ${data('label',s.id)} transform="${at(plus(s,delta))}${h?' rotate(-42)':''}" dy=".34em" text-anchor="${anchor}" fill="${theme.ink}" ${typeface(s,theme,multi?15:14,multi?780:theme.weight)} stroke="${theme.paper}" stroke-opacity=".86" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${esc(s.name)}</text>`
+    labels+=`<text class="label" ${data('label',s.id)} transform="${at(plus(s,delta))}${h?' rotate(-42)':''}" dy=".34em" text-anchor="${anchor}" fill="${multi&&theme.bespoke?.accent||theme.ink}" ${typeface(s,theme,multi?15:14,multi?780:theme.weight)} stroke="${theme.paper}" stroke-opacity=".86" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${esc(s.name)}</text>`
     if(!d.single&&p.codes&&d.passes.has(s.id)&&!hidden('badges',s)&&!hidden('badges',plus(s,delta)))service+=serviceCodes(s,d,served,plus(s,delta),anchor)
   }
   const key=!d.single&&p.legend?.on?legend(p,d,theme,linked.size>0,v):''

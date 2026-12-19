@@ -120,6 +120,7 @@ export function shapedStop(t:MapTheme,color:string):string|undefined{
     case 'block':return `<rect x="-5" y="-5" width="10" height="10" fill="${t.ink}" shape-rendering="crispEdges"/>`
     case 'snow':return `<circle r="7.6" fill="white" stroke="${color}" stroke-width="2"/><g stroke="${color}" stroke-width="1.4" stroke-linecap="round">${[0,60,120].map(a=>`<path transform="rotate(${a})" d="M0 -5V5M-1.7 -3.6 0 -2.2 1.7 -3.6M-1.7 3.6 0 2.2 1.7 3.6"/>`).join('')}</g>`
     case 'petal':return `<g fill="white" stroke="${color}" stroke-width="1.5">${[0,72,144,216,288].map(a=>`<ellipse transform="rotate(${a})" cy="-4.3" rx="3.1" ry="4.6"/>`).join('')}</g><circle r="2.3" fill="#f2b84b"/>`
+    case 'town':return `<circle r="4.6" fill="${fill}" stroke="${t.ink}" stroke-width="1.6"/><circle r="1.5" fill="${t.ink}"/>`
     case 'pumpkin':return `<ellipse rx="8.2" ry="6.8" fill="#ff7518" stroke="#3a1600" stroke-width="1.6"/><path d="M-3 -6.3Q-5 0 -3 6.5M3 -6.3Q5 0 3 6.5" stroke="#b9470a" stroke-width="1.2" fill="none"/><path d="M0 -6.6Q.6 -9.6 2.8 -10.4" stroke="#5c8a1e" stroke-width="2.1" fill="none" stroke-linecap="round"/>`
   }
 }
@@ -129,6 +130,10 @@ export function shapedInterchange(t:MapTheme):string|undefined{
     case 'hex':return `<polygon points="${hexPoints(11.8)}" fill="${fill}" stroke="${ink}" stroke-width="3"/>`
     case 'diamond':return `<rect x="-8.5" y="-8.5" width="17" height="17" transform="rotate(45)" fill="${t.paper}" stroke="${t.bespoke?.gold||ink}" stroke-width="3"/>`
     case 'block':return `<rect x="-10" y="-10" width="20" height="20" fill="${fill}" stroke="${ink}" stroke-width="3.4" shape-rendering="crispEdges"/>`
+    case 'town':{
+      const accent=t.bespoke?.accent||ink
+      return `<circle r="9.5" fill="${fill}" stroke="${ink}" stroke-width="2.2"/><circle r="5.8" fill="none" stroke="${accent}" stroke-width="1.4"/><circle r="2" fill="${accent}"/>`
+    }
     case 'cross':return `<circle r="9.5" fill="${t.paper}" stroke="${ink}" stroke-width="2.6"/><path d="M-15 0H-9.5M9.5 0H15M0 -15V-9.5M0 9.5V15" stroke="${ink}" stroke-width="2"/>`
   }
 }
@@ -289,6 +294,10 @@ export function ornament(t:MapTheme,box:Box,u:number,title:string){
       <text x="${bx+u*.7}" y="${by+bh*.38}" font-size="${u*1.25}">${escape(title.slice(0,24))}</text>
       <text x="${bx+u*.7}" y="${by+bh*.84}" font-size="${u*.72}" fill-opacity=".8">Transit map · NTS</text>
       <text x="${split+u*.6}" y="${by+bh*.84}" font-size="${u*.72}" fill-opacity=".8">${date}</text></g>`
+  }
+  if(b.ornament==='rule'){
+    const i1=u*1.1,i2=u*1.55,rect=(i:number,stroke:string,width:number)=>`<rect x="${fixed(x+i)}" y="${fixed(y+i)}" width="${fixed(w-i*2)}" height="${fixed(h-i*2)}" stroke="${stroke}" stroke-width="${width}"/>`
+    return `<g pointer-events="none" fill="none">${rect(i1,ink,u*.16)}${rect(i2,b.accent||ink,u*.07)}</g>`
   }
   const gold=b.gold||ink,i1=u*1.1,i2=u*1.7
   const corner=(cx:number,cy:number,turn:number)=>`<g transform="translate(${fixed(cx)} ${fixed(cy)}) rotate(${turn})">${[1.4,2.2,3].map(k=>`<path d="M${u*k} 0A${u*k} ${u*k} 0 0 1 0 ${u*k}" fill="none"/>`).join('')}<path d="M0 0L${u*3.4} ${u*3.4}"/></g>`

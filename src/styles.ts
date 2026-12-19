@@ -17,10 +17,11 @@ export const fonts = {
   'Patrick Hand':"'Patrick Hand',Trebuchet MS,sans-serif",
   'Mountains of Christmas':"'Mountains of Christmas',Georgia,serif",
   'Creepster':'Creepster,Impact,sans-serif',
-  'Zen Maru Gothic':"'Zen Maru Gothic',Trebuchet MS,sans-serif"
+  'Zen Maru Gothic':"'Zen Maru Gothic',Trebuchet MS,sans-serif",
+  'Almendra':'Almendra,Georgia,serif'
 }
 export type Font = keyof typeof fonts
-export type StopShape='ring'|'tick'|'disc'|'square'|'hex'|'cross'|'diamond'|'block'|'snow'|'petal'|'pumpkin'
+export type StopShape='ring'|'tick'|'disc'|'square'|'hex'|'cross'|'diamond'|'block'|'snow'|'petal'|'pumpkin'|'town'
 // A fixed style draws more than a preset: its own paper texture, line treatment,
 // badge shape, lettering and basemap colors. Its settings cannot be customized.
 export type Bespoke={
@@ -32,7 +33,9 @@ export type Bespoke={
   caps?:boolean, tracking?:number, textScale?:number,
   fill?:string, gold?:string,
   water:string, park:string,
-  ornament?:'compass'|'titleblock'|'frame'
+  ornament?:'compass'|'titleblock'|'frame'|'rule',
+  // accent colors interchange labels and marks; forest draws parks as small trees; hatch rules still water.
+  accent?:string, forest?:boolean, hatch?:boolean
 }
 export type Theme = {
   name:string, font:Font, ink:string, width:number, radius:number, badge:number,
@@ -83,7 +86,12 @@ export const themes:Record<string,Theme>={
     bespoke:{paper:'#120a18',dark:true,texture:'fog',vignette:'#000000',line:'glow',textScale:1.12,tracking:.6,water:'#1d1836',park:'#18240f'}},
   blossom:{name:'Cherry Blossom',font:'Zen Maru Gothic',ink:'#5a3d4b',width:9,radius:60,badge:13,stop:'petal',weight:500,
     palette:['#e8537a','#6d8fd6','#6fbf8f','#f2b84b','#b07ad9','#5fc0cf','#f48fb1','#f4a07a','#7b6b9e','#4fa58a','#b07b6a','#6b4b5b'],
-    bespoke:{paper:'#fff6f8',dark:false,texture:'petals',fill:'#ffffff',water:'#dcebf5',park:'#e5f1dc'}}
+    bespoke:{paper:'#fff6f8',dark:false,texture:'petals',fill:'#ffffff',water:'#dcebf5',park:'#e5f1dc'}},
+  // Red and black ink on cream, after the hand-drawn maps of Tolkien's books.
+  rohan:{name:'Rohan',font:'Almendra',ink:'#1f1a14',width:4.5,radius:35,badge:1,stop:'town',weight:400,
+    palette:['#a8261d','#1f1a14','#3b5a2e','#7a5a1e','#28405e','#6b2a3a','#8a3a12','#2f4f4f','#4a3b2a','#5b6b2e','#5b4a6b','#6e6658'],
+    bespoke:{paper:'#efe2c2',dark:false,texture:'grain',vignette:'#6b4a24',line:'wobble',badge:'outline',textScale:1.1,fill:'#f6ecd2',
+      water:'#d3d8c4',park:'#e3d9b4',ornament:'rule',accent:'#a8261d',forest:true,hatch:true}}
 }
 export type StyleMods=Partial<Pick<Theme,'font'|'width'|'radius'|'stop'|'palette'>> & {paper?:string,ink?:string,nightPaper?:string,nightInk?:string}
 export function validMods(m:StyleMods){

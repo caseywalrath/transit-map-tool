@@ -40,8 +40,22 @@ function bespokeColor(f:Feature,t:MapTheme){
   if(f.kind==='Boundary')return mix(t.ink,t.paper,.45)
   return mix(t.ink,t.paper,.84)
 }
+// Fixed styles can draw parks as many small trees and still water as ruled ripples.
+function fillPattern(f:Feature,t:MapTheme,color:string){
+  const b=t.bespoke
+  if(!b||!presets[f.kind].area||!f.filled)return ''
+  const id=`terrain-fill-${f.id}`,ink=mix(t.ink,color,.25)
+  if(b.forest&&f.kind==='Park'){
+    // A loose clump of round-topped trees, each with a short trunk and a shaded side.
+    const tree=(x:number,y:number,r:number)=>`<path d="M${x} ${y+r*.7}V${y+r*1.9}" stroke="${ink}" stroke-width=".9" stroke-linecap="round"/><path d="M${x-r} ${y}a${r} ${r*1.08} 0 1 1 ${r*2} 0q0 ${r*.95} ${-r} ${r*.95}t${-r} ${-r*.95}z" fill="${color}" stroke="${ink}" stroke-width=".9"/><path d="M${x+r*.35} ${y-r*.55}q${r*.45} ${r*.4} ${r*.25} ${r*1.05}" fill="none" stroke="${ink}" stroke-width=".6"/>`
+    return `<defs><pattern id="${id}" width="30" height="26" patternUnits="userSpaceOnUse"><rect width="30" height="26" fill="${color}"/>${tree(5,6,4.2)}${tree(15.5,4.5,3.6)}${tree(24.5,7,4)}${tree(10,18.5,3.8)}${tree(21,19.5,4.3)}</pattern></defs>`
+  }
+  if(b.hatch&&['Lake','Coast'].includes(f.kind))
+    return `<defs><pattern id="${id}" width="22" height="9" patternUnits="userSpaceOnUse"><rect width="22" height="9" fill="${color}"/><path d="M2 4.5q2.5 -2 5 0t5 0" fill="none" stroke="${ink}" stroke-width=".7" stroke-linecap="round"/></pattern></defs>`
+  return ''
+}
 function ornaments(f:Feature,t:MapTheme,base=f.color){
-  if(!f.decoration)return ''
+  if(!f.decoration||t.bespoke?.forest&&f.kind==='Park')return ''
   const color=t.bespoke?mix(base,t.ink,.28):mix(f.color,t.dark?t.paper:f.kind==='Park'?'#13a468':'#389ddb',t.dark?.45:.36)
   const group=(q:XY,d:string,fill='none')=>`<path transform="translate(${coord(q)})" d="${d}" fill="${fill}" stroke="${color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`
   if(f.kind==='Park'){
@@ -60,7 +74,8 @@ export function drawFeature(f:Feature,t:MapTheme,edit=false,selected=false){
   const own=t.bespoke&&bespokeColor(f,t)
   const color=own||(t.dark?mix(mix(f.color,night,.66),t.paper,.45):f.color)
   const outline=own?(area&&f.filled?own:mix(own,t.ink,.25)):t.dark?mix(f.outline,t.paper,.4):f.outline
-  const fill=area&&f.filled?color:'none'
+  const pattern=fillPattern(f,t,color)
+  const fill=pattern?`url(#terrain-fill-${f.id})`:area&&f.filled?color:'none'
   const width=area&&!f.filled?Math.max(1,f.width):f.width
   const opacity=f.kind==='District'||f.kind==='Polygon'?.36:1
   const dash=f.dashed?`stroke-dasharray="${Math.max(5,3*width)} ${Math.max(4,2*width)}"`:''
@@ -77,7 +92,7 @@ export function drawFeature(f:Feature,t:MapTheme,edit=false,selected=false){
     fill="${labelColor}" letter-spacing=".8" ${f.kind==='River'?'font-style="italic"':''} dy="${f.follow?f.label.y+(f.size||13)*.34:0}">${f.follow?`<textPath href="#${id}" startOffset="${f.position}%">${esc(f.text)}</textPath>`:esc(f.text)}</text>`:''
   return `<g stroke-linecap="round" stroke-linejoin="round" ${edit?'':'pointer-events="none"'}>
     <g data-kind="feature" data-id="${f.id}" opacity="${f.opacity/100}">
-      ${ends}${hit}<path id="${id}" d="${path}" fill="${fill}" fill-opacity="${opacity}" stroke="${area?outline:color}" stroke-width="${width}" ${dash}/>
+      ${pattern}${ends}${hit}<path id="${id}" d="${path}" fill="${fill}" fill-opacity="${opacity}" stroke="${area?outline:color}" stroke-width="${width}" ${dash}/>
       ${stripe}${ornaments(f,t,color)}
     </g>${highlight}${label}</g>`
 }

@@ -25,7 +25,7 @@ export async function exportMap(p:Project,v:Settings,d:Drawing,c:Camera,data:For
     x=box.x-pad;y=box.y-pad;w=box.width+pad*2;h=box.height+pad*2
     // A fixed style's ornament gets its own margin, so it never covers the map.
     const ornament=themeFor(p).bespoke?.ornament,u=Math.min(w,h)/52
-    if(ornament==='frame'){x-=u*2.5;y-=u*2.5;w+=u*5;h+=u*5}
+    if(ornament==='frame'||ornament==='rule'){x-=u*2.5;y-=u*2.5;w+=u*5;h+=u*5}
     else if(ornament){y-=u*8.5;h+=u*8.5}
   }
   const factor=Math.min(format==='svg'?1:ratio,8192/Math.max(w,h))

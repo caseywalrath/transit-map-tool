@@ -13,7 +13,8 @@ const extras = {
   'Patrick Hand':'@fontsource/patrick-hand/files/patrick-hand-latin-400-normal.woff2',
   'Mountains of Christmas':'@fontsource/mountains-of-christmas/files/mountains-of-christmas-latin-700-normal.woff2',
   'Creepster':'@fontsource/creepster/files/creepster-latin-400-normal.woff2',
-  'Zen Maru Gothic':'@fontsource/zen-maru-gothic/files/zen-maru-gothic-latin-500-normal.woff2'
+  'Zen Maru Gothic':'@fontsource/zen-maru-gothic/files/zen-maru-gothic-latin-500-normal.woff2',
+  'Almendra':'@fontsource/almendra/files/almendra-latin-400-normal.woff2'
 }
 const extraData = {}
 for (const [family, file] of Object.entries(extras)) extraData[family] = (await readFile('node_modules/' + file)).toString('base64')
