@@ -283,7 +283,7 @@ function renderHeader(undoable:boolean,redoable:boolean){
   const swap=b.key!==barKey
   barKey=b.key
   $('header').innerHTML=header(p,undoable,redoable,persistent,
-    `<div id="bar" class="bar${b.accent?' tinted':''}" role="toolbar" aria-label="${esc(b.label)}" ${b.id?`data-id="${b.id}"`:''} ${b.accent?`style="--accent:${b.accent}"`:''}>${b.body}</div>`)
+    `<div id="bar" class="bar${b.accent?' tinted':''}${b.key==='idle'?' tools':''}" role="toolbar" aria-label="${esc(b.label)}" ${b.id?`data-id="${b.id}"`:''} ${b.accent?`style="--accent:${b.accent}"`:''}>${b.body}</div>`)
   const bar=$('bar')
   if(swap){
     ;[...bar.children].forEach((c,i)=>(c as HTMLElement).style.setProperty('--i',String(i)))
@@ -345,9 +345,8 @@ function render(flash?:string){
   draw(flash)
   resetPanel()
 }
-function updateZoom(){
-  $('zoom').innerHTML=btn('out','minus','Zoom out  −')+`<button class="pct" data-act="actual" data-tip="Reset zoom">${Math.round(camera.scale/base*100)}%</button>`+btn('in','add','Zoom in  +')+sep+btn('fit','fit','Fit map  0')
-}
+// Zoom out, zoom in and fit, as map apps offer them; on a phone pinching replaces the first two.
+$('zoom').innerHTML=btn('out','minus','Zoom out  −')+btn('in','add','Zoom in  +')+sep+btn('fit','fit','Fit map  0')
 function draw(flash?:string){
   availableConnections.clear()
   d=layout(p,v)
@@ -366,7 +365,8 @@ function draw(flash?:string){
   const over=theme.bespoke&&!single()?furniture(theme,room,11,info,'over'):''
   svg.dataset.style=theme.bespoke?p.style||'':''
   if(theme.bespoke?.hover)svg.style.setProperty('--hover',theme.bespoke.hover);else svg.style.removeProperty('--hover')
-  svg.innerHTML=`<g transform="translate(${w/2} ${h/2}) scale(${z}) translate(${-center.x} ${-center.y})">
+  clearTimeout(restTimer)
+  svg.innerHTML=`<g id="cam" transform="${camTransform()}">
     ${paperLayer}${bg}${under}${!single()&&tool==='pointer'&&!simplifying?insetSourceHits(p):''}<g id="terrain">${single()?'':scenery(p,true,showVertices?sel?.id:undefined)}</g>${p.dots?grid(p,camera):''}<g id="art">${artwork(p,v,d,sel,flash,true,tool==='bend'||tool==='line',availableConnections)}</g><g id="multi" pointer-events="none">${single()?'':multiOverlay()}</g><g id="vehicles" pointer-events="none"></g><g id="insets">${!single()&&p.insets?.length?insetArt(p,v,d,scenery(p),true,z,editor?.inset??undefined,editor?.source):''}</g><g id="draft" pointer-events="none"></g><g id="handles">${f&&showVertices&&f.visible&&!f.locked&&canEdit(p,'base')?vertices(f,z,corner):''}</g></g>${theme.bespoke?ornament(theme,{x:0,y:0,w,h},11,p.name):''}${over}`
   if(tool==='pointer'&&!single()){
     const selected=editor?.reopen===legendSettings?'legend':sel?.id
@@ -385,7 +385,6 @@ function draw(flash?:string){
   handlesFor=handleKey
   if(simplifying)$('handles').insertAdjacentHTML('beforeend',centreHandle())
   preview()
-  updateZoom()
   mirrorCaret()
   if(flash&&tool==='line'&&route()&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
     const line=svg.querySelector<SVGPathElement>(`[data-kind="route"][data-id="${active}"] path:last-child`)
@@ -407,8 +406,9 @@ function draw(flash?:string){
     }
   }
 }
-function home(){camera.center=pt(504,312);camera.scale=base;draw()}
-function fitMap(){
+function home(){stopMotion();camera.center=pt(504,312);camera.scale=base;draw()}
+// Fits the whole map in view; smooth when the person asked for it, instant when a map opens.
+function fitMap(smooth=false){
   d=layout(p,v)
   draw()
   for(const ends of svg.querySelectorAll('.riverEnds'))ends.remove()
@@ -416,8 +416,10 @@ function fitMap(){
   if(!boxes.length){home();return}
   const x=Math.min(...boxes.map(b=>b.x)),y=Math.min(...boxes.map(b=>b.y))
   const box={x,y,width:Math.max(...boxes.map(b=>b.x+b.width))-x,height:Math.max(...boxes.map(b=>b.y+b.height))-y}
-  camera.center=pt(box.x+box.width/2,box.y+box.height/2)
-  camera.scale=clamp(Math.min((camera.w-70)/(box.width+38),(camera.h-170)/(box.height+26)),.02,2.1)
+  const center=pt(box.x+box.width/2,box.y+box.height/2)
+  const fit=clamp(Math.min((camera.w-70)/(box.width+38),(camera.h-170)/(box.height+26)),.02,2.1)
+  if(smooth){flyTo(center,fit,380);return}
+  stopMotion();camera.center=center;camera.scale=fit
   draw()
 }
 function resize(){
@@ -431,10 +433,61 @@ function place(e:{clientX:number,clientY:number}){
   const r=svg.getBoundingClientRect()
   return plus(camera.center,scale(pt(e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2),1/camera.scale))
 }
-function zoom(factor:number,center=camera.center){
-  const z=clamp(camera.scale*factor,Math.min(.04,base*.2),base*6)
-  camera.center=plus(center,scale(minus(camera.center,center),camera.scale/z))
-  camera.scale=z;draw()
+// Camera motion. While the view moves only the map's transform changes, which costs nothing;
+// the full redraw (street tiles, the grid, handles sized to the zoom) follows once it rests.
+let restTimer=0,motion=0
+let tween:{c0:XY,z0:number,c1:XY,z1:number,at?:XY,t0:number,dur:number}|undefined
+const minScale=()=>Math.min(.04,base*.2),maxScale=()=>base*6
+const still=()=>matchMedia('(prefers-reduced-motion:reduce)').matches
+function camTransform(){
+  const {center,w,h,scale:z}=camera
+  return `translate(${w/2} ${h/2}) scale(${z}) translate(${-center.x} ${-center.y})`
+}
+function moved(){
+  $('cam')?.setAttribute('transform',camTransform())
+  clearTimeout(restTimer);restTimer=window.setTimeout(()=>draw(),160)
+}
+function stopMotion(){cancelAnimationFrame(motion);motion=0;tween=undefined}
+// Zooms by a factor about a point at once, keeping that point under the cursor or fingers.
+function zoomAt(factor:number,at:XY){
+  const z=clamp(camera.scale*factor,minScale(),maxScale())
+  camera.center=plus(at,scale(minus(camera.center,at),camera.scale/z))
+  camera.scale=z
+}
+function zoom(factor:number,at=camera.center){stopMotion();zoomAt(factor,at);moved()}
+// Eases the view to a center and scale. With a fixed point, that point stays put on screen throughout.
+function flyTo(c1:XY,z1:number,dur=300,at?:XY){
+  z1=clamp(z1,minScale(),maxScale())
+  if(still()){stopMotion();camera.center=c1;camera.scale=z1;draw();return}
+  cancelAnimationFrame(motion)
+  const t:NonNullable<typeof tween>={c0:camera.center,z0:camera.scale,c1,z1,at,t0:performance.now(),dur}
+  tween=t
+  const step=(now:number)=>{
+    const k=Math.min(1,(now-t.t0)/t.dur),e=1-(1-k)**3
+    camera.scale=t.z0*(t.z1/t.z0)**e
+    camera.center=t.at?plus(t.at,scale(minus(t.c0,t.at),t.z0/camera.scale)):plus(t.c0,scale(minus(t.c1,t.c0),e))
+    if(k<1){motion=requestAnimationFrame(step);moved()}
+    else{motion=0;tween=undefined;draw()}
+  }
+  motion=requestAnimationFrame(step)
+}
+// A smooth zoom step about a point. Steps in quick succession, such as wheel clicks or presses of +, add up.
+function zoomBy(factor:number,at=camera.center){
+  const z=clamp((tween?tween.z1:camera.scale)*factor,minScale(),maxScale())
+  flyTo(plus(at,scale(minus(camera.center,at),camera.scale/z)),z,240,at)
+}
+// A flicked pan keeps gliding and slows down, as a scrolled page does.
+function fling(speed:XY){
+  if(still()||length(speed)<.25)return
+  stopMotion()
+  let last=performance.now(),v=speed
+  const step=(now:number)=>{
+    const dt=Math.min(32,now-last);last=now
+    camera.center=minus(camera.center,scale(v,dt/camera.scale))
+    v=scale(v,Math.exp(-dt/325));moved()
+    motion=length(v)>.02?requestAnimationFrame(step):0
+  }
+  motion=requestAnimationFrame(step)
 }
 function gridPoint(q:XY){return snap(q,p.snap?p.grid:0)}
 function nearStop(q:XY){
@@ -1566,7 +1619,7 @@ document.addEventListener('click',e=>{
       break
     case 'connections':v.connections=!v.connections;render();fitMap();break
     case 'reset-scale':v.sx=v.sy=1;render();fitMap();break
-    case 'show-stop':sel={kind:'stop',id};camera.center=d.stops.get(id)!;camera.scale=Math.max(base,camera.scale);draw(id);setDrawer(false);break
+    case 'show-stop':sel={kind:'stop',id};draw(id);flyTo(d.stops.get(id)!,Math.max(base,camera.scale),360);setDrawer(false);break
     case 'route-edit':case 'zone-edit':case 'route-more':case 'zone-more':
       if(act==='route-edit'&&multi.size>1){multi.clear()}
       edit(id);break
@@ -1671,10 +1724,9 @@ document.addEventListener('click',e=>{
     case 'remove':remove(id);break
     case 'cancel':cancel();render();break
     case 'finish':finish();break
-    case 'in':zoom(1.2);break
-    case 'out':zoom(1/1.2);break
-    case 'fit':fitMap();break
-    case 'actual':zoom(base/camera.scale);break
+    case 'in':zoomBy(1.4);break
+    case 'out':zoomBy(1/1.4);break
+    case 'fit':fitMap(true);break
     case 'view':showViewPanel(viewPanel.hidden);break
     case 'snap':case 'dots':case 'labels':case 'scenery':case 'codes':
       checkpoint();p[act]=!p[act];changed();break
@@ -1818,7 +1870,12 @@ type Drag={inset?:number,source?:boolean,start:XY,client:XY,center:XY,moving:boo
 let lastLabelClick:{id:string,time:number}|undefined
 let drag:Drag|undefined
 const fingers=new Map<number,XY>()
-let pinch=0
+let pinch=0,pinchMid=pt(0,0)
+// A two-finger tap zooms out; it is a tap while both fingers go down and up quickly, barely moving.
+let twoTap:{t:number,gap:number,mid:XY,moved:boolean}|undefined
+// The last moments of a pan, for the speed of a flick; and the last tap on empty map, for a double tap.
+let panTrail:{x:number,y:number,t:number}[]=[]
+let emptyTap:{x:number,y:number,t:number}|undefined
 function pick(e:MouseEvent){return pickAt(e.target as Element)}
 function pickAt(target:Element):Target|undefined{
   const el=target.closest<SVGElement>('[data-kind],[data-hit]')
@@ -2209,9 +2266,9 @@ function contextAction(act:string,el:HTMLElement,keyboard:boolean){
     case 'ctx-label':case 'ctx-landmark':
       if(editable('labels'))editNote(gridPoint(c.q),undefined,act==='ctx-landmark')
       break
-    case 'ctx-center':camera.center=c.q;draw();break
-    case 'ctx-zoom-in':zoom(1.5,c.q);break
-    case 'ctx-zoom-out':zoom(1/1.5,c.q);break
+    case 'ctx-center':flyTo(c.q,camera.scale,300);break
+    case 'ctx-zoom-in':zoomBy(1.5,c.q);break
+    case 'ctx-zoom-out':zoomBy(1/1.5,c.q);break
     case 'ctx-add-stop':addStopOnRoute(c.q,id);break
     case 'ctx-add-bend':
       if(editable('transit')&&insertBend(c.q,{kind:'route',id,i:0}))changed()
@@ -2266,8 +2323,9 @@ menu.addEventListener('keydown',e=>{
 menu.addEventListener('contextmenu',e=>e.preventDefault())
 // On a phone the sidebar is a sheet with three heights: a peek bar naming what it holds, half the
 // screen and nearly all of it. It moves by its handle, by the settings title, and by the content
-// when that is scrolled to the top (down) or the sheet is not yet full (up). A flick moves to the
-// next height in its direction; a slow drag settles on the nearest. Tapping the handle steps up.
+// when that is scrolled to the top (down) or the sheet is not yet full (up). On release it coasts:
+// it settles at the height nearest where its speed would carry it, and a clear flick always moves
+// at least one height its way. Tapping the handle steps up.
 function setSheet(full:boolean){
   tall=full
   try{localStorage.setItem('sheetHeight',full?'full':'half')}catch{}
@@ -2293,14 +2351,23 @@ function peekTitle(){
   if(peekLabel.textContent!==text){peekLabel.textContent=text;syncSheet()}
 }
 function heights(){
-  const peek=grab.offsetHeight||56
+  const peek=grab.offsetHeight||42
   return [peek,Math.min(innerHeight*.5,440),innerHeight-$('header').offsetHeight-64]
 }
+let settling=0
 function settle(h:number,speed:number){
-  const [peek,half,full]=heights(),stops=[peek,half,full]
-  const target=Math.abs(speed)>.45
-    ?speed>0?stops.find(s=>s>h+8)??full:[...stops].reverse().find(s=>s<h-8)??peek
-    :stops.reduce((a,b)=>Math.abs(b-h)<Math.abs(a-h)?b:a)
+  const stops=heights(),[peek,,full]=stops
+  // Where the sheet would coast to, decelerating as iOS scroll views do (rate .998 per millisecond).
+  const aim=h+speed*.998/(1-.998)
+  let target=stops.reduce((a,b)=>Math.abs(b-aim)<Math.abs(a-aim)?b:a)
+  if(speed>.3&&target<=h+8)target=stops.find(s=>s>h+8)??full
+  if(speed<-.3&&target>=h-8)target=[...stops].reverse().find(s=>s<h-8)??peek
+  // A fast release carries its speed into the landing, with a slight overshoot.
+  const fast=Math.abs(speed)>.6
+  sheet.style.setProperty('--settle',fast
+    ?`${Math.round(clamp(4*Math.abs(target-h)/Math.abs(speed),200,460))}ms cubic-bezier(.25,1.15,.4,1)`
+    :'.3s cubic-bezier(.2,.9,.25,1)')
+  clearTimeout(settling);settling=window.setTimeout(()=>sheet.style.removeProperty('--settle'),500)
   if(target===peek)setDrawer(false)
   else{setDrawer(true);setSheet(target===full)}
   sheet.classList.remove('dragging');sheet.style.height=''
@@ -2396,19 +2463,7 @@ function reveal(){
   const dx=x<r.left+24||x>r.right-24?x-(r.left+r.width/2):0
   const dy=y<top||y>bottom?y-(top+bottom)/2:0
   if(!dx&&!dy)return
-  glide(plus(camera.center,scale(pt(dx,dy),1/camera.scale)))
-}
-let gliding=0
-function glide(to:XY){
-  const from=camera.center,t0=performance.now()
-  cancelAnimationFrame(gliding)
-  if(matchMedia('(prefers-reduced-motion:reduce)').matches){camera.center=to;draw();return}
-  const step=(now:number)=>{
-    const k=Math.min(1,(now-t0)/280)
-    camera.center=plus(from,scale(minus(to,from),1-(1-k)**3));draw()
-    if(k<1)gliding=requestAnimationFrame(step)
-  }
-  gliding=requestAnimationFrame(step)
+  flyTo(plus(camera.center,scale(pt(dx,dy),1/camera.scale)),camera.scale,280)
 }
 // On a narrow screen the sidebar, a menu or the view panel covers part of the map, and a tap
 // meant to put it away often lands on another object. The first press on the map only closes
@@ -2422,7 +2477,7 @@ svg.addEventListener('pointerdown',e=>{
   const dismiss=!fingers.size&&drawerOpen()
   // A tap on a moving vehicle makes it jump; the tap still does whatever it would have done.
   if(!fingers.size&&e.button===0)poke(place(e))
-  cancelAnimationFrame(gliding)
+  stopMotion()
   setDrawer(false)
   if(inspector.contains(document.activeElement)||viewDock.contains(document.activeElement))svg.focus({preventScroll:true})
   clearTimeout(pressTimer)
@@ -2432,7 +2487,12 @@ svg.addEventListener('pointerdown',e=>{
   svg.setPointerCapture(e.pointerId)
   const client=pt(e.clientX,e.clientY)
   fingers.set(e.pointerId,client)
-  if(fingers.size>=2){pinch=fingerGap();drag=undefined;return}
+  if(fingers.size>=2){
+    pinch=fingerGap();pinchMid=mean([...fingers.values()]);drag=undefined;emptyTap=undefined
+    twoTap=fingers.size===2?{t:performance.now(),gap:pinch,mid:pinchMid,moved:false}:undefined
+    return
+  }
+  panTrail=[]
   if(dismiss){
     closeMenu();showViewPanel(false);dismissedAt=performance.now()
     drag={start:place(e),client,center:camera.center,moving:false,pan:true,dismiss:true}
@@ -2464,9 +2524,16 @@ svg.addEventListener('pointermove',e=>{
   const client=pt(e.clientX,e.clientY)
   if(fingers.has(e.pointerId))fingers.set(e.pointerId,client)
   if(fingers.size>=2){
+    // The map follows the fingers: it zooms about their midpoint and pans as that point moves.
     const dist=fingerGap(),mid=mean([...fingers.values()])
-    if(dist&&pinch)zoom(dist/pinch,place({clientX:mid.x,clientY:mid.y}))
-    pinch=dist;return
+    if(dist&&pinch){
+      stopMotion()
+      zoomAt(dist/pinch,place({clientX:pinchMid.x,clientY:pinchMid.y}))
+      camera.center=minus(camera.center,scale(minus(mid,pinchMid),1/camera.scale))
+      moved()
+    }
+    if(twoTap&&(Math.abs(dist-twoTap.gap)>12||length(minus(mid,twoTap.mid))>12))twoTap.moved=true
+    pinch=dist;pinchMid=mid;return
   }
   const q=place(e)
   if(!drag){preview(q,e.shiftKey,bendKey(e));return}
@@ -2507,7 +2574,9 @@ svg.addEventListener('pointermove',e=>{
     return
   }
   if(drag.pan){
-    camera.center=minus(drag.center,scale(delta,1/camera.scale));draw();svg.dataset.tool='drag'
+    camera.center=minus(drag.center,scale(delta,1/camera.scale));moved();svg.dataset.tool='drag'
+    const now=performance.now()
+    panTrail.push({x:client.x,y:client.y,t:now});while(panTrail.length>3&&panTrail[0].t<now-100)panTrail.shift()
   }else if(drag.group){
     const step=snap(minus(q,drag.start),p.snap?p.grid:0)
     for(const [ref,from] of drag.group)Object.assign(ref,plus(from,step))
@@ -2539,12 +2608,27 @@ svg.addEventListener('pointercancel',e=>{clearTimeout(pressTimer);fingers.delete
 svg.addEventListener('pointerleave',()=>{if(!drag)preview()})
 svg.addEventListener('pointerup',e=>{
   clearTimeout(pressTimer)
+  const two=fingers.size===2
   fingers.delete(e.pointerId)
+  if(two&&twoTap){
+    const tap=twoTap;twoTap=undefined
+    if(!tap.moved&&performance.now()-tap.t<300)zoomBy(.5,place({clientX:tap.mid.x,clientY:tap.mid.y}))
+  }
   const prev=drag;drag=undefined
   if(!prev)return
   const t=prev.target
   svg.dataset.tool=space?'pan':tool
+  if(prev.moving&&prev.pan&&e.pointerType!=='mouse'){
+    const a=panTrail[0],b=panTrail.at(-1),now=performance.now()
+    if(a&&b&&b.t>a.t&&now-b.t<60)fling(pt((b.x-a.x)/(b.t-a.t),(b.y-a.y)/(b.t-a.t)))
+  }
   if(prev.dismiss)return
+  // A double tap or double click on empty map zooms in there.
+  if(!t&&!prev.moving&&(tool==='pointer'||single())&&!space&&e.button===0){
+    const now=performance.now(),last=emptyTap
+    emptyTap={x:e.clientX,y:e.clientY,t:now}
+    if(last&&now-last.t<320&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<30){emptyTap=undefined;$('draft').innerHTML='';zoomBy(2,place(e));return}
+  }else emptyTap=undefined
   if(prev.marquee){
     $('draft').innerHTML=''
     if(prev.moving)selectArea(prev.start,place(e),e.ctrlKey||e.metaKey)
@@ -2646,14 +2730,17 @@ let lastInsetZoom:{inset:Inset,time:number,history:number}|undefined
 svg.addEventListener('wheel',e=>{
   e.preventDefault();closeMenu()
   if(insetDrag)return
-  const factor=Math.exp(-clamp(e.deltaY,-150,150)*.0019)
+  // Lines and pages become pixels. A mouse wheel click glides; a trackpad follows the fingers.
+  const dy=e.deltaY*(e.deltaMode===1?40:e.deltaMode===2?800:1)
+  const factor=Math.exp(-clamp(dy,-150,150)*(e.ctrlKey?.01:.0019))
+  const click=!e.ctrlKey&&(e.deltaMode!==0||Math.abs(dy)>=60)
   if(streetAdjust&&!space){
     if(streetAdjust.history!==undo.length||e.timeStamp-streetAdjust.wheel>400)checkpoint()
     streetAdjust.wheel=e.timeStamp;streetAdjust.history=undo.length
     zoomStreet(factor,place(e));return
   }
   const frame=(e.target as Element).closest<SVGElement>('[data-inset]')
-  if(!frame||frame.hasAttribute('data-source')||editor?.source||editor?.inset!==Number(frame.dataset.inset)||space||simplifying){zoom(factor,place(e));return}
+  if(!frame||frame.hasAttribute('data-source')||editor?.source||editor?.inset!==Number(frame.dataset.inset)||space||simplifying){if(click)zoomBy(factor,place(e));else zoom(factor,place(e));return}
   const inset=p.insets![Number(frame.dataset.inset)]
   const next=zoomInset(inset,place(e),factor)
   if(next.zoom===inset.zoom)return
@@ -2697,9 +2784,9 @@ window.addEventListener('keydown',e=>{
     else if(sel&&!single()){closeMenu();remove(sel.id)}
     return
   }
-  if(key==='0')fitMap()
-  if(key==='+'||key==='=')zoom(1.2)
-  if(key==='-')zoom(1/1.2)
+  if(key==='0')fitMap(true)
+  if(key==='+'||key==='=')zoomBy(1.4)
+  if(key==='-')zoomBy(1/1.4)
   if(key==='?')modal('Keyboard shortcuts',help,'',()=>{})
   const selected=(Object.keys(tools) as (keyof typeof tools)[]).find(t=>tools[t][1].toLowerCase()===key)
   if(selected&&!e.repeat)use(selected)
@@ -2715,7 +2802,7 @@ svg.addEventListener('error',e=>{
   }
 },true)
 resize();save();render()
-if(p.features.length||p.routes.length||p.notes.length||p.zones.length)document.fonts.ready.then(fitMap)
+if(p.features.length||p.routes.length||p.notes.length||p.zones.length)document.fonts.ready.then(()=>fitMap())
 new ResizeObserver(resize).observe(svg)
 
 function focusProjectName(){
