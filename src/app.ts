@@ -1398,7 +1398,6 @@ function contextAction(act:string,el:HTMLElement,keyboard:boolean){
   const id=el.closest<HTMLElement>('[data-id]')?.dataset.id||'',i=Number(el.dataset.i)
   const f=terrain(id),s=stop(id),r=route(id),z=chosenZone(id),n=p.notes.find(k=>k.id===id)
   switch(act){
-    case 'ctx-edit':edit(id);break
     case 'ctx-pick':openContext({kind:el.dataset.target!,id,i:0},c.x,c.y,keyboard);break
     case 'ctx-route':
       use('line')

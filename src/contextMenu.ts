@@ -110,8 +110,7 @@ function featureMenu(p:Project,f:Feature,t:MenuTarget){
   const i=p.features.indexOf(f),last=p.features.length-1,kind=f.kind.toLowerCase()
   const order=(to:string,ic:string,label:string,disabled:boolean)=>entry('ctx-order',ic,label,{data:`data-to="${to}"`,disabled})
   return title(mark(glyph(f.kind)),f.name,f.kind+' · '+plural(f.points.length,'point'))+sections(
-    [entry('ctx-edit','edit','Edit '+kind),
-      ...t.kind==='corner'?[entry('ctx-drop-vertex','minus','Remove vertex',{hint:del(),data:`data-i="${t.i}"`,disabled:f.points.length<=minimum(f.kind)})]:[],
+    [...t.kind==='corner'?[entry('ctx-drop-vertex','minus','Remove vertex',{hint:del(),data:`data-i="${t.i}"`,disabled:f.points.length<=minimum(f.kind)})]:[],
       ...t.kind==='midpoint'?[entry('ctx-add-vertex','add','Add vertex here',{data:`data-i="${t.i}"`})]:[]],
     [order('front','to-front','Bring to front',i===0),order('forward','up','Bring forward',i===0),
       order('backward','down','Send backward',i===last),order('back','to-back','Send to back',i===last)],
