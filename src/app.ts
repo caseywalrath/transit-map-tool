@@ -24,6 +24,24 @@ const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(
 const svg=document.querySelector<SVGSVGElement>('#canvas')!
 const dialog=$<HTMLDialogElement>('dialog'),menu=$('menu'),input=$<HTMLInputElement>('file')
 const inspector=$<HTMLFormElement>('inspector'),navigatorPanel=$('navigator')
+// Below 930px the sidebar is a drawer over the map, and below 740px a sheet that rises from the
+// bottom. There a tap on the map only selects: the bar shows the item's actions and the map stays
+// in view. Settings open from the bar's Settings button, the item's name in the bar, or a second tap.
+const narrow=()=>matchMedia('(max-width:930px)').matches
+const phone=()=>matchMedia('(max-width:740px)').matches
+const drawn=()=>document.body.classList.contains('opened')
+let quiet=false,barStale=false
+function hushed(f:()=>void){quiet=narrow();try{f()}finally{quiet=false}}
+function setDrawer(open:boolean){
+  if(drawn()===open)return
+  document.body.classList.toggle('opened',open)
+  if(!open)setSheet(false)
+  if(open)queueMicrotask(reveal)
+  // The bar offers Settings only while they are out of sight; redraw it once the state settles.
+  if(barStale)return
+  barStale=true
+  queueMicrotask(()=>{barStale=false;refreshBar()})
+}
 type Editor={
   id?:string, inset?:number|null, source?:boolean, accent?:string, submit?:string, focus?:string,
   apply?:(data:FormData,field:HTMLInputElement)=>void, commit?:(data:FormData)=>void,
@@ -147,7 +165,11 @@ function resetPanel(){
 // The contextual action bar in the header. Its buttons follow the selection, the active drawing or the view.
 type BarState={key:string,label:string,body:string,id?:string,accent?:string}
 let barKey=''
-const chip=(lead:string,name:string,sub='')=>`<span class="chip">${lead}<strong>${esc(name)}</strong>${sub?`<small>${sub}</small>`:''}</span>`
+// With settings tucked away in a drawer, the selection's name opens them.
+const chip=(lead:string,name:string,sub='',settings=false)=>{
+  const inner=`${lead}<strong>${esc(name)}</strong>${sub?`<small>${sub}</small>`:''}`
+  return settings?`<button type="button" class="chip" data-act="open-settings" aria-label="${esc(name)} settings">${inner}</button>`:`<span class="chip">${inner}</span>`
+}
 const dot=(color:string)=>`<span class="chipDot" style="background:${color}"></span>`
 const swatch=(color:string)=>`<span class="chipZone" style="--c:${color}"></span>`
 const plural=(n:number,word:string)=>`${n} ${word}${n===1?'':'s'}`
@@ -194,10 +216,10 @@ function barState():BarState{
   }
   const o=sel&&tool==='pointer'?resolve(p,{...sel,i:0}):undefined
   if(o){
-    const id=o.obj.id,open=editor?.id===id
+    const id=o.obj.id,open=editor?.id===id&&(!narrow()||drawn()),tap=!open&&narrow()
     if(o.type==='route'){
       const r=o.obj,color=lineColor(p,r)
-      return {key:'route:'+id,id,label:'Route actions',accent:color,body:chip(badge({...r,color}),r.name)+sep+
+      return {key:'route:'+id,id,label:'Route actions',accent:color,body:chip(badge({...r,color}),r.name,'',tap)+sep+
         (open?'':action('route-edit','edit','Settings'))+
         action('extend','extend',r.stops.length?'Extend':'Draw route')+action('tool-stop','stop','Add stop')+
         action('bend-route','bend','Bend',{extra:r.stops.length<2?'disabled':''})+sep+
@@ -210,7 +232,7 @@ function barState():BarState{
       const serving=p.routes.filter(r=>runsOn(r,v.serviceDay)&&r.stops.includes(s.id)&&serves(r,s))
       const ends=p.routes.filter(r=>runsOn(r,v.serviceDay)&&(r.stops[0]===s.id||r.stops.at(-1)===s.id))
       const badges=serving.slice(0,4).map(r=>badge({...r,color:lineColor(p,r)})).join('')
-      return {key:'stop:'+id,id,label:'Stop actions',body:chip('<span class="chipStop"></span>',s.name,badges?`<span class="chipBadges">${badges}</span>`:'')+sep+
+      return {key:'stop:'+id,id,label:'Stop actions',body:chip('<span class="chipStop"></span>',s.name,badges?`<span class="chipBadges">${badges}</span>`:'',tap)+sep+
         (open?'':action('route-edit','edit','Settings'))+
         (ends.length&&(!open||ends.length===1)?action('from-stop','extend','Extend from here',{extra:`data-rid="${ends[0].id}"`}):'')+
         (open?'':action('stop-label',s.hidden?'eye':'hide',s.hidden?'Show label':'Hide label'))+
@@ -218,18 +240,18 @@ function barState():BarState{
     }
     if(o.type==='zone'){
       const z=o.obj
-      return {key:'zone:'+id,id,label:'Zone actions',accent:z.color,body:chip(swatch(z.color),z.name,esc(z.type))+sep+
+      return {key:'zone:'+id,id,label:'Zone actions',accent:z.color,body:chip(swatch(z.color),z.name,esc(z.type),tap)+sep+
         (open?'':action('zone-edit','edit','Settings'))+action('duplicate','copy','Duplicate')+action('zone-eye','hide','Hide')+sep+more('More zone actions')}
     }
     if(o.type==='note'){
       const n=o.obj
-      return {key:'note:'+id,id,label:n.symbol?'Landmark actions':'Label actions',accent:n.color,body:chip(icon(n.symbol?'landmark':'text',16),n.text||'Label',n.symbol?'Landmark':'Label')+sep+
+      return {key:'note:'+id,id,label:n.symbol?'Landmark actions':'Label actions',accent:n.color,body:chip(icon(n.symbol?'landmark':'text',16),n.text||'Label',n.symbol?'Landmark':'Label',tap)+sep+
         (open?'':action('route-edit','edit','Settings'))+action('duplicate','copy','Duplicate')+
         (n.symbol&&!open?action('note-name',n.hidden?'eye':'hide',n.hidden?'Show name':'Hide name'):'')+sep+more('More label actions')}
     }
     if(o.type==='feature'){
       const f=o.obj
-      return {key:'feature:'+id,id,label:'Basemap actions',body:chip(icon('layers',16),f.name,esc(f.kind))+sep+
+      return {key:'feature:'+id,id,label:'Basemap actions',body:chip(icon('layers',16),f.name,esc(f.kind),tap&&!f.locked)+sep+
         (open?'':action('feature-edit','edit','Settings'))+action('duplicate','copy','Duplicate')+sep+more('More basemap actions')}
     }
   }
@@ -289,11 +311,14 @@ function extendHandles(r:Route,enter:boolean){
       <g class="extendHandle${enter?' enter':''}"><circle r="16" fill="transparent"/><circle r="11" fill="#6745eb" stroke="white" stroke-width="2.4"/><path d="M-4.6 0H4.6M0 -4.6V4.6" stroke="white" stroke-width="2.2" stroke-linecap="round"/></g></g>`
   }).join('')
 }
+function refreshBar(){
+  const draft=shape||zoneDraft
+  renderHeader(draft?!!draft.points.length:!!undo.length,draft?!!deferredPoints.length:!!redo.length)
+}
 function render(flash?:string){
   document.documentElement.classList.toggle('dark',!!p.dark)
   $('workspace').style.background=themeFor(p).paper
-  const draft=shape||zoneDraft
-  renderHeader(draft?!!draft.points.length:!!undo.length,draft?!!deferredPoints.length:!!redo.length)
+  refreshBar()
   syncGrid()
   let guide=''
   if(tool==='line'&&route())guide=nextBend?'Click to place a bend':pending?'Click to place the first stop, or drag to draw':front?'Click or drag to extend the start':'Click to add stops, or drag to draw. Shift flips the bend.'
@@ -446,7 +471,7 @@ function cancel(){
   shape=undefined;corner=-1;showVertices=true;pending=undefined;deferredPoints=[]
   streetAdjust=undefined
   zoneDraft=undefined;sel=undefined;nextBend=false;bendRoute='';tool='pointer';front=false;closeMenu();multi.clear()
-  document.body.classList.remove('opened')
+  setDrawer(false)
 }
 function finish(){
   if(shape){
@@ -476,7 +501,7 @@ function use(t:Tool){
   cancel()
   if(t==='line'){
     editRoute()
-    tool='line';document.body.classList.remove('opened')
+    tool='line';setDrawer(false)
     svg.focus({preventScroll:true});render();return
   }
   if(t==='zone')zoneDraft={id:uid(),color:palette[(4+p.zones.length)%palette.length],name:'Zone '+(p.zones.length+1),type:'Microtransit',points:[],visible:true,label:pt()}
@@ -635,7 +660,7 @@ function inspect(title:string,body:string,options:Editor){
   }
   navigatorPanel.hidden=true;inspector.hidden=false
   inspector.innerHTML=inspectorForm(title,body,submit,accent)
-  if(matchMedia('(max-width:930px)').matches)document.body.classList.add('opened')
+  if(narrow()&&!quiet)setDrawer(true)
   render()
   if(focus){
     const field=inspector.querySelector<HTMLInputElement>(`input[name="${focus}"]`)!
@@ -1078,7 +1103,7 @@ function showViewPanel(open:boolean){
   viewPanel.hidden=!open
   viewButton.setAttribute('aria-expanded',String(open))
   if(open){
-    document.body.classList.remove('opened')
+    setDrawer(false)
     $('gridSize').focus({preventScroll:true})
   }
 }
@@ -1463,7 +1488,8 @@ document.addEventListener('click',e=>{
   switch(act){
     case 'back':backToList();break
     case 'dismiss':dialog.close();break
-    case 'sidebar':document.body.classList.toggle('opened');break
+    case 'sidebar':setDrawer(!drawn());break
+    case 'open-settings':if(editor?.id===id)setDrawer(true);else edit(id);break
     case 'project':
       if(el.id==='projectTitle'&&e.detail===2)focusProjectName()
       else projectMenu(el)
@@ -1533,7 +1559,7 @@ document.addEventListener('click',e=>{
       break
     case 'connections':v.connections=!v.connections;render();fitMap();break
     case 'reset-scale':v.sx=v.sy=1;render();fitMap();break
-    case 'show-stop':sel={kind:'stop',id};camera.center=d.stops.get(id)!;camera.scale=Math.max(base,camera.scale);draw(id);document.body.classList.remove('opened');break
+    case 'show-stop':sel={kind:'stop',id};camera.center=d.stops.get(id)!;camera.scale=Math.max(base,camera.scale);draw(id);setDrawer(false);break
     case 'route-edit':case 'zone-edit':case 'route-more':case 'zone-more':
       if(act==='route-edit'&&multi.size>1){multi.clear()}
       edit(id);break
@@ -2231,6 +2257,63 @@ menu.addEventListener('keydown',e=>{
   else if(!['Shift','Control','Alt','Meta'].includes(e.key)){closeMenu();svg.focus({preventScroll:true})}
 })
 menu.addEventListener('contextmenu',e=>e.preventDefault())
+// On a phone the sidebar is a sheet. Its handle switches between half and full height when
+// tapped, resizes it when dragged, and closes it when dragged most of the way down.
+const sheet=$('sidebar'),grab=$('grab')
+function setSheet(full:boolean){
+  document.body.classList.toggle('sheetFull',full)
+  grab.setAttribute('aria-label',full?'Shrink panel':'Expand panel')
+  if(!full)queueMicrotask(reveal)
+}
+grab.addEventListener('pointerdown',e=>{
+  if(!phone())return
+  e.preventDefault()
+  grab.setPointerCapture(e.pointerId)
+  const y0=e.clientY,h0=sheet.offsetHeight
+  let moved=false
+  const move=(m:PointerEvent)=>{
+    if(Math.abs(m.clientY-y0)>6)moved=true
+    if(!moved)return
+    sheet.classList.add('dragging')
+    sheet.style.height=Math.max(56,Math.min(innerHeight-$('header').offsetHeight,h0-(m.clientY-y0)))+'px'
+  }
+  const up=()=>{
+    grab.removeEventListener('pointermove',move);grab.removeEventListener('pointerup',up);grab.removeEventListener('pointercancel',up)
+    const h=sheet.offsetHeight
+    sheet.classList.remove('dragging');sheet.style.height=''
+    if(!moved){setSheet(!document.body.classList.contains('sheetFull'));return}
+    const half=Math.min(innerHeight*.5,440),full=innerHeight-$('header').offsetHeight-64
+    if(h<half*.6)setDrawer(false)
+    else setSheet(h>(half+full)/2)
+  }
+  grab.addEventListener('pointermove',move);grab.addEventListener('pointerup',up);grab.addEventListener('pointercancel',up)
+})
+// Keeps the selected stop or label in sight between the bar and the sheet.
+function reveal(){
+  if(!phone()||!drawn()||!sel)return
+  const id=sel.id
+  const q=sel.kind==='stop'?d.stops.get(id):sel.kind==='note'?p.notes.find(n=>n.id===id):undefined
+  if(!q)return
+  const r=svg.getBoundingClientRect(),top=$('bar').getBoundingClientRect().bottom+16,bottom=innerHeight-sheet.offsetHeight-24
+  if(bottom-top<48)return
+  const x=r.left+r.width/2+(q.x-camera.center.x)*camera.scale,y=r.top+r.height/2+(q.y-camera.center.y)*camera.scale
+  const dx=x<r.left+24||x>r.right-24?x-(r.left+r.width/2):0
+  const dy=y<top||y>bottom?y-(top+bottom)/2:0
+  if(!dx&&!dy)return
+  glide(plus(camera.center,scale(pt(dx,dy),1/camera.scale)))
+}
+let gliding=0
+function glide(to:XY){
+  const from=camera.center,t0=performance.now()
+  cancelAnimationFrame(gliding)
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches){camera.center=to;draw();return}
+  const step=(now:number)=>{
+    const k=Math.min(1,(now-t0)/280)
+    camera.center=plus(from,scale(minus(to,from),1-(1-k)**3));draw()
+    if(k<1)gliding=requestAnimationFrame(step)
+  }
+  gliding=requestAnimationFrame(step)
+}
 // On a narrow screen the sidebar, a menu or the view panel covers part of the map, and a tap
 // meant to put it away often lands on another object. The first press on the map only closes
 // what is open; it can still pan or pinch, but it selects, edits and places nothing.
@@ -2243,7 +2326,8 @@ svg.addEventListener('pointerdown',e=>{
   const dismiss=!fingers.size&&drawerOpen()
   // A tap on a moving vehicle makes it jump; the tap still does whatever it would have done.
   if(!fingers.size&&e.button===0)poke(place(e))
-  document.body.classList.remove('opened')
+  cancelAnimationFrame(gliding)
+  setDrawer(false)
   if(inspector.contains(document.activeElement)||viewDock.contains(document.activeElement))svg.focus({preventScroll:true})
   clearTimeout(pressTimer)
   // Control-click opens the context menu on a Mac.
@@ -2387,6 +2471,7 @@ svg.addEventListener('pointerup',e=>{
         const again=lastLabelClick?.id===t.id&&now-lastLabelClick.time<550
         lastLabelClick={id:t.id,time:now}
         if(again&&editor?.id===t.id){
+          setDrawer(true)
           const field=inspector.querySelector<HTMLInputElement>(t.kind==='geoLabel'?'[name=text]':'[name=name]')
           field?.focus({preventScroll:true});field?.select();mirrorCaret()
           lastLabelClick=undefined
@@ -2401,8 +2486,8 @@ svg.addEventListener('pointerup',e=>{
         if(t.kind==='midpoint'){checkpoint();addVertex(t,q);changed()}
         else {corner=t.i;draw()}
       }
-      else if(t&&editor?.id===t.id)document.body.classList.add('opened')
-      else if(t){multi.clear();edit(t.id)}
+      else if(t&&editor?.id===t.id)setDrawer(true)
+      else if(t){multi.clear();hushed(()=>edit(t.id))}
       else if(multi.size){multi.clear();if(editor)backToList();else render()}
       else if(editor?.id||editor?.inset!==undefined)backToList()
       else{sel=undefined;draw();resetPanel()}
@@ -2423,7 +2508,7 @@ svg.addEventListener('pointerup',e=>{
       else if(t?.kind==='badge'){checkpoint();route(t.id)!.hideCode=true;changed()}
       else if(t)remove(t.id)
       break
-    case 'line':case 'stop':placeStop(q,t,nextBend||bendKey(e),e.shiftKey);break
+    case 'line':case 'stop':hushed(()=>placeStop(q,t,nextBend||bendKey(e),e.shiftKey));break
     case 'terrain':{
       if(!shape)return
       const pts=shape.points,point=shape.snap?snap(q,p.grid):q

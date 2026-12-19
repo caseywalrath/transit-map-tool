@@ -37,6 +37,12 @@ h1{font-size:20px;font-weight:820;letter-spacing:-.83px;white-space:nowrap}
 .outline{border:1px solid #dce0e9;background:white;box-shadow:0 1px 2px #2a345509}
 .outline:hover,.pick:hover{border-color:#bfc5d3;background:#fafbfe}
 .smallScreen{display:none}
+.grab{display:none;flex:none;position:sticky;top:0;z-index:2;height:22px;width:100%;justify-content:center;align-items:center;background:inherit;cursor:grab;touch-action:none;border-radius:inherit}
+.grab::before{content:'';width:40px;height:5px;border-radius:3px;background:#d3d7e2}
+@keyframes sheet-up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+button.chip{border-radius:9px;cursor:pointer}
+button.chip::after{content:'';flex:none;width:6px;height:6px;margin:0 2px 0 -1px;border:solid var(--muted);border-width:0 1.8px 1.8px 0;transform:rotate(-45deg)}
+button.chip:active{background:#f1f3f9}
 main{display:flex;flex:1;min-height:0}
 aside{width:var(--side);background:white;flex:none;border-right:1px solid var(--rule);display:flex;flex-direction:column;z-index:3;overflow:auto}
 #navigator,#inspector{display:flex;flex:1;flex-direction:column;min-height:0}
@@ -288,8 +294,14 @@ p{font-size:13.5px;line-height:1.55;color:#5c6980;margin:10px 0}
  header .button span{display:none}header .button{padding:0;width:34px}header{gap:5px;padding-inline:8px;grid-template-columns:minmax(0,1fr) auto}.project span{max-width:34vw}header .hRight .ib{width:30px}
  #bar{position:fixed;top:calc(var(--header) + 8px);left:50%;transform:translateX(-50%);z-index:4;max-width:calc(100vw - 16px);overflow-x:auto;scrollbar-width:none;background:white;border-color:#e7e9f1;box-shadow:0 5px 16px #2333650d,0 2px 5px #23336509;height:44px;padding:0 4px}
  #guide:not(:empty){top:62px}
- /* The open sidebar covers the map here and carries the same actions. */
- .opened #bar{display:none}
+ /* The sidebar becomes a sheet from the bottom, leaving the map and the bar above it in view. */
+ aside{top:auto;right:0;width:auto;height:min(50dvh,440px);border-right:0;border-radius:18px 18px 0 0;box-shadow:0 -6px 24px #2029471f,0 -1px 3px #20294712;z-index:6;transition:height .24s cubic-bezier(.2,.9,.25,1)}
+ .sheetFull aside{height:calc(100dvh - var(--header) - 64px)}
+ .opened aside{animation:sheet-up .26s cubic-bezier(.2,.9,.25,1)}
+ aside.dragging{transition:none}
+ .grab{display:flex}
+ #inspector{animation:none}
+ .chip{max-width:150px}
  #zoom{left:10px}#bottom{right:10px;gap:7px}#bottom .view-btn{padding:0 3px;gap:3px}#zoom .pct{width:40px}#zoom .ib,#bottom .ib{width:28px}
  #viewPanel::after{right:46px}#viewPanel{transform-origin:calc(100% - 52px) bottom}
  #guide:not(:empty){font-size:12px;gap:4px;white-space:normal}form{padding:18px}
