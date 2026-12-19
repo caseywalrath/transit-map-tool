@@ -1,6 +1,7 @@
 import {presets,prepare,canEdit,minimum,insertFeature,feature,harborScenery,type Kind,type Feature,type Group} from './features.ts'
 import {scenery,drawFeature,vertices} from './scenery.ts'
-import {basePanel,featureForm} from './baseUI.ts'
+import {basePanel,featureForm,slider} from './baseUI.ts'
+import {planStops,simplifyStops} from './simplify.ts'
 import {moving,traffic} from './vehicles.ts'
 import {type Font,type Landmark,type ModeStyle,fonts,modeStyle,dashArray,gridName,gridNames,gridIndex,gridSizes,lineColor,themeFor,chooseStyle} from './styles.ts'
 import {colors,installColorPicker} from './colorPicker.ts'
@@ -754,7 +755,7 @@ function popup(body:string,target:HTMLElement){
 }
 function projectMenu(el:HTMLElement){
   popup(item('rename','edit','Rename project')+item('save-copy','copy','Save a copy')+'<hr>'+item('new','new','New project')+item('open','folder','Open project')+item('sample','reset','Open demo copy')+item('corridor','branch','Shared routes demo')+'<hr>'+
-    item('json','json','Download project')+item('import','upload','Import project')+item('gtfs','map','Import GTFS ZIP')+'<hr>'+item('clear','trash','Clear map','data-danger="true"'),el)
+    item('json','json','Download project')+item('import','upload','Import project')+item('gtfs','map','Import GTFS ZIP')+'<hr>'+item('simplify','straighten','Simplify network…',p.routes.length?'':'disabled')+'<hr>'+item('clear','trash','Clear map','data-danger="true"'),el)
 }
 function editable(group:Group){
   if(canEdit(p,group))return true
@@ -1027,6 +1028,26 @@ function filePrompt(gtfs:boolean){
   }
   input.click()
 }
+// Whole-network simplification: fewer stations, then fewer shape points.
+function simplifyDialog(){
+  if(!editable('transit'))return
+  modal('Simplify network',`<p>Terminals and junctions stay. Other stops are ranked by timepoints, trips, routes and names, and those below the cut become shape points.</p>
+    ${slider('Stop detail','detail',25)}<p class="hint" id="simplifyCount"></p>
+    <label class="checkline"><input type="checkbox" name="thin" checked>Remove shape points that barely change the line</label>`,'Simplify',fd=>{
+    const before=p.stops.filter(s=>!s.bend).length
+    checkpoint()
+    const {stations,removed}=simplifyStops(p,Number(fd.get('detail'))/100,fd.has('thin'))
+    changed()
+    toast(before===stations&&!removed?'Nothing to simplify at this detail':`Kept ${stations} of ${before} stops`+(removed?` · removed ${removed} shape points`:''))
+  })
+  const range=dialog.querySelector<HTMLInputElement>('input[name="detail"]')!
+  const update=()=>{
+    const {keep,total}=planStops(p,Number(range.value)/100)
+    range.parentElement!.querySelector('output')!.textContent=range.value+'%'
+    $('simplifyCount').textContent=`Keeps ${keep.size} of ${total} stops`
+  }
+  range.addEventListener('input',update);update()
+}
 function exportDialog(){
   modal('Export map',`<label>File format<select name="format"><option value="svg">SVG · Vector</option><option value="png">PNG · Image</option><option value="jpeg">JPEG · Image</option></select></label>
     <label>Area<select name="area"><option value="full">Entire ${single()?'route':'network'}</option><option value="screen">Current view</option></select></label>
@@ -1111,6 +1132,7 @@ document.addEventListener('click',e=>{
     case 'new':modal('New project',field('Project name','name','Untitled map'),'Create project',fd=>{save();openProject(blank(val(fd,'name')))});break
     case 'rename':modal('Rename project',field('Project name','name',p.name),'Rename',fd=>{p.name=val(fd,'name');changed()});break
     case 'gtfs':case 'import':filePrompt(act==='gtfs');break
+    case 'simplify':simplifyDialog();break
     case 'clear':modal('Clear map?','<p>Remove all routes, stops, zones, labels and basemap features from this project?</p>','Clear map',()=>{
       checkpoint();cancel();v=defaultView();p={...blank(p.name),id:p.id,grid:p.grid,snap:p.snap,dots:p.dots,style:p.style,dark:p.dark,mods:p.mods,savedMods:p.savedMods,modeHierarchy:p.modeHierarchy,modeStyles:p.modeStyles,vehicles:p.vehicles};changed();home()
     });break

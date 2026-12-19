@@ -25,10 +25,12 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `src/contextMenu.ts` | Right-click menus for the map, routes, stops, zones, labels, basemap features and drawing in progress |
 | `src/app.ts` | Pointer, keyboard and touch handling, contextual header bar, extend handles, context menu actions, sidebar state, selection, history, dialogs and storage |
 | `src/files.ts` | SVG, PNG and JPEG output |
+| `src/simplify.ts` | Network graph, stop scoring and whole-network stop simplification |
 | `src/gtfs.ts` | GTFS and GTFS-Flex ZIP import: stop merging, trip patterns and service areas |
 | `build.mjs` | esbuild browser bundle, licenses and standalone HTML generation |
 | `serve.mjs` | Optional local server for the separate files |
 | `test/geometry.test.ts` | Layout, transfer, validation, route badge and geometry tests |
+| `test/simplify.test.ts` | Stop scoring, detail levels and shape point thinning tests |
 | `test/gtfs.test.ts` | GTFS import, stop merging, trip pattern and Flex zone tests |
 
 ## GitHub Pages
@@ -41,9 +43,13 @@ The left sidebar switches between the network or route navigator and a single in
 
 A route's badge follows its name until the badge is edited. The first number in the name becomes the badge (Route 12 Rapid gives 12), otherwise the initials of up to three words (Harbor Night Owl gives HNO). New routes start as Route N with badge N. Typing in the badge field unlinks it. The link button beside the field matches it to the name again. Routes store this as the optional `autoCode` flag. Duplicates and variants keep a distinct numeric badge and start unlinked. GTFS imports use `route_short_name` when present and stay unlinked.
 
+## Simplify network
+
+Simplify network (project menu) reduces a whole network, typically after a GTFS import, in one undo step. The routes form a graph of stops. Terminals, junctions where routes join or split, and stops a route visits twice are structural and always stay. The other stations are scored: timepoint 2, a name such as Transit Center, Station, Hospital or College 1.5, 1 for each extra route, and up to 1.5 for trips on a log scale. The Stop detail slider keeps that share of them, highest score first, and skips a station closer than twice the typical stop spacing (scaled by the remaining detail) to one already kept. The dialog shows the resulting count as the slider moves. Dropped stations become shape points (bends). With thinning on, Douglas–Peucker then removes shape points from each stretch between stations or junctions; the tolerance is half a grid cell plus up to half the typical stop spacing at low detail. Every route on a shared stretch loses the same points, so shared track stays shared.
+
 ## Header and contextual bar
 
-The 48px header holds the brand mark (which opens the project menu), the project name and menu, an icon-only save status, the contextual bar in the middle, then undo, redo and Export. Projects save on every change. Ctrl S (Cmd S) saves immediately and confirms with a toast. The project menu offers Rename, Save a copy, New, Open, the two demos, Download, Import, GTFS import and Clear map.
+The 48px header holds the brand mark (which opens the project menu), the project name and menu, an icon-only save status, the contextual bar in the middle, then undo, redo and Export. Projects save on every change. Ctrl S (Cmd S) saves immediately and confirms with a toast. The project menu offers Rename, Save a copy, New, Open, the two demos, Download, Import, GTFS import, Simplify network and Clear map.
 
 The bar replaces the floating map toolbar and changes with the selection:
 
