@@ -508,3 +508,14 @@ test('Rohan landmarks: a dark tower in the east and a white city in the west, wi
   assert.ok(!darkTower(0,0,80,3,s,'#ff0000').includes('NaN')&&!whiteCity(0,0,30,3,s,'#ff0000').includes('NaN'))
   assert.ok(theme.bespoke!.furniture!.includes('landmarks'))
 })
+test('Bauhaus side title stays small on a phone-width editor screen but keeps its poster size elsewhere',async()=>{
+  const {furniture,furnitureInfo}=await import('../src/bespoke.ts')
+  const p=sample();p.style='bauhaus'
+  const theme=themeFor(p),font=(svg:string)=>Number(/font-size="([\d.]+)" font-weight="700"/.exec(svg)![1])
+  const phone={x:0,y:0,w:390,h:700},desk={x:0,y:0,w:1100,h:850}
+  const small=font(furniture(theme,phone,phone.w/52,furnitureInfo(p,false),'under'))
+  const wide=font(furniture(theme,desk,desk.h/52,furnitureInfo(p,false),'under'))
+  assert.ok(small<=390*.05+.01&&wide>100)
+  // An export has a margin for the title, so a narrow export keeps the full size.
+  assert.ok(font(furniture(theme,phone,phone.w/52,furnitureInfo(p,true),'over'))>small)
+})

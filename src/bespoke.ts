@@ -530,13 +530,16 @@ export function furniture(t:MapTheme,box:Box,u:number,info:FurnitureInfo,layer:'
   // In an export the margin keeps the side title clear of the map, so it can sit above water and parks.
   if(has('sideTitle')&&(layer==='under')!==info.exported){
       // A poster-size title running up the left edge.
-      const size=Math.min(u*8,h*.86/Math.max(4,info.title.length*.62))
+      // In the editor the title shares the screen with the map, so on a narrow screen it shrinks toward
+      // a twentieth of the width; from about 600 wide up it keeps its poster size. Exports give it a margin.
+      const narrow=info.exported?Infinity:w*.05+Math.max(0,w-600)*.25
+      const size=Math.min(u*8,h*.86/Math.max(4,info.title.length*.62),narrow)
       out+=`<text transform="translate(${fixed(x+u*1.6+size*.78)} ${fixed(y+h-u*2.2)}) rotate(-90)" ${font} font-size="${fixed(size)}" font-weight="700" letter-spacing="${fixed(size*.04)}" fill="${t.palette[0]}" style="text-transform:uppercase">${title}</text>
-        <rect x="${fixed(x+u*1.6+size*.95)}" y="${fixed(y+u*2.2)}" width="${fixed(size*.12)}" height="${fixed(h*.3)}" fill="${ink}"/>
+        <rect x="${fixed(x+u*1.6+size*.95)}" y="${fixed(y+u*2.2)}" width="${fixed(size*.12)}" height="${fixed(Math.min(h*.3,size*6))}" fill="${ink}"/>
 `
   }
   if(layer==='under'){
-    if(has('sideTitle'))out+=`<circle cx="${fixed(x+w-u*4)}" cy="${fixed(y+h-u*4)}" r="${fixed(u*6)}" fill="${t.palette[2]||ink}" fill-opacity=".85"/>`
+    if(has('sideTitle')){const r=info.exported?u*6:Math.min(u*6,w*.09);out+=`<circle cx="${fixed(x+w-r*.67)}" cy="${fixed(y+h-r*.67)}" r="${fixed(r)}" fill="${t.palette[2]||ink}" fill-opacity=".85"/>`}
     if(has('coffee')){
       const ox=x+w-u*10,oy=y+h-u*9,r=u*5
       out+=`<g fill="none" stroke="#8a5a2b" stroke-linecap="round"><circle cx="${fixed(ox)}" cy="${fixed(oy)}" r="${fixed(r)}" stroke-width="${fixed(u*.7)}" stroke-opacity=".16"/>
