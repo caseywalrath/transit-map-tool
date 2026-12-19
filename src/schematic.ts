@@ -1,6 +1,7 @@
 import {type Project,type XY,type Stop,pt,plus,minus,scale,length,mean,removeStop,stopAt} from './model.ts'
 import {path,nearest} from './geometry.ts'
 import {network} from './simplify.ts'
+import {others,carrier} from './compress.ts'
 
 // The eight map directions; a diagonal step moves one cell on both axes.
 export const dirs=[pt(1,0),pt(1,1),pt(0,1),pt(-1,1),pt(-1,0),pt(-1,-1),pt(0,-1),pt(1,-1)]
@@ -25,14 +26,6 @@ export function overlaps(a:XY,b:XY,c:XY,d:XY){
 }
 const distance=(q:XY,a:XY,b:XY)=>length(minus(q,nearest(q,a,b)))
 
-// Everything that is not a stop but sits on the map: zones, labels and basemap shapes.
-function others(p:Project){
-  const list:XY[]=[]
-  for(const z of p.zones)list.push(...z.points)
-  for(const n of p.notes)list.push(n)
-  for(const f of p.features)list.push(...f.points)
-  return list
-}
 // Scale the map about its middle so the typical stop spacing is `target`.
 export function compact(p:Project,target:number){
   const all=new Map(p.stops.map(s=>[s.id,s])),gaps:number[]=[]
@@ -50,14 +43,10 @@ export function compact(p:Project,target:number){
 // Move zones, labels and basemap shapes with the stops around them: each point
 // shifts by the inverse-distance-weighted shift of its nearest stops.
 export function warp(p:Project,before:Map<string,XY>){
-  const moves=p.stops.filter(s=>before.has(s.id)).map(s=>({at:before.get(s.id)!,by:minus(s,before.get(s.id)!)}))
-  if(!moves.length)return
-  for(const q of others(p)){
-    const near=moves.map(m=>({m,d:length(minus(q,m.at))})).sort((a,b)=>a.d-b.d).slice(0,8)
-    let w=0,shift=pt()
-    for(const {m,d} of near){const k=1/(d*d+1);w+=k;shift=plus(shift,scale(m.by,k))}
-    Object.assign(q,plus(q,scale(shift,1/w)))
-  }
+  const after=new Map(p.stops.filter(s=>before.has(s.id)).map(s=>[s.id,pt(s.x,s.y)]))
+  if(!after.size)return
+  const carry=carrier(before,after)
+  for(const q of others(p))Object.assign(q,carry(q))
 }
 // Drop shape points that sit on a straight run between their neighbors.
 export function dropStraightBends(p:Project){
