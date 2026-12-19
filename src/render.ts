@@ -12,17 +12,18 @@ export type Camera={center:XY,scale:number,w:number,h:number}
 export type Selection={kind:string,id:string}
 export function tileLayer(p:Project,cam:Camera){
   const {lat,lon,z,opacity}=p.street
-  const delta=clamp(Math.round(Math.log2(cam.scale)),-z,19-z)
-  const tile=256/2**delta
+  // The map zoom can be fractional: tiles load at the nearest level and are scaled to fit.
+  const level=clamp(Math.round(z+Math.log2(cam.scale)),0,19)
+  const tile=256*2**(z-level)
   const origin=minus(pt(504,312),world(lat,lon,z))
   const top=minus(cam.center,pt(cam.w/2/cam.scale,cam.h/2/cam.scale))
   const first=scale(minus(top,origin),1/tile)
-  const limit=2**(z+delta)
+  const limit=2**level
   let body=''
   for(let x=Math.floor(first.x);x<=first.x+cam.w/cam.scale/tile;x++){
     for(let y=Math.floor(first.y);y<=first.y+cam.h/cam.scale/tile;y++){
       if(y<0||y>=limit)continue
-      body+=`<image href="https://tile.openstreetmap.org/${z+delta}/${(x%limit+limit)%limit}/${y}.png" x="${origin.x+x*tile}" y="${origin.y+y*tile}" width="${tile+.2}" height="${tile+.2}"/>`
+      body+=`<image href="https://tile.openstreetmap.org/${level}/${(x%limit+limit)%limit}/${y}.png" x="${origin.x+x*tile}" y="${origin.y+y*tile}" width="${tile+.2}" height="${tile+.2}"/>`
     }
   }
   return `<g opacity="${opacity/100}" pointer-events="none">${body}</g>`

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {blank,pt,sample,corridorDemo,isProject,newRoute,codeFrom,stopAt,removeRoute,removeStop,setService,setServiceDay,countStops} from '../src/model.ts'
 import {feature,prepare,canEdit,insertFeature,presets,type Kind} from '../src/features.ts'
 import {lineColor,gridSizes,gridName,themeFor,themes,chooseStyle,modeStyle,additionalColors,parseHex,parseRGB,rgbValues} from '../src/styles.ts'
-import {elbow,snap,layout,nearest,world} from '../src/geometry.ts'
+import {elbow,snap,layout,nearest,world,unworld} from '../src/geometry.ts'
 const settings={view:'network' as const,routeId:'',layout:'drawn' as const,sx:1,sy:1}
 test('grid, projection, octilinear path and reverse elbow',()=>{
   assert.deepEqual(snap(pt(47,-43),24),pt(48,-48))
@@ -304,4 +304,11 @@ test('day filtering preserves partial weekdays, manual visibility and unschedule
   assert.deepEqual(partial.days,['Sat'])
   setServiceDay(partial,'Weekday',true)
   assert.deepEqual(partial.days,['Mon','Tue','Wed','Thu','Fri','Sat'])
+})
+
+test('unworld inverts world at whole and fractional zooms',()=>{
+  for(const [lat,lon,z] of [[39.747,-104.994,13],[-33.87,151.21,10.4],[51.5,-0.12,16.75],[0,179.9,3]]){
+    const back=unworld(world(lat,lon,z),z)
+    assert.ok(Math.abs(back.lat-lat)<1e-9&&Math.abs(back.lon-lon)<1e-9,`${lat},${lon} at ${z}`)
+  }
 })
