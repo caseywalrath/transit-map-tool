@@ -1,6 +1,8 @@
 import {presets,prepare,canEdit,minimum,insertFeature,feature,harborScenery,type Kind,type Feature,type Group} from './features.ts'
 import {scenery,drawFeature,vertices} from './scenery.ts'
-import {basePanel,featureForm} from './baseUI.ts'
+import {basePanel,featureForm,slider} from './baseUI.ts'
+import {planStops,simplifyStops} from './simplify.ts'
+import {straightenNetwork,gridLayout} from './schematic.ts'
 import {moving,traffic} from './vehicles.ts'
 import {type Font,type Landmark,type ModeStyle,fonts,modeStyle,dashArray,gridName,gridNames,gridIndex,gridSizes,lineColor,themeFor,chooseStyle} from './styles.ts'
 import {colors,installColorPicker} from './colorPicker.ts'
@@ -10,7 +12,8 @@ import {type Lettering,swapKey,dropTransfers,bounds,modes,week,setService,serves
 import {layout,rounded,nearest,snap,elbow,coord,badgeWidth,isLoop,type Drawing} from './geometry.ts'
 import {drawNote,artwork,grid,tileLayer,esc,fontFace,badgeOffset,drawZone,type Camera,type Selection} from './render.ts'
 import {modePanel,modePreview,vehicleIcon,styleCards,symbols,typeForm,icon,btn,item,sep,badge,header,side,tools,type Tool,toolRow,help,field,routeForm,zoneForm,toggle,inspectorForm,routeSample,action,codeLink,codeHint,options} from './ui.ts'
-import {exportMap,readFeed} from './files.ts'
+import {exportMap} from './files.ts'
+import {readFeed} from './gtfs.ts'
 import {contextMenu,resolve,lanePartners,transferOptions,type Draft,type MenuTarget} from './contextMenu.ts'
 
 const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id)! as T
@@ -753,7 +756,7 @@ function popup(body:string,target:HTMLElement){
 }
 function projectMenu(el:HTMLElement){
   popup(item('rename','edit','Rename project')+item('save-copy','copy','Save a copy')+'<hr>'+item('new','new','New project')+item('open','folder','Open project')+item('sample','reset','Open demo copy')+item('corridor','branch','Shared routes demo')+'<hr>'+
-    item('json','json','Download project')+item('import','upload','Import project')+item('gtfs','map','Import GTFS ZIP')+'<hr>'+item('clear','trash','Clear map','data-danger="true"'),el)
+    item('json','json','Download project')+item('import','upload','Import project')+item('gtfs','map','Import GTFS ZIP')+'<hr>'+item('simplify','straighten','Simplify network…',p.routes.length?'':'disabled')+'<hr>'+item('clear','trash','Clear map','data-danger="true"'),el)
 }
 function editable(group:Group){
   if(canEdit(p,group))return true
@@ -1026,6 +1029,32 @@ function filePrompt(gtfs:boolean){
   }
   input.click()
 }
+// Whole-network simplification: fewer stations, then fewer shape points.
+function simplifyDialog(){
+  if(!editable('transit'))return
+  modal('Simplify network',`<p>Terminals and junctions stay. Other stops are ranked by timepoints, trips, routes and names, and those below the cut become shape points.</p>
+    ${slider('Stop detail','detail',25)}<p class="hint" id="simplifyCount"></p>
+    <label class="checkline"><input type="checkbox" name="thin" checked>Remove shape points that barely change the line</label>
+    <label>Lines<select name="lines"><option value="geo">Keep geographic positions</option><option value="straight" selected>Straighten to 45° angles</option><option value="grid">Schematic grid</option></select></label>
+    <p class="hint">Straighten keeps each stop near its real place. Schematic grid routes every line through a coarse grid for a diagram look, moving stops further. Both scale the map to a compact size and move zones, labels and basemap shapes with the stops; the street map turns off, as it no longer lines up.</p>`,'Simplify',fd=>{
+    const before=p.stops.filter(s=>!s.bend).length
+    checkpoint()
+    const {stations,removed}=simplifyStops(p,Number(fd.get('detail'))/100,fd.has('thin'))
+    const lines=String(fd.get('lines'))
+    if(lines==='straight')straightenNetwork(p)
+    if(lines==='grid')gridLayout(p)
+    if(lines!=='geo')p.street.on=false
+    changed();fitMap()
+    toast(`Kept ${stations} of ${before} stops`+(removed?` · removed ${removed} shape points`:'')+(lines==='straight'?' · lines straightened':lines==='grid'?' · schematic layout':''))
+  })
+  const range=dialog.querySelector<HTMLInputElement>('input[name="detail"]')!
+  const update=()=>{
+    const {keep,total}=planStops(p,Number(range.value)/100)
+    range.parentElement!.querySelector('output')!.textContent=range.value+'%'
+    $('simplifyCount').textContent=`Keeps ${keep.size} of ${total} stops`
+  }
+  range.addEventListener('input',update);update()
+}
 function exportDialog(){
   modal('Export map',`<label>File format<select name="format"><option value="svg">SVG · Vector</option><option value="png">PNG · Image</option><option value="jpeg">JPEG · Image</option></select></label>
     <label>Area<select name="area"><option value="full">Entire ${single()?'route':'network'}</option><option value="screen">Current view</option></select></label>
@@ -1110,6 +1139,7 @@ document.addEventListener('click',e=>{
     case 'new':modal('New project',field('Project name','name','Untitled map'),'Create project',fd=>{save();openProject(blank(val(fd,'name')))});break
     case 'rename':modal('Rename project',field('Project name','name',p.name),'Rename',fd=>{p.name=val(fd,'name');changed()});break
     case 'gtfs':case 'import':filePrompt(act==='gtfs');break
+    case 'simplify':simplifyDialog();break
     case 'clear':modal('Clear map?','<p>Remove all routes, stops, zones, labels and basemap features from this project?</p>','Clear map',()=>{
       checkpoint();cancel();v=defaultView();p={...blank(p.name),id:p.id,grid:p.grid,snap:p.snap,dots:p.dots,style:p.style,dark:p.dark,mods:p.mods,savedMods:p.savedMods,modeHierarchy:p.modeHierarchy,modeStyles:p.modeStyles,vehicles:p.vehicles};changed();home()
     });break
@@ -1338,7 +1368,7 @@ function dragPoint(t:Target):XY|undefined{
   const {kind,id,i}=t
   if(kind==='feature')return terrain(id)?.points[0]
   if(kind==='corner')return terrain(id)?.points[i]
-  if(kind==='midpoint')return pt()
+  if(kind==='midpoint'||kind==='zoneMid')return pt()
   if(kind==='geoLabel')return terrain(id)?.label
   if(kind==='stop')return stop(id)
   if(kind==='size')return pt(i,0)
@@ -1354,6 +1384,12 @@ function addVertex(t:Target,q:XY){
   const pos=f.snap?snap(q,p.grid):q
   f.points.splice(t.i,0,pos);t.kind='corner';corner=t.i;syncCorner(f)
   return pos
+}
+// Insert a zone corner at a + handle; the target becomes that corner so a drag keeps moving it.
+function addZoneVertex(t:Target,q:XY){
+  const z=chosenZone(t.id)!,pos=gridPoint(q)
+  z.points.splice(t.i,0,pt(pos.x,pos.y));t.kind='vertex'
+  return pt(pos.x,pos.y)
 }
 function moveAlong(f:Feature,q:XY){
   const path=document.querySelector<SVGPathElement>('#terrain-'+f.id)!
@@ -1739,6 +1775,7 @@ function contextAction(act:string,el:HTMLElement,keyboard:boolean){
     case 'ctx-reverse':
       if(f){checkpoint();f.points.reverse();f.position=100-f.position;refresh(id);changed()}
       break
+    case 'ctx-zone-add':if(z){checkpoint();addZoneVertex({kind:'zoneMid',id,i},c.q);changed()}break
     case 'ctx-add-vertex':if(f){checkpoint();addVertex({kind:'midpoint',id,i},c.q);changed()}break
     case 'ctx-drop-vertex':if(f){corner=i;dropVertex(f)}break
     case 'ctx-export':if(f){checkpoint();f.exported=!f.exported;refresh(id);changed()}break
@@ -1815,6 +1852,7 @@ svg.addEventListener('pointermove',e=>{
       if(editor?.id&&editor.id!==t.id)closeEditor()
       checkpoint();sel=t
       if(t.kind==='midpoint')drag.original=addVertex(t,drag.start)
+      if(t.kind==='zoneMid')drag.original=addZoneVertex(t,drag.start)
       if(t.kind==='corner')corner=t.i
       else corner=-1
     }
@@ -1897,7 +1935,8 @@ svg.addEventListener('pointerup',e=>{
       const member=e.shiftKey&&t?selectable(t):undefined
       if(member){toggleMulti(member);break}
       if(t?.kind==='extend'){const k=route(t.id);if(k)extend(k,t.i===0);break}
-      if(t?.kind==='corner'||t?.kind==='midpoint'){
+      if(t?.kind==='zoneMid'){checkpoint();addZoneVertex(t,q);changed()}
+      else if(t?.kind==='corner'||t?.kind==='midpoint'){
         if(t.kind==='midpoint'){checkpoint();addVertex(t,q);changed()}
         else {corner=t.i;draw()}
       }

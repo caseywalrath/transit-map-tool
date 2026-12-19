@@ -12,7 +12,7 @@ export type Draft={kind:'route',obj:Route,ready:boolean,undo:boolean,bend:boolea
   {kind:'zone',obj:Zone,ready:boolean,undo:boolean}|{kind:'shape',obj:Feature,ready:boolean,undo:boolean}
 export type MenuContext={single:boolean,tool:Tool,draft?:Draft,others:MenuTarget[]}
 
-const kinds:Record<string,Resolved['type']>={route:'route',badge:'route',extend:'route',stop:'stop',label:'stop',zone:'zone',vertex:'zone',zoneLabel:'zone',
+const kinds:Record<string,Resolved['type']>={route:'route',badge:'route',extend:'route',stop:'stop',label:'stop',zone:'zone',vertex:'zone',zoneMid:'zone',zoneLabel:'zone',
   note:'note',feature:'feature',corner:'feature',midpoint:'feature',geoLabel:'feature'}
 // Map a hit target (a route stroke, a label, a vertex handle…) to the object it belongs to.
 export function resolve(p:Project,t:MenuTarget):Resolved|undefined{
@@ -124,7 +124,8 @@ function legendMenu(){
 function zoneMenu(z:Zone,t:MenuTarget){
   const label=t.kind==='zoneLabel'
   return title(swatch(z.color),z.name,z.type)+sections(
-    t.kind==='vertex'?[entry('ctx-zone-vertex','minus','Remove corner',{data:`data-i="${t.i}"`,disabled:z.points.length<=3})]:[],
+    t.kind==='vertex'?[entry('ctx-zone-vertex','minus','Remove corner',{data:`data-i="${t.i}"`,disabled:z.points.length<=3})]:
+      t.kind==='zoneMid'?[entry('ctx-zone-add','add','Add corner here',{data:`data-i="${t.i}"`})]:[],
     [entry('duplicate','copy','Duplicate',{hint:label?'':mod('D')}),entry('copy-label','copy','Duplicate label',{hint:label?mod('D'):''}),
       entry('zone-eye','hide','Hide zone')],
     [entry('remove','trash','Delete zone',{hint:del(),danger:true})])
