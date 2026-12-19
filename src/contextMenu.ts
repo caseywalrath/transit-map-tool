@@ -12,7 +12,7 @@ export type Draft={kind:'route',obj:Route,ready:boolean,undo:boolean,bend:boolea
   {kind:'zone',obj:Zone,ready:boolean,undo:boolean}|{kind:'shape',obj:Feature,ready:boolean,undo:boolean}
 export type MenuContext={single:boolean,tool:Tool,draft?:Draft,others:MenuTarget[]}
 
-const kinds:Record<string,Resolved['type']>={route:'route',badge:'route',stop:'stop',label:'stop',zone:'zone',vertex:'zone',zoneLabel:'zone',
+const kinds:Record<string,Resolved['type']>={route:'route',badge:'route',extend:'route',stop:'stop',label:'stop',zone:'zone',vertex:'zone',zoneLabel:'zone',
   note:'note',feature:'feature',corner:'feature',midpoint:'feature',geoLabel:'feature'}
 // Map a hit target (a route stroke, a label, a vertex handle…) to the object it belongs to.
 export function resolve(p:Project,t:MenuTarget):Resolved|undefined{

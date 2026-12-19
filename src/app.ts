@@ -4,11 +4,11 @@ import {basePanel,featureForm} from './baseUI.ts'
 import {moving,traffic} from './vehicles.ts'
 import {type Font,type Landmark,type ModeStyle,modeStyle,dashArray,gridName,gridNames,gridIndex,gridSizes,lineColor,themeFor,chooseStyle} from './styles.ts'
 import {colors,installColorPicker} from './colorPicker.ts'
-import {type Lettering,setService,serves,pt,scale,plus,minus,uid,mean,length,clamp,sample,corridorDemo,newRoute,blank,isProject,removeStop,removeRoute,stopAt,palette,anchorFor,textColor,
+import {type Lettering,setService,serves,pt,scale,plus,minus,uid,mean,length,unit,clamp,sample,corridorDemo,newRoute,blank,isProject,removeStop,removeRoute,stopAt,palette,anchorFor,textColor,codeFrom,countStops,
   type Project,type Settings,type Route,type Note,type Zone,type XY,type Stop} from './model.ts'
-import {layout,rounded,nearest,snap,elbow,coord,type Drawing} from './geometry.ts'
+import {layout,rounded,nearest,snap,elbow,coord,badgeWidth,type Drawing} from './geometry.ts'
 import {drawNote,artwork,grid,tileLayer,esc,fontFace,badgeOffset,drawZone,type Camera,type Selection} from './render.ts'
-import {modePanel,modePreview,vehicleIcon,styleCards,symbols,typeForm,icon,btn,item,sep,badge,header,side,tools,type Tool,toolRow,help,field,routeForm,zoneForm,toggle,inspectorForm,routeSample,routeActions} from './ui.ts'
+import {modePanel,modePreview,vehicleIcon,styleCards,symbols,typeForm,icon,btn,item,sep,badge,header,side,tools,type Tool,toolRow,help,field,routeForm,zoneForm,toggle,inspectorForm,routeSample,action,codeLink,codeHint} from './ui.ts'
 import {exportMap,readFeed} from './files.ts'
 import {contextMenu,resolve,type Draft,type MenuTarget} from './contextMenu.ts'
 
@@ -59,7 +59,11 @@ function save(){
     localStorage.setItem(prefix+p.id,JSON.stringify(p))
     localStorage.setItem(activeKey,p.id);persistent=true
   }catch{persistent=false}
-  if($('status'))$('status').innerHTML=icon(persistent?'saved':'unsaved',17)+(persistent?'Saved':'Unsaved')
+  const status=$('status')
+  if(status){
+    const label=persistent?'Saved on this device':'Not saved'
+    status.innerHTML=icon(persistent?'saved':'unsaved',16);status.setAttribute('aria-label',label);status.dataset.tip=label
+  }
   return persistent
 }
 function checkpoint(){
@@ -119,27 +123,162 @@ function resetPanel(){
   navigatorPanel.innerHTML=side(p,v,sel?.id||(tool==='line'?active:''))
   navigatorPanel.querySelector('.scroll')!.scrollTop=scroll
 }
+// The contextual action bar in the header. Its buttons follow the selection, the active drawing or the view.
+type BarState={key:string,label:string,body:string,id?:string,accent?:string}
+let barKey=''
+const chip=(lead:string,name:string,sub='')=>`<span class="chip">${lead}<strong>${esc(name)}</strong>${sub?`<small>${sub}</small>`:''}</span>`
+const dot=(color:string)=>`<span class="chipDot" style="background:${color}"></span>`
+const swatch=(color:string)=>`<span class="chipZone" style="--c:${color}"></span>`
+const plural=(n:number,word:string)=>`${n} ${word}${n===1?'':'s'}`
+const modKey=()=>mac?'⌘Z':'Ctrl Z'
+const more=(label:string)=>btn('bar-more','more',label,'','aria-haspopup="menu"',18)
+function barState():BarState{
+  const done=action('deselect','check','Done',{key:'Esc',cls:'outline'})
+  if(single()){
+    const r=route(v.routeId)
+    return {key:'single',label:'Route view',accent:r&&lineColor(p,r),
+      body:(r?chip(badge({...r,color:lineColor(p,r)}),r.name,'Route view')+sep:'')+action('network','network','Back to network')}
+  }
+  if(shape){
+    const n=shape.points.length
+    return {key:'shape',label:'Drawing '+shape.kind,body:chip(icon('layers',16),shape.name||shape.kind,plural(n,'point'))+sep+
+      action('undo','undo','Undo point',{key:modKey(),extra:n?'':'disabled'})+
+      action('terrain-snap','magnet','Snap',{cls:shape.snap?'on':'',extra:`aria-pressed="${shape.snap}"`})+sep+
+      action('cancel','close','Discard',{key:'Esc'})+action('finish','check','Finish',{key:'↵',cls:'primary',extra:n<minimum(shape.kind)?'disabled':''})}
+  }
+  if(tool==='zone'&&zoneDraft){
+    const n=zoneDraft.points.length
+    return {key:'zone-draft',label:'Drawing a zone',accent:zoneDraft.color,body:chip(swatch(zoneDraft.color),zoneDraft.name,plural(n,'corner'))+sep+
+      action('undo','undo','Undo corner',{key:modKey(),extra:n?'':'disabled'})+sep+
+      action('cancel','close','Discard',{key:'Esc'})+action('finish','check','Finish',{key:'↵',cls:'primary',extra:n<3?'disabled':''})}
+  }
+  if(tool==='line'&&route()){
+    const r=route()!,color=lineColor(p,r),n=countStops(p,r)
+    const status=pending?'New route':front?'Extending start':plural(n,'stop')
+    return {key:'draw',label:'Drawing a route',accent:color,body:chip(dot(color),r.name,status)+sep+
+      action('undo','undo','Undo point',{key:modKey(),extra:!pending&&undo.length?'':'disabled'})+
+      action('next-bend','bend','Bend next',{key:'Alt',cls:nextBend?'on':'',extra:`aria-pressed="${nextBend}"`})+sep+
+      (pending?action('cancel','close','Cancel',{key:'Esc'}):action('finish','check','Done',{key:'↵',cls:'primary'}))}
+  }
+  if(tool==='bend'){
+    const r=bendRoute?route(bendRoute):undefined
+    return {key:'bend',label:'Bend route',accent:r&&lineColor(p,r),body:chip(icon('bend',16),'Bend route',r?esc(r.name):'Any line')+sep+action('cancel','check','Done',{key:'Esc',cls:'outline'})}
+  }
+  const o=sel&&tool==='pointer'?resolve(p,{...sel,i:0}):undefined
+  if(o){
+    const id=o.obj.id,open=editor?.id===id
+    if(o.type==='route'){
+      const r=o.obj,color=lineColor(p,r)
+      return {key:'route:'+id,id,label:'Route actions',accent:color,body:chip(badge({...r,color}),r.name)+sep+
+        (open?'':action('route-edit','edit','Settings'))+
+        action('extend','extend',r.stops.length?'Extend':'Draw route')+action('tool-stop','stop','Add stop')+
+        action('bend-route','bend','Bend',{extra:r.stops.length<2?'disabled':''})+sep+
+        action('isolate','strip','Route view')+more('More route actions')+sep+done}
+    }
+    if(o.type==='stop'){
+      const s=o.obj
+      if(s.bend)return {key:'bend:'+id,id,label:'Bend actions',body:chip(icon('bend',16),'Bend','On a route')+sep+
+        action('make-stop','stop','Make stop')+action('remove','trash','Delete')+sep+done}
+      const serving=p.routes.filter(r=>r.stops.includes(s.id)&&serves(r,s))
+      const end=p.routes.find(r=>r.stops[0]===s.id||r.stops.at(-1)===s.id)
+      const badges=serving.slice(0,4).map(r=>badge({...r,color:lineColor(p,r)})).join('')
+      return {key:'stop:'+id,id,label:'Stop actions',body:chip('<span class="chipStop"></span>',s.name,badges?`<span class="chipBadges">${badges}</span>`:'')+sep+
+        (open?'':action('route-edit','edit','Settings'))+
+        (end?action('from-stop','extend','Extend from here',{extra:`data-rid="${end.id}"`}):'')+
+        action('stop-label',s.hidden?'eye':'hide',s.hidden?'Show label':'Hide label')+
+        (serving.length?action('make-bend','bend','Make bend'):'')+sep+more('More stop actions')+sep+done}
+    }
+    if(o.type==='zone'){
+      const z=o.obj
+      return {key:'zone:'+id,id,label:'Zone actions',accent:z.color,body:chip(swatch(z.color),z.name,esc(z.type))+sep+
+        (open?'':action('zone-edit','edit','Settings'))+action('duplicate','copy','Duplicate')+action('zone-eye','hide','Hide')+sep+more('More zone actions')+sep+done}
+    }
+    if(o.type==='note'){
+      const n=o.obj
+      return {key:'note:'+id,id,label:n.symbol?'Landmark actions':'Label actions',accent:n.color,body:chip(icon(n.symbol?'landmark':'text',16),n.text||'Label',n.symbol?'Landmark':'Label')+sep+
+        (open?'':action('route-edit','edit','Settings'))+action('duplicate','copy','Duplicate')+
+        (n.symbol?action('note-name',n.hidden?'eye':'hide',n.hidden?'Show name':'Hide name'):'')+sep+more('More label actions')+sep+done}
+    }
+    if(o.type==='feature'){
+      const f=o.obj
+      return {key:'feature:'+id,id,label:'Basemap actions',body:chip(icon('layers',16),f.name,esc(f.kind))+sep+
+        (open?'':action('feature-edit','edit','Settings'))+action('duplicate','copy','Duplicate')+sep+more('More basemap actions')+sep+done}
+    }
+  }
+  return {key:'idle',label:'Map tools',body:toolRow(tool)}
+}
+function barMenu(el:HTMLElement,id:string){
+  const o=resolve(p,{kind:sel?.kind||'route',id,i:0})
+  if(!o)return
+  const danger='data-danger="true"'
+  const body={
+    route:()=>item('duplicate','copy','Duplicate')+item('variant','branch','Add variant')+item('route-eye','hide','Hide route')+'<hr>'+item('remove','trash','Delete route',danger),
+    stop:()=>item('reset-label','reset','Reset label position')+item('copy-label','copy','Duplicate label')+'<hr>'+item('remove','trash','Delete stop',danger),
+    zone:()=>item('copy-label','copy','Duplicate label')+'<hr>'+item('remove','trash','Delete zone',danger),
+    note:()=>item('remove','trash','Delete',danger),
+    feature:()=>item('feature-eye','hide','Hide')+item('feature-lock','locked','Lock')+'<hr>'+item('remove','trash','Delete',danger),
+  }[o.type]()
+  popup(`<div data-id="${id}" role="menu" aria-label="More actions">${body}</div>`,el)
+  menu.querySelector<HTMLButtonElement>('button')?.focus({preventScroll:true})
+}
+function renderHeader(undoable:boolean,redoable:boolean){
+  const b=barState(),focused=document.activeElement?.closest<HTMLElement>('#header [data-act]')?.dataset.act
+  const inBar=!!document.activeElement?.closest('#bar')
+  const swap=b.key!==barKey
+  barKey=b.key
+  $('header').innerHTML=header(p,undoable,redoable,persistent,
+    `<div id="bar" class="bar${b.accent?' tinted':''}" role="toolbar" aria-label="${esc(b.label)}" ${b.id?`data-id="${b.id}"`:''} ${b.accent?`style="--accent:${b.accent}"`:''}>${b.body}</div>`)
+  const bar=$('bar')
+  if(swap){
+    ;[...bar.children].forEach((c,i)=>(c as HTMLElement).style.setProperty('--i',String(i)))
+    bar.classList.add('swap')
+    $('barStatus').textContent=b.key==='idle'?'':b.label
+  }
+  if(!focused)return
+  // When the pressed button left with the old state, keep focus in the bar on its main action.
+  const same=$('header').querySelector<HTMLElement>(`[data-act="${focused}"]:not(:disabled)`)
+  const fallback=inBar?bar.querySelector<HTMLElement>('.primary:enabled')??bar.querySelector<HTMLElement>('button:enabled'):null
+  ;(same??fallback)?.focus({preventScroll:true})
+}
+// Plus markers past each end of the selected route extend it from that end.
+let handlesFor=''
+function extendHandles(r:Route,enter:boolean){
+  const ids=r.stops
+  if(!ids.length)return ''
+  return [0,1].map(end=>{
+    if(end&&ids.length<2&&r.stops.length)return ''
+    const a=d.stops.get(end?ids.at(-1)!:ids[0]),b=d.stops.get(end?ids.at(-2)!:ids[1])
+    if(!a)return ''
+    const away=b?unit(minus(a,b)):pt(end?1:-1,0)
+    const offset=d.offsets.get(r.id)?.[end]
+    let at=plus(a,scale(away,28))
+    if(offset&&p.codes&&!r.hideCode&&length(offset)){
+      const dir=unit(offset)
+      at=plus(plus(a,offset),scale(dir,Math.abs(dir.x)*badgeWidth(r)/2+Math.abs(dir.y)*13+17))
+    }
+    const name=stop(end?ids.at(-1)!:ids[0])?.name||''
+    return `<g data-kind="extend" data-id="${r.id}" data-i="${end}" transform="translate(${coord(at)})" role="button" aria-label="Extend from ${esc(name)}"><title>Extend from ${esc(name)}</title>
+      <g class="extendHandle${enter?' enter':''}"><circle r="16" fill="transparent"/><circle r="11" fill="#6745eb" stroke="white" stroke-width="2.4"/><path d="M-4.6 0H4.6M0 -4.6V4.6" stroke="white" stroke-width="2.2" stroke-linecap="round"/></g></g>`
+  }).join('')
+}
 function render(flash?:string){
   document.documentElement.classList.toggle('dark',!!(p.darkUI??p.dark))
   $('workspace').style.background=themeFor(p).paper
   const draft=shape||zoneDraft
-  $('header').innerHTML=header(p,draft?!!draft.points.length:!!undo.length,draft?!!deferredPoints.length:!!redo.length,persistent)
+  renderHeader(draft?!!draft.points.length:!!undo.length,draft?!!deferredPoints.length:!!redo.length)
   resetPanel()
-  $('toolbar').innerHTML=toolRow(tool,single())
   syncGrid()
   let guide=''
-  if(tool==='line'&&route()){
-    const r=route()!
-    guide=badge({...r,color:lineColor(p,r)})+(nextBend?'Place bend':r.stops.length?(front?'Extend start':'Add stops'):'Place first stop')+btn('next-bend','bend','Next point is a bend  Alt',nextBend?'chosen':'',`aria-pressed="${nextBend}"`)+(pending?'':`<button class="button primary" data-act="finish">Done</button>`)
-  }
-  if(tool==='zone')guide=`Click to add corners <button class="button primary" data-act="finish" ${(zoneDraft?.points.length||0)<3?'disabled':''}>Finish zone</button>`
-  if(shape)guide=`${shape.kind} · ${shape.points.length} points ${btn('terrain-snap','magnet','Snap vertices to grid',shape.snap?'chosen':'',`aria-pressed="${shape.snap}"`)}<button class="button primary" data-act="finish" ${shape.points.length<minimum(shape.kind)?'disabled':''}>Finish</button>`
+  if(tool==='line'&&route())guide=nextBend?'Click to place a bend':pending?'Click the map to place the first stop':front?'Click to extend the start':'Click to add stops. Shift flips the bend.'
+  if(tool==='zone')guide='Click to add corners. Click the first corner to close.'
+  if(shape)guide=presets[shape.kind].area?'Click to add points. Click the first point to close.':'Click to add points. Press Enter to finish.'
   if(tool==='stop')guide='Click a line or the grid to place a stop'
   if(tool==='text')guide='Click to place or edit a label'
   if(tool==='bend')guide='Click or drag a line to add a bend'
   if(tool==='landmark')guide='Click to place a landmark'
   if(tool==='erase')guide='Click an item to erase'
-  $('guide').innerHTML=guide?guide+btn('cancel','close','Exit tool  Esc'):''
+  const drawing=tool==='line'||tool==='zone'||!!shape||tool==='bend'
+  $('guide').innerHTML=guide&&!drawing?guide+btn('cancel','close','Exit tool  Esc'):guide
   $('attribution').innerHTML=p.street.on&&!single()?'<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>':''
   draw(flash)
 }
@@ -156,6 +295,10 @@ function draw(flash?:string){
     ${bg}<g id="terrain">${single()?'':scenery(p,true,showVertices?sel?.id:undefined)}</g>${p.dots?grid(p,camera):''}<g id="art">${artwork(p,v,d,sel,flash,true,tool==='bend'||tool==='line')}</g><g id="vehicles" pointer-events="none"></g><g id="draft" pointer-events="none"></g><g id="handles">${f&&showVertices&&f.visible&&!f.locked&&canEdit(p,'base')?vertices(f,z,corner):''}</g></g>`
   traffic(p,d,z)
   if(sel&&!f&&!single()&&tool==='pointer'&&canEdit(p,'labels'))labelHandle(sel.id)
+  const picked=sel&&!single()&&tool==='pointer'&&canEdit(p,'transit')?resolve(p,{...sel,i:0}):undefined
+  const handleKey=picked?.type==='route'?picked.obj.id:''
+  if(picked?.type==='route')$('handles').insertAdjacentHTML('beforeend',extendHandles(picked.obj,handleKey!==handlesFor))
+  handlesFor=handleKey
   preview()
   updateZoom()
   if(flash&&tool==='line'&&route()&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
@@ -404,25 +547,35 @@ function editRoute(exists?:Route){
   while(p.routes.some(r=>r.code===newRoute(n).code))n++
   const r=exists||newRoute(n)
   const display={...r,color:lineColor(p,r)}
-  const body=(exists?routeActions(display):routeSample(p,display))+routeForm(display,themeFor(p))+(exists?serviceList(r):'')
+  const body=(exists?'':routeSample(p,display))+routeForm(display,themeFor(p))+(exists?serviceList(r):'')
   inspect(exists?'Route settings':'New route',body,{
-    id:exists?.id,accent:exists?badge(display):'',
-    apply:fd=>{
+    id:exists?.id,accent:exists?btn('bar-more','more','More route actions','','type="button" aria-haspopup="menu"',18):'',
+    apply:(fd,t)=>{
       const color=val(fd,'color')
       if(color!==lineColor(p,r)){r.customColor=true;r.color=color}
-      Object.assign(r,{name:val(fd,'name'),code:val(fd,'code'),mode:val(fd,'mode'),frequency:val(fd,'frequency'),days:fd.getAll('days'),hideCode:!fd.has('show')})
+      if(t.name==='code')r.autoCode=false
+      const name=val(fd,'name'),code=t.name==='name'&&r.autoCode?codeFrom(name)||r.code:val(fd,'code')
+      if(code!==val(fd,'code'))inspector.querySelector<HTMLInputElement>('input[name=code]')!.value=code
+      Object.assign(r,{name,code,mode:val(fd,'mode'),frequency:val(fd,'frequency'),days:fd.getAll('days'),hideCode:!fd.has('show')})
+      syncCodeLink(r)
       inspector.querySelector('.mode-label .vehicle-icon')!.outerHTML=vehicleIcon(r.mode,color)
       if(!exists)inspector.querySelector('.sample')!.outerHTML=routeSample(p,{...r,color})
-      const tag=inspector.querySelector<HTMLElement>('.badge')!
-      tag.textContent=r.code;tag.style.background=color;tag.style.color=textColor(color)
-      tag.style.fontSize=r.code.length>2?'12px':'17px'
-      if(!exists)tag.style.visibility=r.hideCode?'hidden':'visible'
+      const tag=inspector.querySelector<HTMLElement>('.sample .badge')
+      if(tag){
+        tag.textContent=r.code;tag.style.background=color;tag.style.color=textColor(color)
+        tag.style.visibility=r.hideCode?'hidden':'visible'
+      }
     }
   })
   if(!exists){
     pending=r;active=r.id
     inspector.querySelector('.panelFoot')!.innerHTML='<button type="button" class="button outline" data-act="back">Cancel</button>'
   }
+}
+function syncCodeLink(r:Route){
+  const link=inspector.querySelector('.codeLink'),hint=inspector.querySelector('#codeHint')
+  if(link&&link.getAttribute('aria-pressed')!==String(!!r.autoCode))link.outerHTML=codeLink(!!r.autoCode)
+  if(hint)hint.textContent=codeHint(!!r.autoCode)
 }
 function applyType(obj:Lettering,fd:FormData){
   obj.size=Number(fd.get('size'))
@@ -496,7 +649,18 @@ function copyLabel(id:string){
   checkpoint();p.notes.push(copy);editNote(copy,copy);changed()
 }
 function closeMenu(){menu.innerHTML='';menu.className='';menu.removeAttribute('role');ctx=undefined;hideTip()}
+// Escape returns focus to the popup's button, or to the map after a map menu.
+function dismissMenu(){
+  // The header redraws on each change, so look the button up again by its action.
+  const act=popFrom?.dataset.act
+  const from=ctx||!popFrom?undefined:popFrom.isConnected?popFrom:act?document.querySelector<HTMLElement>(`header [data-act="${act}"]`)??undefined:undefined
+  closeMenu();popFrom=undefined
+  ;(from??svg).focus({preventScroll:true})
+}
+// The button that opened a popup menu takes focus back when it closes.
+let popFrom:HTMLElement|undefined
 function popup(body:string,target:HTMLElement){
+  popFrom=target
   const rect=target.getBoundingClientRect()
   const x=rect.left,y=rect.bottom+6
   menu.className='';menu.removeAttribute('role')
@@ -506,7 +670,7 @@ function popup(body:string,target:HTMLElement){
   menu.style.top=clamp(y+mh>innerHeight-8?rect.top-mh-6:y,8,innerHeight-mh-8)+'px'
 }
 function projectMenu(el:HTMLElement){
-  popup(item('rename','edit','Rename project')+item('new','new','New project')+item('open','folder','Open project')+item('sample','reset','Open demo copy')+item('corridor','branch','Shared routes demo')+'<hr>'+
+  popup(item('rename','edit','Rename project')+item('save-copy','copy','Save a copy')+'<hr>'+item('new','new','New project')+item('open','folder','Open project')+item('sample','reset','Open demo copy')+item('corridor','branch','Shared routes demo')+'<hr>'+
     item('json','json','Download project')+item('import','upload','Import project')+item('gtfs','map','Import GTFS ZIP')+'<hr>'+item('clear','trash','Clear map','data-danger="true"'),el)
 }
 function editable(group:Group){
@@ -570,7 +734,8 @@ function duplicate(id:string,variant=false){
     const baseName=r.name.slice(0,48)+(variant?' limited':' copy')
     let name=baseName
     for(let i=2;p.routes.some(k=>k.name===name);i++)name=baseName+' '+i
-    const added={...structuredClone(r),id:copy.id,code:copy.code,color:copy.color,customColor:false,
+    // A copy keeps its distinct numeric badge even when renamed later.
+    const added={...structuredClone(r),id:copy.id,code:copy.code,autoCode:false,color:copy.color,customColor:false,
       name,visible:true,stops:r.stops.map(key=>stops.get(key)!),
       skipped:r.skipped?.map(key=>stops.get(key)!)}
     p.routes.push(added)
@@ -735,13 +900,13 @@ function downloadProject(){
   a.href=URL.createObjectURL(new Blob([JSON.stringify(p,null,2)],{type:'application/json'}))
   a.download=p.name+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
-function saveAs(){
-  modal('Save project',field('Project name','name',p.name)+'<label class="checkline"><input type="checkbox" name="copy">Save as a new copy</label><label class="checkline"><input type="checkbox" name="download">Download project file (.json)</label>','Save',fd=>{
-    if(fd.has('copy')){save();p.id=uid();undo=[];redo=[]}
+function saveCopy(){
+  modal('Save a copy',field('Copy name','name',p.name.slice(0,54)+' copy')+'<p class="hint">The copy opens here. The original stays in Open project.</p>','Save copy',fd=>{
+    save();p.id=uid();undo=[];redo=[]
     p.name=val(fd,'name')
     const ok=save()
-    if(fd.has('download')||!ok)downloadProject()
-    render();toast(ok?'Project saved':'Project downloaded')
+    if(!ok)downloadProject()
+    render();toast(ok?'Saved a copy':'Storage is full. Copy downloaded.')
   })
 }
 function openList(){
@@ -822,7 +987,36 @@ document.addEventListener('click',e=>{
     case 'dismiss':dialog.close();break
     case 'sidebar':document.body.classList.toggle('opened');break
     case 'project':projectMenu(el);break
-    case 'save':saveAs();break
+    case 'save-copy':saveCopy();break
+    case 'bar-more':barMenu(el,id);break
+    case 'deselect':
+      if(editor)backToList()
+      else{sel=undefined;corner=-1;render()}
+      break
+    case 'code-link':{
+      const k=route(id)||pending
+      if(!k)break
+      if(!pending)checkpoint()
+      k.autoCode=!k.autoCode
+      if(k.autoCode){
+        k.code=codeFrom(k.name)||k.code
+        inspector.querySelector<HTMLInputElement>('input[name=code]')!.value=k.code
+      }
+      syncCodeLink(k)
+      inspector.querySelector<HTMLElement>('.codeLink')?.focus({preventScroll:true})
+      if(pending)render();else changed()
+      break
+    }
+    case 'stop-label':{
+      const s=stop(id)
+      if(s){checkpoint();s.hidden=!s.hidden;if(!s.hidden)p.labels=true;refresh(id);changed()}
+      break
+    }
+    case 'note-name':{
+      const n=p.notes.find(k=>k.id===id)
+      if(n){checkpoint();n.hidden=!n.hidden;refresh(id);changed()}
+      break
+    }
     case 'json':downloadProject();break
     case 'export':exportDialog();break
     case 'open':openList();break
@@ -1214,7 +1408,7 @@ function contextAction(act:string,el:HTMLElement,keyboard:boolean){
 }
 // Arrow keys move through the menu. Other keys close it and keep their usual meaning.
 menu.addEventListener('keydown',e=>{
-  if(!ctx)return
+  if(!menu.childElementCount)return
   const items=[...menu.querySelectorAll<HTMLButtonElement>('button:enabled')]
   const at=items.indexOf(document.activeElement as HTMLButtonElement)
   const move=(to:number)=>{e.preventDefault();e.stopPropagation();items[(to+items.length)%items.length]?.focus()}
@@ -1222,7 +1416,7 @@ menu.addEventListener('keydown',e=>{
   else if(e.key==='ArrowUp')move(at<0?-1:at-1)
   else if(e.key==='Home')move(0)
   else if(e.key==='End')move(-1)
-  else if(e.key==='Escape'||e.key==='Tab'){e.preventDefault();e.stopPropagation();closeMenu();svg.focus({preventScroll:true})}
+  else if(e.key==='Escape'||e.key==='Tab'){e.preventDefault();e.stopPropagation();dismissMenu()}
   else if(e.key==='Enter'||e.key===' ')e.stopPropagation()
   else if(!['Shift','Control','Alt','Meta'].includes(e.key)){closeMenu();svg.focus({preventScroll:true})}
 })
@@ -1326,6 +1520,7 @@ svg.addEventListener('pointerup',e=>{
   switch(tool){
     case 'pointer':
       if(editor?.submit)break
+      if(t?.kind==='extend'){const k=route(t.id);if(k)extend(k,t.i===0);break}
       if(t?.kind==='corner'||t?.kind==='midpoint'){
         if(t.kind==='midpoint'){checkpoint();addVertex(t,q);changed()}
         else {corner=t.i;draw()}
@@ -1382,7 +1577,7 @@ svg.addEventListener('wheel',e=>{
   e.preventDefault();closeMenu();zoom(Math.exp(-clamp(e.deltaY,-150,150)*.0019),place(e))
 },{passive:false})
 window.addEventListener('keydown',e=>{
-  if(ctx&&e.key==='Escape'){e.preventDefault();closeMenu();svg.focus({preventScroll:true});return}
+  if(menu.childElementCount&&e.key==='Escape'){e.preventDefault();dismissMenu();return}
   if(!viewPanel.hidden&&e.key==='Escape'){
     e.preventDefault();showViewPanel(false);viewButton.focus({preventScroll:true});return
   }
@@ -1396,7 +1591,7 @@ window.addEventListener('keydown',e=>{
   if(inspector.contains(e.target as Node)&&(key===' '||key==='enter'))return
   if(ctrl){
     if(['s','z','y','d'].includes(key))e.preventDefault()
-    if(key==='s')saveAs()
+    if(key==='s')toast(save()?'Saved on this device':'Storage is full. Download the project instead.')
     if(key==='z'||key==='y')historyChange(key==='z'&&!e.shiftKey)
     if(key==='d'&&sel&&!single()){
       if((stop(sel.id)&&!stop(sel.id)?.bend)||sel.kind==='zoneLabel')copyLabel(sel.id)

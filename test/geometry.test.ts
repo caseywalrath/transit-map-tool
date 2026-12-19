@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {blank,pt,sample,corridorDemo,isProject,newRoute,stopAt,removeRoute,removeStop,setService,countStops} from '../src/model.ts'
+import {blank,pt,sample,corridorDemo,isProject,newRoute,codeFrom,stopAt,removeRoute,removeStop,setService,countStops} from '../src/model.ts'
 import {feature,prepare,canEdit,insertFeature,presets,type Kind} from '../src/features.ts'
 import {lineColor,gridSizes,gridName,themeFor,themes,chooseStyle,modeStyle,additionalColors,parseHex,parseRGB,rgbValues} from '../src/styles.ts'
 import {elbow,snap,layout,nearest,world} from '../src/geometry.ts'
@@ -261,3 +261,14 @@ test('extended palettes reflect the current preset, theme, and custom swatches',
 })
 
 
+test('route badges follow the name until edited',()=>{
+  const r=newRoute(0)
+  assert.equal(r.name,'Route 1')
+  assert.equal(r.code,'1')
+  assert.equal(r.autoCode,true)
+  assert.equal(codeFrom('Route 12 Rapid'),'12')
+  assert.equal(codeFrom('Line 7A'),'7A')
+  assert.equal(codeFrom('Harbor Night Owl Express'),'HNO')
+  assert.equal(codeFrom('Crosstown'),'C')
+  assert.deepEqual(sample().routes.map(r=>r.code),sample().routes.map(r=>codeFrom(r.name)))
+})

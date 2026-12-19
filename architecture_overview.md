@@ -21,13 +21,13 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `src/scenery.ts` | Curved basemap paths, fills, symbols, labels and vertex handles |
 | `src/baseUI.ts` | Basemap tools, layer stack and feature inspector |
 | `src/vehicles.ts` | Mode roundels, departure scheduling and motion along the rendered tracks |
-| `src/ui.ts` | Controls, icons, route list, sidebar editors, route previews and shortcuts |
+| `src/ui.ts` | Header, tool buttons, controls, icons, route list, sidebar editors, route previews and shortcuts |
 | `src/contextMenu.ts` | Right-click menus for the map, routes, stops, zones, labels, basemap features and drawing in progress |
-| `src/app.ts` | Pointer, keyboard and touch handling, context menu actions, sidebar state, selection, history, dialogs and storage |
+| `src/app.ts` | Pointer, keyboard and touch handling, contextual header bar, extend handles, context menu actions, sidebar state, selection, history, dialogs and storage |
 | `src/files.ts` | Local GTFS ZIP import and SVG, PNG and JPEG output |
 | `build.mjs` | esbuild browser bundle, licenses and standalone HTML generation |
 | `serve.mjs` | Optional local server for the separate files |
-| `test/geometry.test.ts` | Layout, transfer, validation and geometry tests |
+| `test/geometry.test.ts` | Layout, transfer, validation, route badge and geometry tests |
 
 ## GitHub Pages
 
@@ -35,7 +35,29 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 
 ## Sidebar editing
 
-The left sidebar switches between the network or route navigator and a single inline editor. The editor keeps its form mounted when the map redraws, preserving focus and draft values during pan and zoom. Selecting a route in the list or on the map opens [route settings](route-settings.png). Extend, duplicate, isolate and delete actions are available there. Stops, labels, service zones, layers and map style share the same sidebar.
+The left sidebar switches between the network or route navigator and a single inline editor. The editor keeps its form mounted when the map redraws, preserving focus and draft values during pan and zoom. Selecting a route in the list or on the map opens [route settings](route-settings.png): badge and name, color, mode, frequency, days and stop service. Actions on the route live in the header bar and the panel's More button, so the form holds settings only. Stops, labels, service zones, layers and map style share the same sidebar.
+
+A route's badge follows its name until the badge is edited. The first number in the name becomes the badge (Route 12 Rapid gives 12), otherwise the initials of up to three words (Harbor Night Owl gives HNO). New routes start as Route N with badge N. Typing in the badge field unlinks it. The link button beside the field matches it to the name again. Routes store this as the optional `autoCode` flag. Duplicates and variants keep a distinct numeric badge and start unlinked. GTFS imports use `route_short_name` when present and stay unlinked.
+
+## Header and contextual bar
+
+The 48px header holds the brand mark (which opens the project menu), the project name and menu, an icon-only save status, the contextual bar in the middle, then undo, redo and Export. Projects save on every change. Ctrl S (Cmd S) saves immediately and confirms with a toast. The project menu offers Rename, Save a copy, New, Open, the two demos, Download, Import, GTFS import and Clear map.
+
+The bar replaces the floating map toolbar and changes with the selection:
+
+| State | Bar contents |
+| --- | --- |
+| Nothing selected | Select & pan, Stop, Text, Landmark, then Erase. Draw route (L), Draw zone (P) and the Bend tool (B) keep their shortcuts. Draw route and Draw zone are also in the sidebar and the map menu. |
+| Route | Route chip with its badge, Settings when the editor is closed, Extend (or Draw route when empty), Add stop, Bend, Route view, More (Duplicate, Add variant, Hide, Delete) and Done. |
+| Stop | Stop chip with the badges of the routes serving it, Settings, Extend from here, Show or hide label, Make bend, More and Done. A bend offers Make stop and Delete. |
+| Zone, label, landmark, basemap feature | Chip, Settings, Duplicate, a visibility toggle where it applies, More and Done. |
+| Drawing a route | Route chip with its stop count, Undo point, Bend next, then Done (or Cancel before the first point). |
+| Drawing a zone or basemap shape | Corner or point count, Undo, Snap for shapes, Discard and Finish (enabled from three corners for zones). |
+| Bend tool, route view | Chip with Done or Back to network. |
+
+Selected routes, zones and the drawing states tint the bar with the item's color. Done and Escape clear the selection, or return the sidebar to the list first when an editor is open. When the state changes the bar pulses a ring in the accent color, the chip slides in and the buttons rise in a 22ms stagger; the reduced-motion setting replaces all of this with a short fade. A polite live region announces the new state. Keyboard focus stays on the same action when it survives the change, and otherwise moves to the bar's main button. Below 1240px the secondary buttons become icon-only with tooltips. Below 740px the bar floats as a pill under the header and hides while the sidebar is open over the map.
+
+A selected route shows a violet plus handle past each end, beyond its terminal badge. Clicking one continues drawing from that end. The handles share the route's context menu.
 
 ## Where settings live
 
@@ -46,11 +68,11 @@ Settings that change the exported map stay in the sidebar footer. Editing aids t
 - The lower-right **View** button opens a [compact panel](view-panel.png) directly above it with Grid size, Show grid, Snap to grid, Animated vehicles and Dark interface. The magnet beside it toggles snapping directly. The panel keeps the active sidebar editor and drawing draft intact, and its controls stay mounted during map redraws so the slider retains focus throughout a drag. Escape closes it first and returns focus to the button. Clicking outside or tabbing away also closes it.
 - Clear map is in the project menu.
 
-Valid edits to existing items apply immediately. Consecutive keystrokes in a field share an undo step. Undo and redo rebuild the editor against the restored project. Done, Back and Escape return to the list. Draw route enters drawing mode immediately. The optional sidebar fields set initial properties until the first point creates the route. Leaving the tool before that point creates no route. Subsequent points save individually. Service zones and basemap features use temporary points with undo and redo until Finish, Enter or double-click. Clicking the first vertex closes a polygon. Escape discards unfinished shapes. New text labels and landmarks keep their drafts until submitted. Project operations, export and help still use dialogs.
+Valid edits to existing items apply immediately. Consecutive keystrokes in a field share an undo step. Undo and redo rebuild the editor against the restored project. Done, Back and Escape return to the list. Draw route and the Extend handles enter drawing mode immediately, with the drawing controls in the header bar. The optional sidebar fields set initial properties until the first point creates the route. Leaving the tool before that point creates no route. Subsequent points save individually. Service zones and basemap features use temporary points with undo and redo until Finish, Enter or double-click. Clicking the first vertex closes a polygon. Escape discards unfinished shapes. New text labels and landmarks keep their drafts until submitted. Project operations, export and help still use dialogs.
 
 ## Context menus
 
-Right-click the map or an item in network view to open a menu at the pointer. Control-click works on a Mac. On touch screens press and hold for about half a second. Shift F10 or the Menu key opens the menu for the selection, or for the middle of the map when nothing is selected. Arrow keys, Home and End move through the items. Escape closes the menu and returns focus to the map. Right-clicking an item selects it but leaves the sidebar on the list until an action needs an editor. Each action records a single undo step.
+Right-click the map or an item in network view to open a menu at the pointer. Control-click works on a Mac. On touch screens press and hold for about half a second. Shift F10 or the Menu key opens the menu for the selection, or for the middle of the map when nothing is selected. Arrow keys, Home and End move through the items. Escape closes the menu and returns focus to the map, or to the header button that opened a popup menu, without clearing the selection. Right-clicking an item selects it but leaves the sidebar on the list until an action needs an editor. Each action records a single undo step.
 
 - **Map**: Start route here, Start zone here, Add label here and Add landmark here begin at the clicked grid point. Center here, Zoom in, Zoom out and Fit map adjust the camera. Show grid and Snap to grid share their state with the View panel. A shortcut to Layers follows. Exit tool appears while a tool other than Select & pan is active.
 - **Route**: Edit route, Add stop here, Add bend here, Extend start or end, Open in route view, Duplicate, Add variant, Hide route and Delete route. Add stop here inserts a stop at the nearest grid point on the clicked segment and opens its editor. A route badge adds Reset badge position and Hide route badges.
@@ -97,7 +119,7 @@ The editor stores projects in browser local storage under `transit-map-v1:<id>`.
 
 ## Verification
 
-Run `pnpm test` for geometry and model checks. For browser regression testing, open the standalone HTML in a fresh browser profile. Compare the initial screen with [the desktop preview](preview.png). Draw a route, add a bend, join a shared stop, duplicate a route, edit the service metadata and use undo and redo. Add a variant and skip a stop. Check both straight-line orientations. Change the style, place a landmark, resize a label and export the SVG, PNG and JPEG. Reload the page, then reopen a downloaded JSON project. Use a small GTFS ZIP to check stop ordering and map alignment.
+Run `pnpm test` for geometry and model checks. For browser regression testing, open the standalone HTML in a fresh browser profile. Compare the initial screen with [the desktop preview](preview.png). Select a route and check the bar tints and animates, the More menu opens and Escape closes only the menu. Click an Extend handle, add points and press Done. Rename a new route and confirm the badge follows, then edit the badge and confirm the link button relinks it. Repeat at 1100px and 390px wide and with Dark interface. Draw a route, add a bend, join a shared stop, duplicate a route, edit the service metadata and use undo and redo. Add a variant and skip a stop. Check both straight-line orientations. Change the style, place a landmark, resize a label and export the SVG, PNG and JPEG. Reload the page, then reopen a downloaded JSON project. Use a small GTFS ZIP to check stop ordering and map alignment.
 
 Right-click empty map, a route, a shared stop, a zone, a landmark and a basemap feature. Add a stop and a bend from the route menu, reorder and lock a feature, then undo each step. Open the menu with Shift F10 on a selected stop and move through it with the arrow keys. Press and hold on a touch screen and check that a short tap still selects and a drag still pans.
 

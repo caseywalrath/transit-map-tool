@@ -7,7 +7,8 @@ export type Lettering = {font?:Font,size?:number,bold?:boolean}
 export type Stop = XY & Lettering & {id:string, name:string, label:XY, hidden?:boolean, bend?:boolean, auto?:boolean, anchor?:'start'|'middle'|'end'}
 export type Route = {
   id:string, code:string, name:string, color:string, mode:string, days:string[], frequency:string,
-  visible:boolean, stops:string[], badges:[XY,XY], hideCode?:boolean, skipped?:string[], customColor?:boolean
+  visible:boolean, stops:string[], badges:[XY,XY], hideCode?:boolean, skipped?:string[], customColor?:boolean,
+  autoCode?:boolean
 }
 export type Zone = Lettering & {id:string, name:string, type:string, color:string, points:XY[], visible:boolean, label:XY}
 export type Note = XY & Lettering & {id:string, text:string, size:number, color:string, symbol?:Landmark, hidden?:boolean}
@@ -30,7 +31,14 @@ export const length = (a:XY)=>Math.hypot(a.x,a.y)
 export const unit = (a:XY)=>scale(a,1/(length(a)||1))
 export const clamp = (a:number,min:number,max:number)=>Math.max(min,Math.min(max,a))
 export const mean = (pts:XY[])=>scale(pts.reduce(plus,pt()),1/(pts.length||1))
-export const newRoute = (n:number):Route=>({id:uid(), code:n<26?String.fromCharCode(65+n):String(n+1),
+// A badge that follows the route name: its first number, else the initials of up to three words.
+export function codeFrom(name:string){
+  const number=name.match(/\d+[A-Za-z]?/)?.[0]
+  if(number)return number.slice(0,5).toUpperCase()
+  const words=name.match(/\p{L}[\p{L}'’-]*/gu)||[]
+  return words.slice(0,3).map(w=>w[0]).join('').toUpperCase()
+}
+export const newRoute = (n:number):Route=>({id:uid(), code:String(n+1), autoCode:true,
   name:'Route '+(n+1),color:palette[n%palette.length],mode:'Rail',days:[...week],frequency:'10',visible:true,stops:[],badges:[pt(),pt()]})
 export const blank = (name:string):Project=>({version:1,id:uid(),name,routes:[],stops:[],zones:[],notes:[],
   grid:24,dots:true,snap:true,labels:true,codes:true,scenery:true,features:[],
@@ -54,7 +62,7 @@ export function sample():Project {
   type Entry = [number,number,string,XY?]
   function route(name:string,mode:string,freq:string,list:Entry[],start:XY,end:XY){
     const r=newRoute(p.routes.length)
-    Object.assign(r,{name,mode,frequency:freq,badges:[start,end]})
+    Object.assign(r,{name,mode,frequency:freq,badges:[start,end],code:codeFrom(name)})
     for(const [x,y,title,label=above] of list){
       let s=p.stops.find(k=>k.name===title)
       if(!s){s=stopAt(pt(x*24,y*24),title);s.label={...label};s.auto=false;p.stops.push(s)}
@@ -102,7 +110,7 @@ export function corridorDemo(){
   const core=[station(16,13,'Union',18,-26),station(21,13,'Market St',0,27),station(26,13,'Central',-18,-26)]
   function line(name:string,list:Stop[],mode='Rail',minutes='8'){
     const r=newRoute(p.routes.length)
-    Object.assign(r,{name,mode,frequency:minutes,stops:list.map(s=>s.id)})
+    Object.assign(r,{name,mode,frequency:minutes,stops:list.map(s=>s.id),code:codeFrom(name)})
     p.routes.push(r)
     return r
   }
