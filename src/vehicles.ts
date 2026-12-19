@@ -12,7 +12,7 @@ export const sprite=(mode:string,color:string)=>`<g stroke-linecap="round">${mov
 const VEHICLE=1.2
 type Kind=NonNullable<Bespoke['vehicle']>|'dot'
 // Themed vehicles carry more detail than a dot, so they are drawn larger.
-const GROW:Partial<Record<Kind,number>>={rider:1.5,pixel:1.5,train:1.5,pencil:1.4,sled:1.5,bat:1.6,petals:1.4,shapes:1.1}
+const GROW:Partial<Record<Kind,number>>={rider:1.5,ring:1.4,pixel:1.5,train:1.5,pencil:1.4,sled:1.5,bat:1.6,petals:1.4,shapes:1.1}
 type Part={path:SVGPathElement,len:number,trail?:SVGPathElement[]}
 type Ride={start:number,reverse:boolean,part:Part[],distance:number,node:SVGGElement,head:SVGGElement,frames:SVGGElement[],puffs:SVGCircleElement[],label?:SVGTextElement}
 type Slot={route:Route,index:number,due:number,departure?:number,turns:number,ride?:Ride,stops:{id:string,at:XY}[]}
@@ -33,6 +33,7 @@ function trails(color:string):[number,string,number,boolean][]{
   switch(kind){
     case 'pulse':return [[3,color,.32,false],[1.4,mix(color,'#ffffff',.45),.7,false],[.5,'#ffffff',1,false]]
     case 'rider':return [[.5,theme.ink,.75,true]]
+    case 'ring':{const gold=theme.bespoke?.gold||'#d4af37';return [[1.8,gold,.16,false],[.6,gold,.55,false]]}
     case 'pencil':return [[.32,'#3a3a44',.75,false]]
     case 'dimension':return [[.22,'#ffffff',.9,false]]
     default:return []
@@ -44,6 +45,15 @@ function heads(s:Slot,color:string,width:number):string[]{
   switch(kind){
     case 'pulse':return [`<circle r="${width*3.4}" fill="${color}" fill-opacity=".22"/><circle r="${width*1.9}" fill="${color}" fill-opacity=".45"/><circle r="${width*1.1}" fill="${mix(color,'#ffffff',.55)}"/><circle r="${width*.6}" fill="#ffffff"/>`]
     case 'rider':return [`<g transform="translate(0 -4)"><g fill="${ink}"><ellipse rx="6" ry="3"/><path d="M5 -1L8.6 -5.6L10.2 -4.6L7.6 .2Z"/><circle cx="-.4" cy="-5.2" r="1.7"/><path d="M-1.8 -3.6H.9L.7 -1.4H-1.6Z"/></g><g stroke="${ink}" stroke-width="1.1" stroke-linecap="round" fill="none"><path d="M-4.4 2L-5.4 6.2M-2.4 2L-1.9 6.2M3 2L2 6.2M4.8 2L6 6.2M-6 -.6Q-8.6 .2 -9 2.6"/><path d="M1 -9V-3"/></g><path d="M1 -9L4.4 -8L1 -7Z" fill="${accent}"/></g>`]
+    case 'ring':{
+      // A gold ring with a dark rim so it holds on white paper, a highlight on its upper edge,
+      // a shadowed inner edge, a soft halo and a glint that flashes now and then.
+      const shine='#fff6cf'
+      return [`<circle class="halo" r="10" fill="${gold}" fill-opacity=".18"/><g class="band" fill="none" stroke-linecap="round">`+
+        `<ellipse rx="6" ry="4.2" stroke="${ink}" stroke-width="3.6" stroke-opacity=".55"/><ellipse rx="6" ry="4.2" stroke="${gold}" stroke-width="2.6"/>`+
+        `<path d="M-4.6 -2.7A6 4.2 0 0 1 2.4 -3.85" stroke="${shine}" stroke-width=".9"/><path d="M-4.7 .9A4.7 2.9 0 0 0 4.7 .9" stroke="#8a6a12" stroke-width=".6"/></g>`+
+        `<path class="glint" d="M0 -3L.7 -.7L3 0L.7 .7L0 3L-.7 .7L-3 0L-.7 -.7Z" fill="#ffffff" transform="translate(-4 -3.6)" opacity="0"/>`]
+    }
     case 'pixel':{
       const body=`<rect x="-8" y="-6" width="14" height="8" fill="${color}"/><rect x="2" y="-9" width="4" height="3" fill="${color}"/><rect x="-6" y="-4" width="3" height="3" fill="#fcfcfc"/><rect x="-1" y="-4" width="3" height="3" fill="#fcfcfc"/><rect x="6" y="-3" width="3" height="5" fill="#bcbcbc"/>`
       const wheel=(x:number)=>`<rect x="${x}" y="2" width="3" height="3" fill="#fcfcfc"/>`
@@ -157,6 +167,16 @@ function tick(now:number){
         break
       }
       case 'rider':reveal(r,r.reverse?x+8:x-90,r.reverse?x+90:x-8,7);r.head.setAttribute('transform',at+flip);break
+      case 'ring':{
+        // The ring turns slowly as it travels, trailing a short wake of gold light.
+        const tail=clamp(r.distance*.1,30,90),turn=clock*1.6+s.index
+        reveal(r,0,0,0,x,[tail,tail*.55])
+        r.head.setAttribute('transform',at)
+        r.head.querySelector('.band')?.setAttribute('transform',`scale(${(.3+.7*Math.abs(Math.cos(turn))).toFixed(3)} 1)`)
+        r.head.querySelector('.halo')?.setAttribute('fill-opacity',(.14+.08*Math.sin(clock*2.4+s.index)).toFixed(3))
+        r.head.querySelector('.glint')?.setAttribute('opacity',(Math.max(0,Math.sin(clock*2.2+s.index*1.7))**12).toFixed(3))
+        break
+      }
       case 'pencil':reveal(r,done0,done1);r.head.setAttribute('transform',`${at} rotate(${angle})`);break
       case 'dimension':
         reveal(r,done0,done1)

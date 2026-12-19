@@ -37,7 +37,7 @@ export type Bespoke={
   water:string, park:string,
   ornament?:'compass'|'titleblock'|'frame'|'rule',
   // How vehicles look and move; the default is a plain colored disc.
-  vehicle?:'pulse'|'rider'|'pixel'|'dimension'|'train'|'pencil'|'sled'|'bat'|'petals'|'shapes',
+  vehicle?:'pulse'|'rider'|'ring'|'pixel'|'dimension'|'train'|'pencil'|'sled'|'bat'|'petals'|'shapes',
   // Editor-only motion over the map, never exported.
   ambient?:'snow'|'petals'|'fog'|'twinkle'|'candle'|'flicker',
   // Decorations on the frame and the map.
@@ -121,7 +121,7 @@ export const themes:Record<string,Theme>={
     palette:['#b3261e','#1b1815','#2f5d3a','#7a5a1e','#28405e','#6b2a3a','#8a3a12','#2f4f4f','#4a3b2a','#5b6b2e','#5b4a6b','#6e6658'],
     bespoke:{paper:'#fdfcf8',dark:false,line:'wobble',badge:'outline',textScale:1,fill:'#fdfcf8',
       water:'#fdfcf8',park:'#fdfcf8',ornament:'rule',accent:'#b3261e',forest:true,hatch:true,pencil:true,regions:true,
-      vehicle:'rider',furniture:['title','ranges'],hover:'#b3261e',transition:'scroll'}}
+      vehicle:'ring',furniture:['title','ranges'],hover:'#b3261e',transition:'scroll'}}
 }
 export type StyleMods=Partial<Pick<Theme,'font'|'width'|'radius'|'stop'|'palette'>> & {paper?:string,ink?:string,nightPaper?:string,nightInk?:string}
 export function validMods(m:StyleMods){
