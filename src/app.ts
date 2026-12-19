@@ -1,8 +1,7 @@
 import {presets,prepare,canEdit,minimum,insertFeature,feature,harborScenery,type Kind,type Feature,type Group} from './features.ts'
 import {scenery,drawFeature,vertices} from './scenery.ts'
 import {basePanel,featureForm,slider} from './baseUI.ts'
-import {planStops,simplifyStops} from './simplify.ts'
-import {straightenNetwork,gridLayout} from './schematic.ts'
+import {SimplifyRun,presets as simplifyPresets,presetOf,runsOff,type SimplifySettings,type RunStats,type Lines} from './pipeline.ts'
 import {moving,traffic} from './vehicles.ts'
 import {type Font,type Landmark,type ModeStyle,fonts,modeStyle,dashArray,gridName,gridNames,gridIndex,gridSizes,lineColor,themeFor,chooseStyle} from './styles.ts'
 import {colors,installColorPicker} from './colorPicker.ts'
@@ -23,7 +22,9 @@ const inspector=$<HTMLFormElement>('inspector'),navigatorPanel=$('navigator')
 type Editor={
   id?:string, accent?:string, submit?:string, focus?:string,
   apply?:(data:FormData,field:HTMLInputElement)=>void, commit?:(data:FormData)=>void,
-  preview?:()=>string, reopen?:()=>void, live?:boolean, back?:()=>void
+  preview?:()=>string, reopen?:()=>void, live?:boolean, back?:()=>void,
+  // A panel that previews on the map puts the map back here when it closes without its submit.
+  discard?:()=>void, guide?:()=>string
 }
 let editor:Editor|undefined,typing:HTMLElement|undefined
 document.head.appendChild(document.createElement('style')).textContent=fontFace
@@ -92,6 +93,8 @@ function historyChange(back:boolean){
     render();return
   }
   if(pending){cancel();render();return}
+  // Undo while previewing a simplification closes the preview.
+  if(editor?.discard){closeEditor();render();return}
   const prev=(back?undo:redo).pop()
   if(!prev)return
   const editing=editor?.id,reopen=editor?.reopen,scroll=inspector.querySelector('.panelBody')?.scrollTop
@@ -293,7 +296,8 @@ function render(flash?:string){
   if(tool==='erase')guide='Click an item to erase'
   // Before a route or zone has its first point, the bar shows the tool pressed and the guide offers the exit.
   const drawing=tool==='line'&&!pending||tool==='zone'&&!!zoneDraft?.points.length||!!shape||tool==='bend'
-  $('guide').innerHTML=guide&&!drawing?guide+btn('cancel','close','Exit tool  Esc'):guide
+  const custom=editor?.guide?.()
+  $('guide').innerHTML=custom!==undefined?custom:guide&&!drawing?guide+btn('cancel','close','Exit tool  Esc'):guide
   $('attribution').innerHTML=p.street.on&&!single()?'<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>':''
   draw(flash)
 }
@@ -314,6 +318,7 @@ function draw(flash?:string){
   const handleKey=picked?.type==='route'?picked.obj.id:''
   if(picked?.type==='route')$('handles').insertAdjacentHTML('beforeend',extendHandles(picked.obj,handleKey!==handlesFor))
   handlesFor=handleKey
+  if(simplifying)$('handles').insertAdjacentHTML('beforeend',centreHandle())
   preview()
   updateZoom()
   if(flash&&tool==='line'&&route()&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
@@ -568,9 +573,11 @@ dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()})
 const val=(f:FormData,key:string)=>String(f.get(key)||'').trim()
 function closeEditor(){
   if(!editor)return
+  const discard=editor.discard
   typing=undefined;editor=undefined
   inspector.hidden=true;inspector.replaceChildren();delete inspector.dataset.id
   navigatorPanel.hidden=false;sel=undefined
+  discard?.()
 }
 function backToList(){
   const back=editor?.back
@@ -1029,32 +1036,186 @@ function filePrompt(gtfs:boolean){
   }
   input.click()
 }
-// Whole-network simplification: fewer stations, then fewer shape points.
-function simplifyDialog(){
-  if(!editable('transit'))return
-  modal('Simplify network',`<p>Terminals and junctions stay. Other stops are ranked by timepoints, trips, routes and names, and those below the cut become shape points.</p>
-    ${slider('Stop detail','detail',25)}<p class="hint" id="simplifyCount"></p>
-    <label class="checkline"><input type="checkbox" name="thin" checked>Remove shape points that barely change the line</label>
-    <label>Lines<select name="lines"><option value="geo">Keep geographic positions</option><option value="straight" selected>Straighten to 45° angles</option><option value="grid">Schematic grid</option></select></label>
-    <p class="hint">Straighten keeps each stop near its real place. Schematic grid routes every line through a coarse grid for a diagram look, moving stops further. Both scale the map to a compact size and move zones, labels and basemap shapes with the stops; the street map turns off, as it no longer lines up.</p>`,'Simplify',fd=>{
-    const before=p.stops.filter(s=>!s.bend).length
-    checkpoint()
-    const {stations,removed}=simplifyStops(p,Number(fd.get('detail'))/100,fd.has('thin'))
-    const lines=String(fd.get('lines'))
-    if(lines==='straight')straightenNetwork(p)
-    if(lines==='grid')gridLayout(p)
-    if(lines!=='geo')p.street.on=false
-    changed();fitMap()
-    toast(`Kept ${stations} of ${before} stops`+(removed?` · removed ${removed} shape points`:'')+(lines==='straight'?' · lines straightened':lines==='grid'?' · schematic layout':''))
-  })
-  const range=dialog.querySelector<HTMLInputElement>('input[name="detail"]')!
-  const update=()=>{
-    const {keep,total}=planStops(p,Number(range.value)/100)
-    range.parentElement!.querySelector('output')!.textContent=range.value+'%'
-    $('simplifyCount').textContent=`Keeps ${keep.size} of ${total} stops`
-  }
-  range.addEventListener('input',update);update()
+// Whole-network simplification in the sidebar. Every change reruns the steps
+// from the map as it was when the panel opened and shows the result on the map.
+// Apply keeps the result as one undo step; closing any other way puts the
+// original back.
+type Simplifying={source:Project,run:SimplifyRun,settings:SimplifySettings,camera:Camera,
+  stats?:RunStats,handle?:{at:XY,ring:XY[]},timer:number,frame:number,slow:boolean,busy:boolean,
+  comparing?:Camera,drag?:{at:XY,carry:(q:XY)=>XY},dragged?:boolean}
+let simplifying:Simplifying|undefined
+const sliderKeys=['detail','outskirts','core','gaps','runs'] as const
+function simplifyPanel(){
+  // Reopening starts again from the original map, not from the preview.
+  if(simplifying)closeEditor()
+  if(!editable('transit')||!p.routes.length)return
+  const state:Simplifying={source:p,run:new SimplifyRun(p),settings:{...simplifyPresets.diagram},camera:{...camera},timer:0,frame:0,slow:true,busy:false}
+  inspect('Simplify network',simplifyBody(state.settings),{submit:'Apply',
+    apply:(_,t)=>{
+      if(t.name==='preset'){Object.assign(state.settings,simplifyPresets[t.value]);state.slow=true}
+      else readSimplify(state)
+      if(t.name==='lines')state.slow=true
+      syncSimplify(state)
+      refreshSimplify(state,t.type!=='range',t.name==='preset'||t.name==='lines')
+    },
+    commit:()=>applySimplify(state),
+    discard:()=>{
+      clearTimeout(state.timer);cancelAnimationFrame(state.frame)
+      if(simplifying===state)simplifying=undefined
+      p=state.source;Object.assign(camera,state.camera)
+    },
+    guide:()=>simplifyGuide(state)})
+  simplifying=state
+  syncSimplify(state)
+  refreshSimplify(state,true,true)
 }
+function simplifyBody(s:SimplifySettings){
+  const choices=(name:string,list:[string,string][])=>`<div class="segmented" role="radiogroup" aria-label="${name==='preset'?'Start from':'Lines'}">${list.map(([value,label])=>
+    `<label><input type="radio" name="${name}" value="${value}">${label}</label>`).join('')}</div>`
+  const head=(n:number,title:string,id:string)=>`<div class="stepHead"><span>${n}</span><h3>${title}</h3><em id="${id}"></em></div>`
+  return `<p class="caption">Start from</p>${choices('preset',[['geographic','Geographic'],['tidy','Tidy'],['diagram','Diagram'],['poster','Poster']])}
+    <hr>${head(1,'Stops','simplifyStops')}
+    ${slider('Stop detail','detail',s.detail)}
+    <label class="checkline"><input type="checkbox" name="thin">Remove shape points that barely change the line</label>
+    <hr>${head(2,'Compress space','simplifyArea')}
+    ${slider('Compress outskirts','outskirts',s.outskirts)}
+    ${slider('Core size','core',s.core)}
+    <p class="hint">The core keeps its size and space shrinks further out. Drag ◎ on the map to move the centre.</p>
+    <button type="button" class="link" data-act="simplify-centre">${icon('locate',15)}Centre on the busiest stops</button>
+    ${slider('Even out empty gaps','gaps',s.gaps)}
+    <p class="hint">Shrinks empty bands between corridors and keeps horizontal and vertical lines straight.</p>
+    ${slider('Longest run','runs',s.runs,runsOff,2,'×')}
+    <p class="hint">Shortens runs out to outlying places to this many typical stop gaps. Runs inside loops stay.</p>
+    <hr>${head(3,'Lines','simplifyLines')}
+    ${choices('lines',[['geo','Geographic'],['straight','45° lines'],['grid','Grid']])}
+    <label class="checkline"><input type="checkbox" name="close">Close empty rows and columns</label>
+    <p class="hint">45° lines keep each stop near its place; Grid routes every line through a coarse grid for a diagram look. Compressed or straightened maps turn the street map off, as it no longer lines up.</p>
+    <button type="button" class="button outline compare" data-compare>${icon('eye',16)}Hold to compare with the original</button>`
+}
+function readSimplify(state:Simplifying){
+  const s=state.settings,field=(name:string)=>inspector.querySelector<HTMLInputElement>(`[name="${name}"]`)!
+  for(const k of sliderKeys)s[k]=Number(field(k).value)
+  s.thin=field('thin').checked;s.close=field('close').checked
+  s.lines=(inspector.querySelector<HTMLInputElement>('[name="lines"]:checked')?.value||'straight') as Lines
+}
+// Put the settings into the form: sliders, outputs, checks and both choice rows.
+function syncSimplify(state:Simplifying){
+  const s=state.settings,preset=presetOf(s)||''
+  for(const k of sliderKeys){
+    const input=inspector.querySelector<HTMLInputElement>(`[name="${k}"]`)!
+    input.value=String(s[k])
+    input.parentElement!.querySelector('output')!.textContent=k==='runs'?(s.runs>=runsOff?'Off':s.runs+'×'):s[k]+'%'
+  }
+  inspector.querySelector<HTMLInputElement>('[name="thin"]')!.checked=s.thin
+  const close=inspector.querySelector<HTMLInputElement>('[name="close"]')!
+  close.checked=s.close;close.disabled=s.lines==='geo'
+  close.parentElement!.classList.toggle('off',s.lines==='geo')
+  inspector.querySelector<HTMLInputElement>('[name="core"]')!.disabled=!s.outskirts
+  inspector.querySelector<HTMLButtonElement>('[data-act="simplify-centre"]')!.disabled=!s.outskirts
+  for(const input of inspector.querySelectorAll<HTMLInputElement>('.segmented input')){
+    input.checked=input.value===(input.name==='preset'?preset:s.lines)
+    input.parentElement!.classList.toggle('on',input.checked)
+  }
+}
+// Show the result for the current settings. A layout that took long last time
+// waits until the slider is let go; until then the stops show where the
+// compression puts them, at the scale the layout will use.
+function refreshSimplify(state:Simplifying,full:boolean,refit=false){
+  // Slider and handle moves wait for the next frame, so a slow redraw shows only the latest value.
+  cancelAnimationFrame(state.frame)
+  if(!full){state.frame=requestAnimationFrame(()=>updateSimplify(state,false,false));return}
+  updateSimplify(state,true,refit)
+}
+function updateSimplify(state:Simplifying,full:boolean,refit:boolean){
+  clearTimeout(state.timer)
+  if(simplifying&&simplifying!==state)return
+  const ready=state.run.ready(state.settings)
+  if(ready||!state.slow){showSimplify(state,full||!state.slow||ready,refit);return}
+  showSimplify(state,false,refit)
+  if(!full)return
+  state.busy=true;render()
+  state.timer=window.setTimeout(()=>{state.busy=false;showSimplify(state,true,refit)},30)
+}
+function showSimplify(state:Simplifying,lines:boolean,refit:boolean){
+  if(simplifying!==state)return
+  const {project,stats}=state.run.run(state.settings,lines)
+  if(lines&&state.settings.lines!=='geo')state.slow=stats.ms>120
+  state.stats=stats
+  state.handle={at:state.run.centreOnMap(),ring:state.run.coreOnMap()}
+  if(state.comparing)return
+  p=project
+  render()
+  if(refit)fitMap()
+  simplifyStats(state)
+}
+function simplifyStats(state:Simplifying){
+  const st=state.stats,set=(id:string,text:string)=>{const el=document.getElementById(id);if(el)el.textContent=text}
+  if(!st)return
+  set('simplifyStops',`${st.kept} of ${st.total} kept`)
+  set('simplifyArea',st.area<-.005?`area −${Math.round(-st.area*100)}%`:'')
+  set('simplifyLines',state.busy||st.partial&&state.settings.lines!=='geo'?'laying out…':state.settings.lines==='geo'?'':
+    `${Math.round(st.ms)} ms`+(st.failed?` · ${st.failed} not on grid`:''))
+}
+function simplifyGuide(state:Simplifying){
+  if(state.comparing)return '<b>Showing the original map</b><span class="muted">Release to return to the preview</span>'
+  const st=state.stats
+  if(!st)return '<b>Preview</b>'
+  const area=st.area<-.005?` · space −${Math.round(-st.area*100)}%`:''
+  return `<b>Preview</b><span class="muted">${st.kept} of ${st.total} stops${area}</span>${state.busy?'<span>Laying out lines…</span>':''}<span class="muted">Hold C to compare</span>`
+}
+// The compression centre on the map, with the edge of the core drawn around it.
+function centreHandle(){
+  const st=simplifying
+  if(!st?.handle||st.comparing||st.settings.outskirts<=0)return ''
+  const at=st.drag?.at||st.handle.at,z=camera.scale
+  return `<path d="M${st.handle.ring.map(coord).join('L')}Z" fill="none" stroke="#6745eb" stroke-width="${1.6/z}" stroke-dasharray="${6/z} ${6/z}" opacity=".65" pointer-events="none"/>
+    <g data-kind="simplifyCentre" transform="translate(${coord(at)}) scale(${1/z})" style="cursor:move" role="button" aria-label="Compression centre"><title>Drag to move the compression centre</title>
+    <circle r="18" fill="transparent"/><circle r="11" fill="white" stroke="#6745eb" stroke-width="3"/><circle r="3.5" fill="#6745eb"/></g>`
+}
+function compare(on:boolean){
+  const st=simplifying
+  if(!st||!!st.comparing===on)return
+  if(on){st.comparing={...camera};p=st.source;render();fitMap();return}
+  Object.assign(camera,st.comparing);st.comparing=undefined
+  p=st.run.run(st.settings,!st.stats?.partial).project
+  render()
+}
+function applySimplify(state:Simplifying){
+  const {project,stats}=state.run.run(state.settings,true)
+  p=state.source;checkpoint();p=project
+  changed();fitMap()
+  const s=state.settings,squeezed=s.outskirts||s.gaps||s.runs<runsOff
+  toast(`Kept ${stats.kept} of ${stats.total} stops`+(squeezed?' · space compressed':'')+(s.lines==='straight'?' · lines straightened':s.lines==='grid'?' · schematic layout':''))
+}
+inspector.addEventListener('change',e=>{
+  const t=e.target as HTMLInputElement
+  if(simplifying&&t.type==='range')refreshSimplify(simplifying,true)
+})
+inspector.addEventListener('pointerdown',e=>{if((e.target as HTMLElement).closest('[data-compare]'))compare(true)})
+for(const type of ['pointerup','pointerleave','pointercancel'])inspector.addEventListener(type,e=>{if((e.target as HTMLElement).closest?.('[data-compare]'))compare(false)})
+// Dragging the compression centre. These run before the map's own handlers.
+svg.addEventListener('pointerdown',e=>{
+  const st=simplifying
+  if(!st||e.button!==0||!(e.target as Element).closest?.('[data-kind="simplifyCentre"]'))return
+  e.stopImmediatePropagation();e.preventDefault()
+  svg.setPointerCapture(e.pointerId)
+  st.drag={at:place(e),carry:st.run.fromMap()}
+},{capture:true})
+svg.addEventListener('pointermove',e=>{
+  const st=simplifying
+  if(!st?.drag)return
+  e.stopImmediatePropagation()
+  st.drag.at=place(e);st.dragged=true
+  st.run.centre=st.drag.carry(st.drag.at)
+  refreshSimplify(st,false)
+},{capture:true})
+svg.addEventListener('pointerup',e=>{
+  const st=simplifying
+  if(!st?.drag)return
+  e.stopImmediatePropagation()
+  st.drag=undefined
+  if(st.dragged){st.dragged=false;refreshSimplify(st,true)}
+},{capture:true})
 function exportDialog(){
   modal('Export map',`<label>File format<select name="format"><option value="svg">SVG · Vector</option><option value="png">PNG · Image</option><option value="jpeg">JPEG · Image</option></select></label>
     <label>Area<select name="area"><option value="full">Entire ${single()?'route':'network'}</option><option value="screen">Current view</option></select></label>
@@ -1139,7 +1300,8 @@ document.addEventListener('click',e=>{
     case 'new':modal('New project',field('Project name','name','Untitled map'),'Create project',fd=>{save();openProject(blank(val(fd,'name')))});break
     case 'rename':modal('Rename project',field('Project name','name',p.name),'Rename',fd=>{p.name=val(fd,'name');changed()});break
     case 'gtfs':case 'import':filePrompt(act==='gtfs');break
-    case 'simplify':simplifyDialog();break
+    case 'simplify':simplifyPanel();break
+    case 'simplify-centre':if(simplifying){simplifying.run.resetCentre();refreshSimplify(simplifying,true)}break
     case 'clear':modal('Clear map?','<p>Remove all routes, stops, zones, labels and basemap features from this project?</p>','Clear map',()=>{
       checkpoint();cancel();v=defaultView();p={...blank(p.name),id:p.id,grid:p.grid,snap:p.snap,dots:p.dots,style:p.style,dark:p.dark,mods:p.mods,savedMods:p.savedMods,modeHierarchy:p.modeHierarchy,modeStyles:p.modeStyles,vehicles:p.vehicles};changed();home()
     });break
@@ -2000,6 +2162,7 @@ window.addEventListener('keydown',e=>{
   }
   if(viewDock.contains(e.target as Node)&&(e.key===' '||e.key==='Enter'))return
   if(!dialog.open&&editor&&e.key==='Escape'){e.preventDefault();backToList();return}
+  if(simplifying&&!dialog.open&&e.key.toLowerCase()==='c'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();if(!e.repeat)compare(true);return}
   if(dialog.open||e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return
   const key=e.key.toLowerCase(),ctrl=e.ctrlKey||e.metaKey
   if((key==='contextmenu'||e.shiftKey&&key==='f10')&&(e.target===svg||e.target===document.body)){
@@ -2035,7 +2198,7 @@ window.addEventListener('keydown',e=>{
   if(selected&&!e.repeat)use(selected)
 })
 function release(){space=false;svg.dataset.tool=tool}
-window.addEventListener('keyup',e=>{if(e.key===' ')release()})
+window.addEventListener('keyup',e=>{if(e.key===' ')release();if(e.key.toLowerCase()==='c')compare(false)})
 window.addEventListener('blur',release)
 window.addEventListener('pagehide',save)
 let tileFailed=false
