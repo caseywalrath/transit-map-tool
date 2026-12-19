@@ -5,7 +5,9 @@ import {
   FilePlus2,FolderOpen,Upload,FileJson,Keyboard,PanelLeft,Waypoints,MoveRight,MoveLeft,
   ArrowRight,Layers,RotateCcw,Grip,SquareDashed,Network,ArrowLeft,Focus,LocateFixed,
   Circle,MousePointerClick,FileImage,GitFork,MapPin,CornerDownLeft,Grid2X2,Pipette,
-  ZoomIn,ZoomOut,BringToFront,SendToBack,SlidersHorizontal,Link2,Unlink2,MoveHorizontal
+  ZoomIn,ZoomOut,BringToFront,SendToBack,SlidersHorizontal,Link2,Unlink2,MoveHorizontal,
+  Repeat,Ruler,TriangleRight,ArrowUpDown,Footprints,LayoutList,BoxSelect,AlignCenterHorizontal,AlignCenterVertical,
+  AlignHorizontalDistributeCenter,Merge
 } from 'lucide'
 import {esc,sign,stopSymbol} from './render.ts'
 import {disc} from './vehicles.ts'
@@ -22,7 +24,9 @@ const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,m
   back:ArrowLeft,focus:Focus,locate:LocateFixed,ring:Circle,click:MousePointerClick,image:FileImage,branch:GitFork,
   pin:MapPin,enter:CornerDownLeft,squares:Grid2X2,pipette:Pipette,
   'zoom-in':ZoomIn,'zoom-out':ZoomOut,'to-front':BringToFront,'to-back':SendToBack,sliders:SlidersHorizontal,
-  link:Link2,unlink:Unlink2,extend:MoveHorizontal}
+  link:Link2,unlink:Unlink2,extend:MoveHorizontal,loop:Repeat,straighten:Ruler,angles:TriangleRight,swap:ArrowUpDown,
+  transfer:Footprints,legend:LayoutList,select:BoxSelect,'align-h':AlignCenterHorizontal,'align-v':AlignCenterVertical,
+  distribute:AlignHorizontalDistributeCenter,merge:Merge}
 export function icon(name:string,size=18){
   if(name==='saved')return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 19a7 7 0 1 1 7.8-10.1A5.1 5.1 0 1 1 17 19H7.5Z"/><path d="m8.5 12.7 2.3 2.3 4.5-4.6"/></svg>`
   if(name==='strip')return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 12H9M15 12h3"/><circle cx="3.5" cy="12" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="20.5" cy="12" r="2.5"/></svg>`
@@ -101,6 +105,7 @@ export function routeForm(r:Route,theme:MapTheme){
     <p class="hint" id="codeHint">${codeHint(!!r.autoCode)}</p>
     ${colors('Line color',r.color,theme)}
     <label class="checkline"><input type="checkbox" name="show" ${r.hideCode?'':'checked'}>Show route badges</label>
+    <label class="checkline"><input type="checkbox" name="loop" ${r.loop?'checked':''}>Loop: run from the last stop back to the first</label>
     <hr>
     <div class="row equal"><label><span class="mode-label">Mode${vehicleIcon(r.mode,r.color)}</span><select name="mode">${options(modes,r.mode)}</select></label>${field('Frequency (min)','frequency',r.frequency,9,'type="number" min="1" max="1440"')}</div>
     <label>Days of service</label><div class="days">${week.map(day=>`<label><input type="checkbox" name="days" value="${day}" ${r.days.includes(day)?'checked':''}><span>${day}</span></label>`).join('')}</div>`
@@ -171,6 +176,7 @@ export function styleCards(p:Project){
    <div class="fieldlabel">Show on map</div>
    <div class="setting">${icon('text')}Stop and zone labels${toggle('labels','Stop and zone labels',p.labels)}</div>
    <div class="setting">${icon('line')}Route badges${toggle('codes','Route badges',p.codes)}</div>
+   <div class="setting">${icon('legend')}Legend${toggle('legend','Legend',!!p.legend?.on)}</div>
    <button type="button" class="mode-nav" data-act="mode-styles">${icon('layers',17)}Style by mode${icon('right',16)}</button>
    <details class="customize"><summary>${icon('settings',17)}Customize style</summary>
      <div class="row">${colorField('Paper','paper',style.paper)}${colorField('Text','ink',style.ink)}</div>
@@ -195,5 +201,6 @@ export function styleCards(p:Project){
 export const help=`<div class="shortcuts">${Object.values(tools).map(([name,key])=>`<div>${name}<kbd>${key}</kbd></div>`).join('')}
 <div>Pan with any tool<kbd>Space + drag</kbd></div><div>Zoom<kbd>Scroll</kbd></div><div>Fit map<kbd>0</kbd></div><div>Finish drawing<kbd>Enter</kbd></div><div>Exit tool<kbd>Esc</kbd></div>
 <div>Draw a bend<kbd>${/Mac|iPhone|iPad/.test(navigator.platform)?'Cmd':'Ctrl'} or Alt + click</kbd></div><div>Flip the bend<kbd>Shift</kbd></div><div>Draw a route freehand<kbd>Drag</kbd></div><div>Undo / redo<kbd>Ctrl Z / Ctrl Y</kbd></div>
+<div>Select several items<kbd>Shift + click</kbd></div><div>Select an area<kbd>Shift + drag</kbd></div>
 <div>Item and map actions<kbd>Right-click</kbd></div><div>Actions for the selection<kbd>Shift F10</kbd></div><div>Save on this device<kbd>Ctrl S</kbd></div></div>
 <p>The bar at the top changes with the selection: select a route, stop, zone or label to see its actions there. Drag empty space to pan. Drag a segment with Bend route to shape it. Select a label and drag its corner to resize. Right-click, or press and hold on touch screens, for actions on an item or the map.</p>`

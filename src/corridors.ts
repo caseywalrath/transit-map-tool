@@ -22,7 +22,9 @@ function packLanes(ids:string[],weights:Map<string,number>){
 
 // Split at actual overlap boundaries, including when an express skips a station.
 // served: the stop positions (pointKey) at which each route calls.
-export function corridors(segments:Map<string,Segment[]>,weights:Map<string,number>,served=new Map<string,Set<string>>()){
+// swaps: pairs of route ids (swapKey) whose lanes trade places wherever they share a bundle.
+export function corridors(segments:Map<string,Segment[]>,weights:Map<string,number>,served=new Map<string,Set<string>>(),swaps=new Set<string>()){
+  const rank=new Map([...segments.keys()].map((id,i)=>[id,i]))
   const spans=new Map<string,Span>(),pieces=new Map<string,Piece[]>(),bands=new Map<string,Band>()
   const tracks=new Map<string,XY[]>(),runs=new Map<string,Run[]>()
   for(const [id,edges] of segments){
@@ -81,10 +83,24 @@ export function corridors(segments:Map<string,Segment[]>,weights:Map<string,numb
         if(!other.sign){other.sign=factor*curr.sign;queue.push(other)}
       }
     }
-    const outside=skipperSides(queue,scores,served)
+    const outside=skipperSides(queue,scores,served),order=new Map(rank)
+    // A swapped pair trades every sort key, so both routes keep a consistent
+    // side through merges and splits in the bundle.
+    if(swaps.size){
+      const members=[...new Set(queue.flatMap(s=>s.ids))]
+      for(const key of swaps){
+        const [a,b]=key.split('|')
+        if(!members.includes(a)||!members.includes(b))continue
+        for(const m of [scores,outside,order] as Map<string,number>[]){
+          const x=m.get(a),y=m.get(b)
+          if(y===undefined)m.delete(a);else m.set(a,y)
+          if(x===undefined)m.delete(b);else m.set(b,x)
+        }
+      }
+    }
     const score=(id:string)=>Math.round((scores.get(id)||0)*1000)
     for(const curr of queue){
-      curr.ids.sort((a,b)=>score(a)-score(b)||(outside.get(a)||0)-(outside.get(b)||0))
+      curr.ids.sort((a,b)=>score(a)-score(b)||(outside.get(a)||0)-(outside.get(b)||0)||(order.get(a)||0)-(order.get(b)||0))
       if(curr.sign<0)curr.ids.reverse()
     }
   }

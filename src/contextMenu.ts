@@ -1,4 +1,4 @@
-import {type Project,type Route,type Stop,type Zone,type Note,countStops,length} from './model.ts'
+import {type Project,type Route,type Stop,type Zone,type Note,countStops,length,minus,swapKey} from './model.ts'
 import {type Feature,canEdit,minimum,presets} from './features.ts'
 import {type Drawing} from './geometry.ts'
 import {lineColor} from './styles.ts'
@@ -68,16 +68,36 @@ function mapMenu(p:Project,c:MenuContext){
     [entry('dots','grid','Show grid',{checked:p.dots}),entry('snap','magnet','Snap to grid',{checked:p.snap})],
     [entry('basemap','layers','Layers')])
 }
-function routeMenu(p:Project,r:Route,t:MenuTarget){
+// Routes that share a corridor with r somewhere on the map.
+export function lanePartners(p:Project,d:Drawing,r:Route){
+  const ids=new Set<string>()
+  for(const band of d.bands.values())if(band.ids.includes(r.id))for(const id of band.ids)if(id!==r.id)ids.add(id)
+  return p.routes.filter(k=>ids.has(k.id))
+}
+function routeMenu(p:Project,d:Drawing,r:Route,t:MenuTarget){
   const n=r.stops.length,onLine=t.kind==='route'
+  const partners=lanePartners(p,d,r).slice(0,6)
   return title(routeBadge(p,r),r.name,`${r.mode} · ${plural(countStops(p,r),'stop')}`)+sections(
     onLine?[entry('ctx-add-stop','stop','Add stop here'),entry('ctx-add-bend','bend','Add bend here')]:[],
     t.kind==='badge'?[entry('ctx-reset-badge','reset','Reset badge position',{data:`data-i="${t.i}"`,disabled:!length(r.badges[t.i]||{x:0,y:0})}),
       entry('ctx-hide-badge','hide','Hide route badges')]:[],
-    [entry('prepend','backward','Extend start',{disabled:!n}),entry('extend','forward',n?'Extend end':'Draw route')],
+    [entry('prepend','backward','Extend start',{disabled:!n||!!r.loop}),entry('extend','forward',n?'Extend end':'Draw route',{disabled:!!r.loop})],
+    [entry('ctx-loop','loop','Loop route',{checked:!!r.loop,disabled:n<3}),entry('ctx-straighten','straighten','Straighten route',{disabled:n<2})],
+    partners.map(k=>entry('ctx-swap','swap','Swap lanes with '+k.name,{checked:!!p.laneSwaps?.includes(swapKey(r.id,k.id)),data:`data-with="${k.id}"`})),
     [entry('isolate','strip','Open in route view'),entry('duplicate','copy','Duplicate',{hint:mod('D')}),
       entry('variant','branch','Add variant'),entry('route-eye','hide','Hide route')],
     [entry('remove','trash','Delete route',{hint:del(),danger:true})])
+}
+// Nearby stations a walking transfer could join, and the ones already joined.
+export function transferOptions(p:Project,s:Stop){
+  const linked=(p.transfers||[]).filter(t=>t.includes(s.id)).map(t=>t[0]===s.id?t[1]:t[0])
+  const attached=new Set(p.routes.flatMap(r=>r.stops))
+  const reach=Math.max(120,p.grid*6)
+  // A walking transfer joins different lines, so stops on a route through s are skipped.
+  const mine=new Set(p.routes.filter(r=>r.stops.includes(s.id)).flatMap(r=>r.stops))
+  const near=p.stops.filter(k=>k.id!==s.id&&!k.bend&&attached.has(k.id)&&!mine.has(k.id)&&!linked.includes(k.id)&&length(minus(k,s))<=reach)
+    .sort((a,b)=>length(minus(a,s))-length(minus(b,s))).slice(0,3)
+  return {linked:linked.map(id=>p.stops.find(k=>k.id===id)!).filter(Boolean),near}
 }
 function stopMenu(p:Project,s:Stop){
   if(s.bend)return title(mark('bend'),'Route bend','Shapes the line between stops')+sections(
@@ -89,7 +109,17 @@ function stopMenu(p:Project,s:Stop){
     [entry('ctx-stop-label',s.hidden?'eye':'hide',s.hidden?'Show label':'Hide label'),
       entry('reset-label','reset','Reset label position',{disabled:!!s.auto}),entry('copy-label','copy','Duplicate label',{hint:mod('D')})],
     routes.length?[entry('make-bend','bend','Convert to bend')]:[],
+    routes.length?transfers(p,s):[],
     [entry('remove','trash','Delete stop',{hint:del(),danger:true})])
+}
+function transfers(p:Project,s:Stop){
+  const {linked,near}=transferOptions(p,s)
+  return [...linked.map(k=>entry('unlink-transfer','unlink','Remove transfer to '+k.name,{data:`data-to="${k.id}"`})),
+    ...near.map(k=>entry('link-transfer','transfer','Add transfer to '+k.name,{data:`data-to="${k.id}"`}))]
+}
+function legendMenu(){
+  return title(mark('legend'),'Legend','Lists what the map shows')+sections(
+    [entry('ctx-legend-reset','reset','Move below the map')],[entry('legend','hide','Hide legend')])
 }
 function zoneMenu(z:Zone,t:MenuTarget){
   const label=t.kind==='zoneLabel'
@@ -147,10 +177,11 @@ export function contextMenu(p:Project,d:Drawing,t:MenuTarget|undefined,c:MenuCon
     const r=p.routes.find(k=>k.id===d.routes[0]?.id)
     return (r?title(routeBadge(p,r),r.name,'Route view'):'')+sections(viewItems(),[entry('network','branch','Back to network')])
   }
+  if(t?.kind==='legend')return `<div class="ctxBody" role="none">${legendMenu()}</div>`
   const o=t&&resolve(p,t)
   let body=''
   if(o&&t)switch(o.type){
-    case 'route':body=routeMenu(p,o.obj,t);break
+    case 'route':body=routeMenu(p,d,o.obj,t);break
     case 'stop':body=stopMenu(p,o.obj);break
     case 'zone':body=zoneMenu(o.obj,t);break
     case 'note':body=noteMenu(o.obj);break

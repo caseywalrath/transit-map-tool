@@ -2,15 +2,16 @@ import {presets,prepare,canEdit,minimum,insertFeature,feature,harborScenery,type
 import {scenery,drawFeature,vertices} from './scenery.ts'
 import {basePanel,featureForm} from './baseUI.ts'
 import {moving,traffic} from './vehicles.ts'
-import {type Font,type Landmark,type ModeStyle,modeStyle,dashArray,gridName,gridNames,gridIndex,gridSizes,lineColor,themeFor,chooseStyle} from './styles.ts'
+import {type Font,type Landmark,type ModeStyle,fonts,modeStyle,dashArray,gridName,gridNames,gridIndex,gridSizes,lineColor,themeFor,chooseStyle} from './styles.ts'
 import {colors,installColorPicker} from './colorPicker.ts'
-import {type Lettering,setService,serves,pt,scale,plus,minus,uid,mean,length,unit,clamp,sample,corridorDemo,newRoute,blank,isProject,removeStop,removeRoute,stopAt,palette,anchorFor,textColor,codeFrom,countStops,
+import {straighten,rayPoint} from './straighten.ts'
+import {type Lettering,swapKey,dropTransfers,bounds,modes,week,setService,serves,pt,scale,plus,minus,uid,mean,length,unit,clamp,sample,corridorDemo,newRoute,blank,isProject,removeStop,removeRoute,stopAt,palette,anchorFor,textColor,codeFrom,countStops,
   type Project,type Settings,type Route,type Note,type Zone,type XY,type Stop} from './model.ts'
-import {layout,rounded,nearest,snap,elbow,coord,badgeWidth,type Drawing} from './geometry.ts'
+import {layout,rounded,nearest,snap,elbow,coord,badgeWidth,isLoop,type Drawing} from './geometry.ts'
 import {drawNote,artwork,grid,tileLayer,esc,fontFace,badgeOffset,drawZone,type Camera,type Selection} from './render.ts'
-import {modePanel,modePreview,vehicleIcon,styleCards,symbols,typeForm,icon,btn,item,sep,badge,header,side,tools,type Tool,toolRow,help,field,routeForm,zoneForm,toggle,inspectorForm,routeSample,action,codeLink,codeHint} from './ui.ts'
+import {modePanel,modePreview,vehicleIcon,styleCards,symbols,typeForm,icon,btn,item,sep,badge,header,side,tools,type Tool,toolRow,help,field,routeForm,zoneForm,toggle,inspectorForm,routeSample,action,codeLink,codeHint,options} from './ui.ts'
 import {exportMap,readFeed} from './files.ts'
-import {contextMenu,resolve,type Draft,type MenuTarget} from './contextMenu.ts'
+import {contextMenu,resolve,lanePartners,transferOptions,type Draft,type MenuTarget} from './contextMenu.ts'
 
 const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id)! as T
 const svg=document.querySelector<SVGSVGElement>('#canvas')!
@@ -40,6 +41,8 @@ const defaultView=():Settings=>({view:'network',routeId:'',layout:'drawn',sx:1,s
 let v=defaultView(),d:Drawing=layout(p,v)
 let tool:Tool='pointer',sel:Selection|undefined,active='',front=false,zoneDraft:Zone|undefined
 let bendRoute='',nextBend=false,batching=false
+// Several selected items, by object id. One item uses sel instead.
+let multi=new Set<string>()
 let undo:Project[]=[],redo:Project[]=[]
 let camera:Camera={center:pt(504,312),w:0,h:0,scale:1},base=1
 let tipTimer=0,toastTimer=0,saveTimer=0,space=false
@@ -93,7 +96,7 @@ function historyChange(back:boolean){
   const expandedColors=inspector.querySelector('[data-act=palette]')?.getAttribute('aria-expanded')==='true'
   if(editor&&!editor.submit)closeEditor()
   ;(back?redo:undo).push(p)
-  p=prev;sel=undefined;closeMenu()
+  p=prev;sel=undefined;closeMenu();multi.clear()
   if(!p.routes.find(r=>r.id===active)&&tool==='line'){tool='pointer';active=''}
   if(v.view==='route'&&!p.routes.some(r=>r.id===v.routeId))v=defaultView()
   if(editing&&obj(editing)&&(!terrain(editing)||p.scenery&&terrain(editing)?.visible&&!terrain(editing)?.locked))edit(editing)
@@ -160,12 +163,17 @@ function barState():BarState{
     const status=front?'Extending start':plural(n,'stop')
     return {key:'draw',label:'Drawing a route',accent:color,body:chip(dot(color),r.name,status)+sep+
       action('undo','undo','Undo point',{key:modKey(),extra:undo.length?'':'disabled'})+
-      action('next-bend','bend','Bend next',{key:mac?'⌘ / Alt':'Ctrl / Alt',cls:nextBend?'on':'',extra:`aria-pressed="${nextBend}"`})+sep+
+      action('next-bend','bend','Bend next',{key:mac?'⌘ / Alt':'Ctrl / Alt',cls:nextBend?'on':'',extra:`aria-pressed="${nextBend}"`})+
+      action('angles','angles','45° lines',{cls:p.angles?'on':'',extra:`aria-pressed="${!!p.angles}"`})+sep+
       action('finish','check','Done',{key:'↵',cls:'primary'})}
   }
   if(tool==='bend'){
     const r=bendRoute?route(bendRoute):undefined
     return {key:'bend',label:'Bend route',accent:r&&lineColor(p,r),body:chip(icon('bend',16),'Bend route',r?esc(r.name):'Any line')+sep+action('cancel','check','Done',{key:'Esc',cls:'outline'})}
+  }
+  if(multi.size>1&&tool==='pointer'){
+    return {key:'multi',label:'Selection actions',body:chip(icon('select',16),plural(multi.size,'item')+' selected',selectionSummary())+sep+
+      action('multi-delete','trash','Delete')+sep+done}
   }
   const o=sel&&tool==='pointer'?resolve(p,{...sel,i:0}):undefined
   if(o){
@@ -247,7 +255,7 @@ function renderHeader(undoable:boolean,redoable:boolean){
 let handlesFor=''
 function extendHandles(r:Route,enter:boolean){
   const ids=r.stops
-  if(!ids.length)return ''
+  if(!ids.length||isLoop(r))return ''
   return [0,1].map(end=>{
     if(end&&ids.length<2&&r.stops.length)return ''
     const a=d.stops.get(end?ids.at(-1)!:ids[0]),b=d.stops.get(end?ids.at(-2)!:ids[1])
@@ -296,7 +304,7 @@ function draw(flash?:string){
   const bg=single()||!p.street.on?'':tileLayer(p,camera)
   const f=sel&&terrain(sel.id)
   svg.innerHTML=`<g transform="translate(${w/2} ${h/2}) scale(${z}) translate(${-center.x} ${-center.y})">
-    ${bg}<g id="terrain">${single()?'':scenery(p,true,showVertices?sel?.id:undefined)}</g>${p.dots?grid(p,camera):''}<g id="art">${artwork(p,v,d,sel,flash,true,tool==='bend'||tool==='line')}</g><g id="vehicles" pointer-events="none"></g><g id="draft" pointer-events="none"></g><g id="handles">${f&&showVertices&&f.visible&&!f.locked&&canEdit(p,'base')?vertices(f,z,corner):''}</g></g>`
+    ${bg}<g id="terrain">${single()?'':scenery(p,true,showVertices?sel?.id:undefined)}</g>${p.dots?grid(p,camera):''}<g id="art">${artwork(p,v,d,sel,flash,true,tool==='bend'||tool==='line')}</g><g id="multi" pointer-events="none">${single()?'':multiOverlay()}</g><g id="vehicles" pointer-events="none"></g><g id="draft" pointer-events="none"></g><g id="handles">${f&&showVertices&&f.visible&&!f.locked&&canEdit(p,'base')?vertices(f,z,corner):''}</g></g>`
   traffic(p,d,z)
   if(sel&&!f&&!single()&&tool==='pointer'&&canEdit(p,'labels'))labelHandle(sel.id)
   const picked=sel&&!single()&&tool==='pointer'&&canEdit(p,'transit')?resolve(p,{...sel,i:0}):undefined
@@ -377,7 +385,8 @@ function preview(q?:XY,flip=false,alt=false){
   }
   if(q&&(tool==='line'||tool==='stop')){
     const bend=tool==='line'&&(nextBend||alt)
-    const a=endStop(),b=(!bend&&nearStop(q))||gridPoint(q),color=tool==='line'&&route()?lineColor(p,route()!):'#6944ed'
+    const a=endStop(),near=!bend&&nearStop(q)
+    const b=near||(tool==='line'&&p.angles&&a?rayPoint(a,q,p.snap?p.grid:0):gridPoint(q)),color=tool==='line'&&route()?lineColor(p,route()!):'#6944ed'
     if(a&&tool==='line'){
       const style=modeStyle(p,route()!.mode),theme=themeFor(p),width=theme.width*style.width/100
       body+=`<path d="${rounded([a,...elbow(a,b,flip!==front),b],theme.radius)}" stroke="${color}" stroke-width="${width}" stroke-dasharray="${dashArray(style.pattern,width)}" fill="none" stroke-linecap="round" opacity=".55"/>`
@@ -393,7 +402,7 @@ function preview(q?:XY,flip=false,alt=false){
 function cancel(){
   closeEditor()
   shape=undefined;corner=-1;showVertices=true;pending=undefined;deferredPoints=[]
-  zoneDraft=undefined;sel=undefined;nextBend=false;bendRoute='';tool='pointer';front=false;closeMenu()
+  zoneDraft=undefined;sel=undefined;nextBend=false;bendRoute='';tool='pointer';front=false;closeMenu();multi.clear()
   document.body.classList.remove('opened')
 }
 function finish(){
@@ -467,7 +476,12 @@ function placeStop(q:XY,target:Selection|undefined,bend:boolean,reverse:boolean)
   if(tool==='stop'&&old){editStop(stop(old.id)!);return}
   const r=route()
   const segment=tool==='stop'?segmentAt(q,target?.kind==='route'?target.id:undefined):undefined
-  const point=old||gridPoint(segment?.pos||q)
+  // Clicking the far end of the route closes it into a loop.
+  if(tool==='line'&&r&&old&&!pending&&r.stops.length>2&&!r.loop&&old.id===(front?r.stops.at(-1):r.stops[0])){
+    checkpoint();r.loop=true;cancel();sel={kind:'route',id:r.id};toast('Loop closed');changed();return
+  }
+  const anchor=tool==='line'&&r&&p.angles?endStop():undefined
+  const point=old||(anchor?rayPoint(anchor,q,p.snap?p.grid:0):gridPoint(segment?.pos||q))
   const s=old||stopAt(point,'Stop '+(1+p.stops.filter(s=>!s.bend).length))
   if(!old&&bend&&tool==='line'){s.bend=true;s.name='Bend'}
   if(tool==='line'&&r){
@@ -611,7 +625,7 @@ function editRoute(exists?:Route){
   while(p.routes.some(r=>r.code===newRoute(n).code))n++
   const r=exists||newRoute(n)
   const display={...r,color:lineColor(p,r)}
-  const body=(exists?'':routeSample(p,display))+routeForm(display,themeFor(p))+(exists?serviceList(r):'')
+  const body=(exists?'':routeSample(p,display))+routeForm(display,themeFor(p))+(exists?routeTools(r)+serviceList(r):'')
   inspect(exists?'Route settings':'New route',body,{
     id:exists?.id,accent:exists?btn('bar-more','more','More route actions','','type="button" aria-haspopup="menu"',18):'',
     apply:(fd,t)=>{
@@ -621,6 +635,10 @@ function editRoute(exists?:Route){
       const name=val(fd,'name'),code=t.name==='name'&&r.autoCode?codeFrom(name)||r.code:val(fd,'code')
       if(code!==val(fd,'code'))inspector.querySelector<HTMLInputElement>('input[name=code]')!.value=code
       Object.assign(r,{name,code,mode:val(fd,'mode'),frequency:val(fd,'frequency'),days:fd.getAll('days'),hideCode:!fd.has('show')})
+      if(t.name==='loop'){
+        if(fd.has('loop')){r.loop=true;if(r.stops.length>3&&r.stops[0]===r.stops.at(-1))r.stops.pop()}
+        else delete r.loop
+      }
       syncCodeLink(r)
       inspector.querySelector('.mode-label .vehicle-icon')!.outerHTML=vehicleIcon(r.mode,color)
       if(!exists)inspector.querySelector('.sample')!.outerHTML=routeSample(p,{...r,color})
@@ -677,7 +695,7 @@ function editStop(s:Stop){
   inspect('Stop settings',field('Stop name','name',s.name)+service+`<hr><label class="checkline"><input type="checkbox" name="show" ${s.hidden?'':'checked'}>Show stop label</label>
   ${typeForm(s,(d.counts.get(s.id)||0)>1?15:14)}
   ${item('reset-label','reset','Reset label position')}${item('copy-label','copy','Duplicate label')}${actions}
-  ${nearby.length?item('make-bend','bend','Convert to bend'):''}`,{id:s.id,apply:fd=>{
+  ${nearby.length?item('make-bend','bend','Convert to bend'):''}${p.routes.some(r=>r.stops.includes(s.id))?stopTransfers(s):''}`,{id:s.id,apply:fd=>{
     if(s.hidden&&fd.has('show'))p.labels=true
     s.name=val(fd,'name');s.hidden=!fd.has('show');applyType(s,fd)
   }})
@@ -747,6 +765,7 @@ function owner(id:string):Group{
 }
 function edit(id:string){
   if(!editable(owner(id)))return
+  if(id==='legend'){legendSettings();return}
   const f=terrain(id)
   if(f&&!f.locked){editFeature(f);return}
   const r=route(id),z=chosenZone(id),s=stop(id),n=p.notes.find(k=>k.id===id)
@@ -756,6 +775,7 @@ function edit(id:string){
   if(n)editNote(n,n)
 }
 function remove(id:string){
+  if(id==='legend'){if(p.legend?.on)toggleLegend();return}
   const r=route(id)
   if(!obj(id)||!editable(owner(id))||terrain(id)?.locked)return
   closeEditor()
@@ -922,7 +942,7 @@ function viewControls(id:string){
     <input id="${id}" data-grid-size type="range" min="0" max="${gridSizes.length-1}" step="1">
     <div class="ticks" aria-hidden="true">${gridNames.map(()=>'<i></i>').join('')}</div>
     <div class="grid-ends" aria-hidden="true"><span>${gridNames[0]}</span><span>${gridNames.at(-1)}</span></div>`+
-    setting('dots','grid','Show grid',p.dots)+setting('snap','magnet','Snap to grid',p.snap)+'<hr>'+
+    setting('dots','grid','Show grid',p.dots)+setting('snap','magnet','Snap to grid',p.snap)+setting('angles','angles','Draw lines at 45°',!!p.angles)+'<hr>'+
     setting('vehicles','Bus','Animated vehicles',moving(p))
 }
 // Keep the lower-right controls mounted during redraws so a drag keeps its pointer and focus.
@@ -946,7 +966,7 @@ function syncGrid(){
     field.setAttribute('aria-valuetext',name)
   }
   for(const label of document.querySelectorAll('[data-grid-name]'))if(label.textContent!==name)label.textContent=name
-  const states={dots:p.dots,snap:p.snap,labels:p.labels,codes:p.codes,vehicles:moving(p),street:p.street.on}
+  const states={dots:p.dots,snap:p.snap,labels:p.labels,codes:p.codes,vehicles:moving(p),street:p.street.on,legend:!!p.legend?.on,angles:!!p.angles}
   for(const [key,on] of Object.entries(states)){
     for(const button of document.querySelectorAll(`.switch[data-act="${key}"]`))button.setAttribute('aria-checked',String(on))
   }
@@ -1055,7 +1075,7 @@ document.addEventListener('click',e=>{
     case 'bar-more':barMenu(el,id);break
     case 'deselect':
       if(editor)backToList()
-      else{sel=undefined;corner=-1;render()}
+      else{sel=undefined;corner=-1;multi.clear();render()}
       break
     case 'code-link':{
       const k=route(id)||pending
@@ -1100,7 +1120,9 @@ document.addEventListener('click',e=>{
     case 'isolate':changeView(id);break
     case 'reset-scale':v.sx=v.sy=1;render();fitMap();break
     case 'show-stop':sel={kind:'stop',id};camera.center=d.stops.get(id)!;camera.scale=Math.max(base,camera.scale);draw(id);document.body.classList.remove('opened');break
-    case 'route-edit':case 'zone-edit':case 'route-more':case 'zone-more':edit(id);break
+    case 'route-edit':case 'zone-edit':case 'route-more':case 'zone-more':
+      if(act==='route-edit'&&multi.size>1){multi.clear()}
+      edit(id);break
     case 'route-eye':case 'zone-eye':{
       const q=r||z
       if(q){checkpoint();q.visible=!q.visible;changed()}break
@@ -1207,6 +1229,24 @@ document.addEventListener('click',e=>{
       changed();break
     case 'street-home':home();break
     case 'help':modal('Keyboard shortcuts',help,'',()=>{});break
+    case 'legend':toggleLegend();break
+    case 'legend-home':if(p.legend){checkpoint();Object.assign(p.legend,legendHome());changed()}break
+    case 'angles':checkpoint();p.angles=!p.angles;if(!p.angles)delete p.angles;changed();break
+    case 'straighten':if(r)runStraighten(r);break
+    case 'link-transfer':case 'unlink-transfer':if(stop(id)&&el.dataset.to)toggleTransfer(id,el.dataset.to);break
+    case 'multi-align-h':case 'multi-align-v':case 'multi-distribute':arrange(act);break
+    case 'multi-merge':mergeStops(picked().stops.filter(s=>!s.bend));break
+    case 'multi-delete':deleteSelection();break
+    case 'multi-show':case 'multi-hide':{
+      const g=picked();checkpoint();g.routes.forEach(k=>k.visible=act==='multi-show');changed();break
+    }
+    case 'multi-lock':case 'multi-hide-shapes':{
+      const g=picked();checkpoint()
+      g.features.forEach(f=>act==='multi-lock'?f.locked=true:f.visible=false)
+      for(const f of g.features)multi.delete(f.id)
+      changed();if(multi.size>1)swapPanel(openMulti);else afterMulti()
+      break
+    }
   }
 })
 document.addEventListener('input',e=>{
@@ -1220,6 +1260,7 @@ document.addEventListener('input',e=>{
     setService(r,s.id,t.checked)
     changed(s.id)
   }
+  if(t.dataset.swap&&inspector.dataset.id){toggleSwap(inspector.dataset.id,t.dataset.swap);return}
   if(t.hasAttribute('data-grid-size')){
     if(!t.dataset.adjusting){checkpoint();t.dataset.adjusting='true'}
     p.grid=gridSizes[Number(t.value)];changed()
@@ -1268,7 +1309,7 @@ function insertBend(q:XY,t?:Target,dest?:XY){
   const seg=segmentAt(q,bendRoute||(t?.kind==='route'?t.id:undefined))
   if(!seg||length(minus(seg.pos,q))*camera.scale>Math.max(17,14*camera.scale))return
   const pos=gridPoint(dest||seg.pos)
-  if(!dest&&[seg.index-1,seg.index].some(i=>length(minus(stop(seg.r.stops[i])!,pos))<.01)){
+  if(!dest&&[seg.index-1,seg.index%seg.r.stops.length].some(i=>length(minus(stop(seg.r.stops[i])!,pos))<.01)){
     toast('Choose a point between stops or drag the line');return
   }
   checkpoint()
@@ -1279,7 +1320,7 @@ function insertBend(q:XY,t?:Target,dest?:XY){
   return s
 }
 type Target=Selection & {i:number}
-type Drag={start:XY,client:XY,center:XY,moving:boolean,pan:boolean,target?:Target,original?:XY,stroke?:XY[]}
+type Drag={start:XY,client:XY,center:XY,moving:boolean,pan:boolean,target?:Target,original?:XY,stroke?:XY[],marquee?:boolean,group?:[XY,XY][]}
 let drag:Drag|undefined
 const fingers=new Map<number,XY>()
 let pinch=0
@@ -1306,6 +1347,7 @@ function dragPoint(t:Target):XY|undefined{
   if(kind==='vertex')return chosenZone(id)?.points[i]
   if(kind==='zoneLabel')return chosenZone(id)?.label
   if(kind==='badge')return badgeOffset(route(id)!,i,d)
+  if(kind==='legend')return p.legend
 }
 function addVertex(t:Target,q:XY){
   const f=terrain(t.id)!
@@ -1354,14 +1396,15 @@ function openContext(t:Target|undefined,x:number,y:number,keyboard=false){
   clearTimeout(pressTimer);drag=undefined;hideTip()
   const draft=drafting()
   const o=t&&!single()&&!draft?resolve(p,t):undefined
-  if(!o)t=undefined
+  const legendHit=t?.kind==='legend'&&!single()&&!draft
+  if(!o&&!legendHit)t=undefined
   // Select the item, as a click would, but keep the sidebar on the list until an action needs it.
-  if(t&&!editor?.submit){
+  if(o&&t&&!editor?.submit&&!multi.has(o.obj.id)){
     if(editor?.id&&editor.id!==o!.obj.id)closeEditor()
     sel=t;corner=t.kind==='corner'?t.i:-1
     render()
   }
-  const others=keyboard||draft||single()?[]:underPointer(x,y,o?.obj.id)
+  const others=keyboard||draft||single()||legendHit?[]:underPointer(x,y,o?.obj.id)
   const body=contextMenu(p,d,t,{single:single(),tool,draft,others})
   menu.className='ctx';menu.setAttribute('role','menu');menu.setAttribute('aria-label',o?'Item actions':'Map actions')
   menu.tabIndex=-1;menu.innerHTML=body
@@ -1409,6 +1452,239 @@ function addStopOnRoute(q:XY,id:string){
   insertOnRoutes(s,seg.pos,seg)
   editStop(s);changed(s.id)
 }
+// Multi-select: shift+click toggles an item, shift+drag selects an area.
+const groupKinds=new Set(['stop','label','route','badge','note','zone','zoneLabel','feature','geoLabel'])
+function selectable(t:Target){
+  if(!groupKinds.has(t.kind))return
+  const o=resolve(p,t)
+  if(!o||o.type==='feature'&&o.obj.locked)return
+  return o.obj.id
+}
+function picked(){
+  const ids=[...multi]
+  return {
+    stops:ids.map(stop).filter((s):s is Stop=>!!s),
+    routes:ids.map(id=>p.routes.find(r=>r.id===id)).filter((r):r is Route=>!!r),
+    notes:ids.map(id=>p.notes.find(n=>n.id===id)).filter((n):n is Note=>!!n),
+    zones:ids.map(chosenZone).filter((z):z is Zone=>!!z),
+    features:ids.map(terrain).filter((f):f is Feature=>!!f&&!f.locked)
+  }
+}
+function selectionSummary(){
+  const g=picked(),bends=g.stops.filter(s=>s.bend).length
+  return [[g.stops.length-bends,'stop'],[bends,'bend'],[g.routes.length,'route'],[g.notes.length,'label'],[g.zones.length,'zone'],[g.features.length,'shape']]
+    .filter(([n])=>n).map(([n,w])=>plural(n as number,w as string)).join(' · ')
+}
+function toggleMulti(id:string){
+  const current=sel&&selectable({...sel,i:0})
+  if(!multi.size&&current&&current!==id)multi.add(current)
+  if(multi.has(id))multi.delete(id);else multi.add(id)
+  afterMulti()
+}
+function afterMulti(){
+  if(multi.size>1){openMulti();return}
+  const only=[...multi][0]
+  multi.clear()
+  if(only)edit(only)
+  else if(editor)backToList()
+  else render()
+}
+function multiBody(){
+  const g=picked(),points=g.stops.length+g.notes.length,stations=g.stops.filter(s=>!s.bend).length
+  const same=<T,>(list:T[],f:(k:T)=>unknown)=>list.every(k=>f(k)===f(list[0]))?f(list[0]):undefined
+  let body=`<p class="hint">${esc(selectionSummary())}. Drag any of them to move them together.</p>`
+  if(points>1)body+=`<label>Arrange</label><div class="quick">${item('multi-align-h','align-h','Align horizontally')}${item('multi-align-v','align-v','Align vertically')}${points>2?item('multi-distribute','distribute','Distribute evenly'):''}</div>${stations>1?item('multi-merge','merge','Merge into one station'):''}`
+  if(g.routes.length){
+    const mode=same(g.routes,r=>r.mode) as string|undefined,freq=same(g.routes,r=>r.frequency) as string|undefined
+    body+=`<hr><label>Mode<select name="mmode">${mode?'':'<option value="" selected>Mixed</option>'}${options(modes,mode||'')}</select></label>
+      <label>Frequency (min)<input name="mfreq" type="number" min="1" max="1440" value="${esc(freq??'')}" placeholder="Mixed"></label>
+      <label>Days of service</label><div class="days">${week.map(day=>`<label><input type="checkbox" name="mdays" value="${day}" ${g.routes.every(r=>r.days.includes(day))?'checked':''}><span>${day}</span></label>`).join('')}</div>
+      <div class="quick">${item('multi-show','eye','Show routes')}${item('multi-hide','hide','Hide routes')}</div>`
+  }
+  if(g.notes.length){
+    const size=same(g.notes,n=>n.size) as number|undefined
+    body+=`<hr><div class="row typeRow"><label>Size<input name="msize" type="number" min="8" max="96" value="${size??''}" placeholder="Mixed"></label>
+      <label>Font<select name="mfont"><option value="" selected>Unchanged</option>${options(['Map default',...Object.keys(fonts)],'')}</select></label></div>`
+  }
+  if(g.features.length)body+=`<hr><div class="quick">${item('multi-lock','locked','Lock shapes')}${item('multi-hide-shapes','hide','Hide shapes')}</div>`
+  return body+'<hr>'+item('multi-delete','trash','Delete selection','data-danger="true"')
+}
+function openMulti(){
+  if(multi.size<2){multi.clear();return}
+  const keep=new Set(multi)
+  inspect(plural(keep.size,'item')+' selected','',{live:true,reopen:openMulti,back:()=>{multi.clear();render()},apply:(fd,t)=>{
+    const g=picked()
+    if(t.name==='mmode'&&t.value)g.routes.forEach(r=>r.mode=t.value)
+    if(t.name==='mfreq'&&t.value)g.routes.forEach(r=>r.frequency=t.value)
+    if(t.name==='mdays'){const days=fd.getAll('mdays').map(String);g.routes.forEach(r=>r.days=[...days])}
+    if(t.name==='msize'&&Number(t.value)>=8&&Number(t.value)<=96)g.notes.forEach(n=>n.size=Number(t.value))
+    if(t.name==='mfont'&&t.value)g.notes.forEach(n=>n.font=t.value==='Map default'?undefined:t.value as Font)
+  }})
+  multi=keep
+  inspector.querySelector('.panelBody')!.innerHTML=multiBody()
+  render()
+}
+function arrange(act:string){
+  const g=picked(),points:XY[]=[...g.stops,...g.notes]
+  if(points.length<2)return
+  checkpoint()
+  if(act==='multi-align-h'||act==='multi-align-v'){
+    const axis=act==='multi-align-h'?'y':'x',at=gridPoint(mean(points))[axis]
+    for(const q of points)q[axis]=at
+  }else{
+    const b=bounds(points),axis=b.w>=b.h?'x':'y'
+    const list=[...points].sort((u,w)=>u[axis]-w[axis]),a=pt(list[0].x,list[0].y),z=list.at(-1)!
+    list.forEach((q,i)=>Object.assign(q,plus(a,scale(minus(z,a),i/(list.length-1)))))
+  }
+  changed();swapPanel(openMulti)
+}
+// Merged stops become one station at their average position, served by every route that served any of them.
+function mergeStops(list:Stop[]){
+  const routesAt=(s:Stop)=>p.routes.filter(r=>r.stops.includes(s.id)).length
+  const keep=list.reduce((best,s)=>routesAt(s)>routesAt(best)?s:best)
+  const gone=new Set(list.filter(s=>s!==keep).map(s=>s.id))
+  checkpoint()
+  Object.assign(keep,gridPoint(mean(list)))
+  const swap=(id:string)=>gone.has(id)?keep.id:id
+  for(const r of p.routes){
+    r.stops=r.stops.map(swap).filter((id,i,a)=>!i||id!==a[i-1])
+    if(r.loop&&r.stops.length>1&&r.stops[0]===r.stops.at(-1))r.stops.pop()
+    if(r.skipped)r.skipped=[...new Set(r.skipped.map(swap))].filter(id=>r.stops.includes(id))
+  }
+  if(p.transfers){
+    p.transfers=p.transfers.map(([a,b])=>[swap(a),swap(b)] as [string,string])
+    p.transfers=p.transfers.filter(([a,b],i,all)=>a!==b&&all.findIndex(t=>swapKey(...t)===swapKey(a,b))===i)
+  }
+  p.stops=p.stops.filter(s=>!gone.has(s.id))
+  for(const id of gone)multi.delete(id)
+  changed(keep.id)
+  if(multi.size>1)swapPanel(openMulti);else{multi.clear();editStop(keep)}
+}
+function deleteSelection(){
+  const g=picked()
+  if(!multi.size)return
+  checkpoint()
+  for(const r of g.routes)removeRoute(p,r)
+  for(const s of g.stops)removeStop(p,s.id)
+  const ids=new Set(multi)
+  p.notes=p.notes.filter(n=>!ids.has(n.id));p.zones=p.zones.filter(z=>!ids.has(z.id))
+  p.features=p.features.filter(f=>f.locked||!ids.has(f.id))
+  multi.clear();sel=undefined
+  if(editor)closeEditor()
+  changed()
+}
+function collectGroup(){
+  const refs=new Set<XY>()
+  for(const id of multi){
+    const s=stop(id),r=p.routes.find(k=>k.id===id),n=p.notes.find(k=>k.id===id),z=chosenZone(id),f=terrain(id)
+    if(s)refs.add(s)
+    if(r)for(const k of r.stops)refs.add(stop(k)!)
+    if(n)refs.add(n)
+    if(z)z.points.forEach(q=>refs.add(q))
+    if(f&&!f.locked)f.points.forEach(q=>refs.add(q))
+  }
+  return [...refs].map(ref=>[ref,pt(ref.x,ref.y)] as [XY,XY])
+}
+function selectArea(a:XY,b:XY,add:boolean){
+  const x0=Math.min(a.x,b.x),x1=Math.max(a.x,b.x),y0=Math.min(a.y,b.y),y1=Math.max(a.y,b.y)
+  const inside=(q:XY)=>q.x>=x0&&q.x<=x1&&q.y>=y0&&q.y<=y1
+  if(!add)multi.clear()
+  if(canEdit(p,'transit'))for(const s of d.stops.values())if(inside(s)&&(s.bend||(d.counts.get(s.id)||0)>0))multi.add(s.id)
+  if(canEdit(p,'labels'))for(const n of p.notes)if(inside(n))multi.add(n.id)
+  if(canEdit(p,'zones'))for(const z of p.zones)if(z.visible&&z.points.every(inside))multi.add(z.id)
+  if(canEdit(p,'base'))for(const f of p.features)if(f.visible&&!f.locked&&f.points.every(inside))multi.add(f.id)
+  afterMulti()
+}
+function multiOverlay(){
+  if(multi.size<2)return ''
+  const c='#7550ef',u=1/camera.scale
+  let body=''
+  for(const id of multi){
+    const s=d.stops.get(id),track=d.tracks.get(id),n=p.notes.find(k=>k.id===id),z=chosenZone(id),f=terrain(id)
+    if(s)body+=`<circle cx="${s.x}" cy="${s.y}" r="16" fill="${c}" fill-opacity=".12" stroke="${c}" stroke-width="1.5" stroke-dasharray="4 3"/>`
+    else if(track)body+=`<path d="M${track.map(coord).join('L')}" fill="none" stroke="${c}" stroke-opacity=".24" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>`
+    else if(n){
+      const w=n.symbol?n.size*2.6:n.text.length*n.size*.56+12,h=n.symbol?n.size*2.6:n.size+10,cy=n.symbol?n.y:n.y-n.size*.35
+      body+=`<rect x="${n.x-w/2}" y="${cy-h/2}" width="${w}" height="${h}" rx="6" fill="${c}" fill-opacity=".1" stroke="${c}" stroke-width="${1.5*u}" stroke-dasharray="${4*u} ${3*u}"/>`
+    }
+    else if(z||f){
+      const pts=(z||f)!.points.map(coord).join(' '),area=z||f&&presets[f.kind].area
+      body+=`<${area?'polygon':'polyline'} points="${pts}" fill="none" stroke="${c}" stroke-width="${3*u}" stroke-dasharray="${6*u} ${4*u}"/>`
+    }
+  }
+  return body
+}
+// Legend: drawn on the map and in exports, moved by dragging.
+function legendHome(){
+  const pts=[...d.stops.values()].filter(s=>!s.bend)
+  if(!pts.length)return pt(camera.center.x-120,camera.center.y)
+  const b=bounds(pts)
+  return pt(b.x,b.y+b.h+70)
+}
+function toggleLegend(){
+  checkpoint()
+  if(!p.legend)p.legend={on:true,...legendHome()}
+  else p.legend.on=!p.legend.on
+  if(!p.legend.on&&editor?.reopen===legendSettings)backToList()
+  changed()
+}
+function legendSettings(){
+  const l=p.legend
+  if(!l)return
+  const check=(name:string,label:string,on:boolean)=>`<label class="checkline"><input type="checkbox" name="${name}" ${on?'checked':''}>${label}</label>`
+  inspect('Legend',`<label>Title<input name="title" value="${esc(l.title??'Legend')}" maxlength="60" autocomplete="off" placeholder="No title"></label>
+    ${check('byMode','Group routes by mode',l.byMode!==false)}${check('symbols','Show station symbols',l.symbols!==false)}${check('zones','Show service zones',l.zones!==false)}
+    <p class="hint">Drag the legend on the map to move it. It is included in exports.</p><hr>
+    ${item('legend-home','reset','Move below the map')}${item('legend','hide','Hide legend')}`,{live:true,reopen:legendSettings,apply:fd=>{
+    l.title=val(fd,'title');l.byMode=fd.has('byMode');l.symbols=fd.has('symbols');l.zones=fd.has('zones')
+  }})
+}
+// Route tools: straighten, loop, lane order.
+function runStraighten(r:Route){
+  if(!editable('transit'))return
+  checkpoint()
+  const n=straighten(p,r,p.snap?p.grid:0)
+  if(!n){undo.pop();toast('Already straight');return}
+  toast('Straightened '+plural(n,'point'));refresh(r.id);changed()
+}
+function toggleLoop(r:Route){
+  checkpoint()
+  if(r.loop)delete r.loop
+  else{
+    r.loop=true
+    if(r.stops.length>3&&r.stops[0]===r.stops.at(-1))r.stops.pop()
+  }
+  refresh(r.id);changed()
+}
+function toggleSwap(a:string,b:string){
+  checkpoint()
+  const key=swapKey(a,b),list=p.laneSwaps??=[]
+  const i=list.indexOf(key)
+  if(i<0)list.push(key);else list.splice(i,1)
+  if(!list.length)delete p.laneSwaps
+  changed()
+}
+function toggleTransfer(a:string,b:string){
+  if(!editable('transit'))return
+  checkpoint()
+  const list=p.transfers??=[]
+  const i=list.findIndex(t=>swapKey(...t)===swapKey(a,b))
+  if(i<0)list.push([a,b]);else list.splice(i,1)
+  if(!list.length)delete p.transfers
+  dropTransfers(p);refresh(a);changed(a)
+}
+function routeTools(r:Route){
+  const partners=lanePartners(p,d,r)
+  const lanes=partners.length?`<label>Lane order</label><p class="hint">Where routes share a corridor, swap which side each one runs on.</p>`+
+    partners.map(k=>`<label class="checkline"><input type="checkbox" data-swap="${k.id}" ${p.laneSwaps?.includes(swapKey(r.id,k.id))?'checked':''}>Swap lanes with ${esc(k.name)}</label>`).join(''):''
+  return `<hr><div class="quick">${item('straighten','straighten','Straighten route',r.stops.length<2?'disabled':'')}</div>${lanes}`
+}
+function stopTransfers(s:Stop){
+  const {linked,near}=transferOptions(p,s)
+  if(!linked.length&&!near.length)return ''
+  return '<hr><label>Walking transfers</label>'+linked.map(k=>item('unlink-transfer','unlink','Remove transfer to '+k.name,`data-to="${k.id}"`)).join('')+
+    near.map(k=>item('link-transfer','transfer','Add transfer to '+k.name,`data-to="${k.id}"`)).join('')
+}
 function reorder(f:Feature,to:string){
   const i=p.features.indexOf(f),j={front:0,forward:i-1,backward:i+1,back:p.features.length-1}[to]
   if(j===undefined||j<0||j>=p.features.length||j===i)return
@@ -1446,6 +1722,10 @@ function contextAction(act:string,el:HTMLElement,keyboard:boolean){
     case 'ctx-add-bend':
       if(editable('transit')&&insertBend(c.q,{kind:'route',id,i:0}))changed()
       break
+    case 'ctx-loop':if(r&&editable('transit'))toggleLoop(r);break
+    case 'ctx-straighten':if(r)runStraighten(r);break
+    case 'ctx-swap':if(r&&el.dataset.with)toggleSwap(r.id,el.dataset.with);break
+    case 'ctx-legend-reset':if(p.legend){checkpoint();Object.assign(p.legend,legendHome());changed()}break
     case 'ctx-hide-badge':if(r){checkpoint();r.hideCode=true;refresh(id);changed()}break
     case 'ctx-reset-badge':if(r){checkpoint();r.badges[i]=pt();changed()}break
     case 'ctx-stop-label':
@@ -1502,9 +1782,13 @@ svg.addEventListener('pointerdown',e=>{
   fingers.set(e.pointerId,client)
   if(fingers.size>=2){pinch=fingerGap();drag=undefined;return}
   const target=pick(e)
-  const original=target&&dragPoint(target)
-  const pan=e.button===1||space||single()||tool==='pointer'&&(!original||!!editor?.submit)
-  drag={start:place(e),client,center:camera.center,moving:false,pan,target,original:original&&pt(original.x,original.y)}
+  // Dragging any selected item moves the whole selection.
+  const member=tool==='pointer'&&target&&multi.size>1&&!e.shiftKey&&!single()?selectable(target):undefined
+  const grouped=!!member&&multi.has(member)
+  const original=grouped?place(e):target&&dragPoint(target)
+  const marquee=e.shiftKey&&e.button===0&&tool==='pointer'&&!target&&!space&&!single()
+  const pan=!marquee&&(e.button===1||space||single()||tool==='pointer'&&(!original||!!editor?.submit))
+  drag={start:place(e),client,center:camera.center,moving:false,pan,target,original:original&&pt(original.x,original.y),marquee,group:grouped?collectGroup():undefined}
   // Press and hold stands in for a right-click on touch screens.
   if(e.pointerType!=='mouse')pressTimer=window.setTimeout(()=>{
     if(!drag||drag.moving||fingers.size!==1)return
@@ -1526,7 +1810,8 @@ svg.addEventListener('pointermove',e=>{
   const t=drag.target
   clearTimeout(pressTimer)
   if(!drag.moving){
-    if(!drag.pan&&tool==='pointer'&&t&&drag.original){
+    if(drag.group)checkpoint()
+    else if(!drag.pan&&tool==='pointer'&&t&&drag.original){
       if(editor?.id&&editor.id!==t.id)closeEditor()
       checkpoint();sel=t
       if(t.kind==='midpoint')drag.original=addVertex(t,drag.start)
@@ -1550,8 +1835,17 @@ svg.addEventListener('pointermove',e=>{
     if(length(minus(q,drag.stroke.at(-1)!))*camera.scale>=3)drag.stroke.push(q)
     previewStroke(drag.stroke);return
   }
+  if(drag.marquee){
+    const a=drag.start,u=1/camera.scale
+    $('draft').innerHTML=`<rect x="${Math.min(a.x,q.x)}" y="${Math.min(a.y,q.y)}" width="${Math.abs(q.x-a.x)}" height="${Math.abs(q.y-a.y)}" fill="#7550ef" fill-opacity=".08" stroke="#7550ef" stroke-width="${1.5*u}" stroke-dasharray="${5*u} ${4*u}"/>`
+    return
+  }
   if(drag.pan){
     camera.center=minus(drag.center,scale(delta,1/camera.scale));draw();svg.dataset.tool='drag'
+  }else if(drag.group){
+    const step=snap(minus(q,drag.start),p.snap?p.grid:0)
+    for(const [ref,from] of drag.group)Object.assign(ref,plus(from,step))
+    draw()
   }else if(tool==='bend'&&drag.target){
     Object.assign(stop(drag.target.id)!,gridPoint(q));draw()
   }else if(tool==='pointer'&&t&&drag.original){
@@ -1584,6 +1878,11 @@ svg.addEventListener('pointerup',e=>{
   if(!prev)return
   const t=prev.target
   svg.dataset.tool=space?'pan':tool
+  if(prev.marquee){
+    $('draft').innerHTML=''
+    if(prev.moving)selectArea(prev.start,place(e),e.ctrlKey||e.metaKey)
+    return
+  }
   if(prev.moving&&prev.pan)return
   if(prev.stroke){prev.stroke.push(place(e));commitStroke(prev.stroke);return}
   if(prev.moving&&(tool==='pointer'||tool==='bend')){changed(t?.kind==='stop'?t.id:undefined);return}
@@ -1593,18 +1892,22 @@ svg.addEventListener('pointerup',e=>{
     sel=t;draw(t?.id);return
   }
   switch(tool){
-    case 'pointer':
+    case 'pointer':{
       if(editor?.submit)break
+      const member=e.shiftKey&&t?selectable(t):undefined
+      if(member){toggleMulti(member);break}
       if(t?.kind==='extend'){const k=route(t.id);if(k)extend(k,t.i===0);break}
       if(t?.kind==='corner'||t?.kind==='midpoint'){
         if(t.kind==='midpoint'){checkpoint();addVertex(t,q);changed()}
         else {corner=t.i;draw()}
       }
       else if(t&&editor?.id===t.id)document.body.classList.add('opened')
-      else if(t)edit(t.id)
+      else if(t){multi.clear();edit(t.id)}
+      else if(multi.size){multi.clear();if(editor)backToList();else render()}
       else if(editor?.id)backToList()
       else{sel=undefined;draw();resetPanel()}
       break
+    }
     case 'landmark':editNote(gridPoint(q),undefined,true);break
     case 'bend':{
       if(t?.kind==='stop'&&stop(t.id)?.bend)editStop(stop(t.id)!)
@@ -1680,6 +1983,7 @@ window.addEventListener('keydown',e=>{
   if(key==='delete'||key==='backspace'){
     e.preventDefault()
     if(tool==='line'||tool==='zone'||tool==='terrain')historyChange(true)
+    else if(multi.size>1&&!single())deleteSelection()
     else if(sel&&terrain(sel.id)&&corner>=0)dropVertex(terrain(sel.id)!) 
     else if(sel&&!single()){closeMenu();remove(sel.id)}
     return

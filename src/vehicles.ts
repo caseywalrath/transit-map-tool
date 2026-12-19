@@ -25,6 +25,7 @@ type Ride={start:number,reverse:boolean,part:{path:SVGPathElement,len:number}[],
 type Slot={route:Route,due:number,departure?:number,turns:number,ride?:Ride}
 let slots:Slot[]=[],project='',last=0,clock=0,frame=0,zoom=1
 let host:SVGGElement,colors:Map<string,string>
+// A loop keeps circulating in one direction; other routes alternate.
 const interval=(route:Route)=>Math.max(1,Number(route.frequency)||10)*2
 function depart(s:Slot,progress=0){
   const id=s.route.id
@@ -37,7 +38,7 @@ function depart(s:Slot,progress=0){
   node.dataset.vehicle=id;node.dataset.mode=s.route.mode
   node.setAttribute('opacity','0');host.appendChild(node)
   const prior=s.ride
-  s.ride={start:prior?.start??clock-progress*duration(distance),reverse:prior?.reverse??!!(s.turns%2),part,distance,node}
+  s.ride={start:prior?.start??clock-progress*duration(distance),reverse:prior?.reverse??(!s.route.loop&&!!(s.turns%2)),part,distance,node}
   if(!prior){
     s.turns++
     s.departure=s.ride.start;s.due=s.departure+interval(s.route)

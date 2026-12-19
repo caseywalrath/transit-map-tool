@@ -8,7 +8,7 @@ export type Stop = XY & Lettering & {id:string, name:string, label:XY, hidden?:b
 export type Route = {
   id:string, code:string, name:string, color:string, mode:string, days:string[], frequency:string,
   visible:boolean, stops:string[], badges:[XY,XY], hideCode?:boolean, skipped?:string[], customColor?:boolean,
-  autoCode?:boolean
+  autoCode?:boolean, loop?:boolean
 }
 export type Zone = Lettering & {id:string, name:string, type:string, color:string, points:XY[], visible:boolean, label:XY}
 export type Note = XY & Lettering & {id:string, text:string, size:number, color:string, symbol?:Landmark, hidden?:boolean}
@@ -18,6 +18,14 @@ export type Project = {
   grid:number, dots:boolean, snap:boolean, labels:boolean, codes:boolean, scenery:boolean, street:Street, style?:string,
   features:Feature[],locked?:Group[],hidden?:Group[],vehicles?:boolean,dark?:boolean,mods?:StyleMods,savedMods?:Record<string,StyleMods>
   modeHierarchy?:boolean,modeStyles?:Record<string,ModeStyle>
+  legend?:Legend, transfers?:[string,string][], laneSwaps?:string[], angles?:boolean
+}
+export type Legend={on:boolean,x:number,y:number,title?:string,byMode?:boolean,symbols?:boolean,zones?:boolean}
+// A lane swap applies wherever two routes share a corridor; the key is order independent.
+export const swapKey=(a:string,b:string)=>[a,b].sort().join('|')
+export function dropTransfers(p:Project){
+  const ids=new Set(p.stops.map(s=>s.id))
+  if(p.transfers)p.transfers=p.transfers.filter(([a,b])=>a!==b&&ids.has(a)&&ids.has(b))
 }
 export type Settings = {view:'network'|'route', routeId:string, layout:'drawn'|'horizontal'|'vertical', sx:number, sy:number}
 export const modes = ['Rail','Light rail','Bus','BRT','Subway','Tram','Ferry','Other']
@@ -148,6 +156,7 @@ export function removeRoute(p:Project,r:Route){
   const ids=new Set(r.stops)
   for(const k of p.routes)for(const id of k.stops)ids.delete(id)
   p.stops=p.stops.filter(s=>!ids.has(s.id))
+  dropTransfers(p)
 }
 export function removeStop(p:Project,id:string){
   p.stops=p.stops.filter(s=>s.id!==id)
@@ -155,6 +164,7 @@ export function removeStop(p:Project,id:string){
     r.stops=r.stops.filter(v=>v!==id)
     if(r.skipped)setService(r,id,true)
   }
+  dropTransfers(p)
 }
 export function bounds(pts:XY[]){
   const xs=pts.map(p=>p.x),ys=pts.map(p=>p.y)
@@ -185,5 +195,9 @@ export function isProject(v:Project):boolean{
     v.zones.every(z=>lettering(z)&&id(z.id)&&str(z.name)&&str(z.type)&&color(z.color)&&z.points.length>=3&&z.points.every(pos)&&pos(z.label))&&
     v.notes.every(n=>lettering(n)&&id(n.id)&&pos(n)&&str(n.text)&&Number.isFinite(n.size)&&color(n.color)&&
       (n.symbol===undefined||landmarks.includes(n.symbol)))&&
+    (v.legend===undefined||!!v.legend&&pos(v.legend)&&typeof v.legend.on==='boolean'&&(v.legend.title===undefined||str(v.legend.title)))&&
+    (v.transfers===undefined||Array.isArray(v.transfers)&&v.transfers.every(t=>Array.isArray(t)&&t.length===2&&t.every(i=>ids.has(i))))&&
+    (v.laneSwaps===undefined||Array.isArray(v.laneSwaps)&&v.laneSwaps.every(str))&&
+    v.routes.every(r=>r.loop===undefined||typeof r.loop==='boolean')&&
     [v.street.lat,v.street.lon,v.street.z,v.street.opacity].every(Number.isFinite)
 }

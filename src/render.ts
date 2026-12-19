@@ -1,8 +1,8 @@
 import {Plane,Hospital,GraduationCap,Landmark,Trees,Trophy,Ship,SquareParking,ShoppingBag,Hotel,BookOpen,Star} from 'lucide'
-import {themeFor,fonts,mix,dashArray,type Landmark as SymbolName,type MapTheme as Theme} from './styles.ts'
+import {themeFor,fonts,mix,dashArray,modeStyle,type Landmark as SymbolName,type MapTheme as Theme} from './styles.ts'
 import {normal,laneOffset,pointKey,type Band} from './corridors.ts'
 import {type Lettering,type Note,type Stop,type XY,type Project,type Settings,type Route,pt,plus,minus,mean,scale,length,unit,textColor,clamp,anchorFor} from './model.ts'
-import {type Drawing,badgeWidth,rounded,coord,world} from './geometry.ts'
+import {type Drawing,badgeWidth,rounded,coord,world,isLoop} from './geometry.ts'
 declare const FONT_DATA:string
 export const fontFace=`@font-face{font-family:DM;src:url("data:font/woff2;base64,${FONT_DATA}") format("woff2");font-weight:100 1000;font-style:normal}`
 export const esc=(v:unknown)=>String(v).replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]!))
@@ -190,7 +190,7 @@ export function artwork(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:str
     if(!p.codes||r.hideCode)continue
     const ends=[r.stops[0],r.stops.at(-1)]
     ends.forEach((id,i)=>{
-      if(!id||!d.stops.get(id)||(i===1&&id===ends[0]))return
+      if(!id||!d.stops.get(id)||(i===1&&(id===ends[0]||isLoop(r))))return
       const pos=plus(d.stops.get(id)!,badgeOffset(r,i,d))
       const w=badgeWidth(r)
       codes+=`<g ${data('badge',r.id,i)} transform="${at(pos)} scale(${d.sizes.get(r.id+':'+i)||1})">
@@ -198,6 +198,15 @@ export function artwork(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:str
         <text fill="${textColor(color)}" font-family="${fonts[theme.font]}" font-size="15" font-weight="850" text-anchor="middle" dy=".35em">${esc(r.code)}</text>
       </g>`
     })
+  }
+  // A walking transfer joins two stations with a hollow bar, and each end
+  // becomes an interchange marker.
+  const linked=new Set<string>()
+  if(show('transit')&&!d.single)for(const [a,b] of p.transfers||[]){
+    const u=d.stops.get(a),w=d.stops.get(b)
+    if(!u||!w||!d.counts.get(a)||!d.counts.get(b))continue
+    linked.add(a);linked.add(b)
+    stops+=transferBar(u,w,theme)
   }
   if(show('transit'))for(const s of d.stops.values()){
     if(s.bend){
@@ -207,7 +216,7 @@ export function artwork(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:str
     }
     const count=d.counts.get(s.id)
     if(count===0&&!(edit&&!d.single&&sel?.id===s.id))continue
-    const multi=(count||0)>1
+    const multi=(count||0)>1||linked.has(s.id)
     const band=d.bands.get(pointKey(s)),served=d.service.get(s.id)||new Set<string>()
     const color=colors.get([...served][0])||theme.ink
     stops+=`<g ${data('stop',s.id)} transform="${at(s)}">
@@ -221,7 +230,58 @@ export function artwork(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:str
     texts+=`<text class="label" ${data('label',s.id)} transform="${at(plus(s,delta))}${h?' rotate(-42)':''}" dy=".34em" text-anchor="${anchor}" fill="${theme.ink}" ${typeface(s,theme,multi?15:14,multi?780:theme.weight)} stroke="${theme.paper}" stroke-opacity=".86" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${esc(s.name)}</text>`
     if(!d.single&&p.codes&&d.passes.has(s.id))texts+=serviceCodes(s,d,served,plus(s,delta),anchor)
   }
-  return layer('zones',zones)+layer('transit',hits+paths+stops)+layer('labels',texts+codes)+handles
+  const key=!d.single&&p.legend?.on?legend(p,d,theme,linked.size>0):''
+  return layer('zones',zones)+layer('transit',hits+paths+stops)+layer('labels',texts+codes+key)+handles
+}
+export function transferBar(a:XY,b:XY,style:Theme){
+  const line=`M${coord(a)}L${coord(b)}`
+  return `<g pointer-events="none" stroke-linecap="round"><path d="${line}" stroke="${style.ink}" stroke-width="9"/><path d="${line}" stroke="${style.dark?style.paper:'white'}" stroke-width="3.6"/></g>`
+}
+// Rough text width, enough to size the legend box around its rows.
+const textWidth=(text:string,size:number)=>text.length*size*.56
+// The legend lists what is drawn: routes (grouped by mode when there are
+// several), the station symbols in use and the visible zones.
+export function legend(p:Project,d:Drawing,style:Theme,transfers:boolean){
+  const l=p.legend!,font=fonts[style.font],ink=style.ink,muted=mix(ink,style.paper,.42)
+  const fill=style.dark?style.paper:'white'
+  const routes=d.routes.filter(r=>r.stops.length>1)
+  const modes=[...new Set(routes.map(r=>r.mode))]
+  const grouped=l.byMode!==false&&modes.length>1
+  const rows:{h:number,w:number,draw:(y:number)=>string}[]=[]
+  const heading=(text:string)=>rows.push({h:24,w:textWidth(text,11)+4,draw:y=>`<text x="0" y="${y+16}" font-size="11" font-weight="800" letter-spacing=".06em" fill="${muted}">${esc(text.toUpperCase())}</text>`})
+  const row=(mark:string,text:string)=>rows.push({h:27,w:66+textWidth(text,13.5),draw:y=>`<g transform="translate(0 ${y+13.5})">${mark}<text x="66" dy=".35em" font-size="13.5" font-weight="560" fill="${ink}">${esc(text)}</text></g>`})
+  const routeRow=(r:Route)=>{
+    const color=d.colors.get(r.id)!,m=modeStyle(p,r.mode),width=Math.min(style.width*m.width/100,9)
+    const w=Math.min(badgeWidth(r)*.74,34)
+    row(`<rect x="0" y="-9.5" width="${w}" height="19" rx="${Math.min(style.badge,6)}" fill="${color}"/><text x="${w/2}" dy=".35em" text-anchor="middle" font-size="11.5" font-weight="850" fill="${textColor(color)}">${esc(r.code)}</text>`+
+      `<path d="M${w+7} 0H52" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-dasharray="${dashArray(m.pattern,width)}"/>`,r.name)
+  }
+  if(grouped)for(const mode of modes){heading(mode);routes.filter(r=>r.mode===mode).forEach(routeRow)}
+  else{if(routes.length)heading('Routes');routes.forEach(routeRow)}
+  if(l.symbols!==false&&routes.length){
+    heading('Stations')
+    const counts=[...d.counts.values()]
+    const first=d.colors.get(routes[0].id)!,w=Math.min(style.width,9)
+    row(`<path d="M6 0H50" stroke="${first}" stroke-width="${w}" stroke-linecap="round"/><g transform="translate(28 0)">${stopSymbol(style,first)}</g>`,'Stop')
+    if(counts.some(n=>n>1)||transfers)row(`<g transform="translate(28 0)"><circle r="8.5" fill="${fill}" stroke="${ink}" stroke-width="3"/><circle r="3.2" fill="${ink}"/></g>`,'Interchange')
+    if(transfers)row(`<g transform="translate(0 0)">${transferBar(pt(14,0),pt(42,0),style)}<circle cx="11" r="6.5" fill="${fill}" stroke="${ink}" stroke-width="2.6"/><circle cx="45" r="6.5" fill="${fill}" stroke="${ink}" stroke-width="2.6"/></g>`,'Walking transfer')
+    if(d.passes.size)row(`<path d="M6 0H50" stroke="${muted}" stroke-width="5" stroke-linecap="round"/><rect x="22.5" y="-8" width="11" height="16" rx="5.5" fill="${fill}" stroke="${ink}" stroke-width="2"/>`,'Some routes pass without stopping')
+  }
+  const zones=l.zones===false||p.hidden?.includes('zones')?[]:p.zones.filter(z=>z.visible)
+  if(zones.length){
+    heading('Service zones')
+    for(const z of zones)row(`<rect x="6" y="-9" width="44" height="18" rx="3" fill="${z.color}" fill-opacity=".14" stroke="${z.color}" stroke-width="2" stroke-dasharray="5 4"/>`,z.name)
+  }
+  const title=l.title??'Legend'
+  const pad=16,head=title?32:4
+  const width=Math.max(170,textWidth(title,16)+8,...rows.map(r=>r.w))+pad*2
+  let y=head+pad-6,body=''
+  for(const r of rows){body+=r.draw(y);y+=r.h}
+  const height=y+pad-4
+  return `<g data-kind="legend" data-id="legend" transform="${at(l)}" font-family="${font}">
+    <rect width="${width}" height="${height}" rx="10" fill="${fill}" fill-opacity=".96" stroke="${mix(ink,style.paper,.75)}" stroke-width="1.5"/>
+    ${title?`<text x="${pad}" y="${pad+15}" font-size="16" font-weight="800" fill="${ink}">${esc(title)}</text>`:''}
+    <g transform="translate(${pad} 0)">${body}</g></g>`
 }
 export function grid(p:Project,cam:Camera){
   const g=p.grid*(cam.scale*p.grid<8?4:1)
