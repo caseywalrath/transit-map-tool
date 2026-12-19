@@ -229,7 +229,7 @@ export function styleCards(p:Project,network=false,vehicles=false){
 }
 export const help=`<div class="shortcuts">${Object.values(tools).map(([name,key])=>`<div>${name}<kbd>${key}</kbd></div>`).join('')}
 <div>Pan with any tool<kbd>Space + drag</kbd></div><div>Zoom<kbd>Scroll</kbd></div><div>Fit map<kbd>0</kbd></div><div>Finish drawing<kbd>Enter</kbd></div><div>Exit tool<kbd>Esc</kbd></div>
-<div>Draw a bend<kbd>${/Mac|iPhone|iPad/.test(navigator.platform)?'Cmd':'Ctrl'} or Alt + click</kbd></div><div>Flip the bend<kbd>Shift</kbd></div><div>Draw a route freehand<kbd>Drag</kbd></div><div>Undo / redo<kbd>Ctrl Z / Ctrl Y</kbd></div>
+<div>Add a bend to a route<kbd>Double-click the line</kbd></div><div>Draw a bend<kbd>${/Mac|iPhone|iPad/.test(navigator.platform)?'Cmd':'Ctrl'} or Alt + click</kbd></div><div>Flip the bend<kbd>Shift</kbd></div><div>Draw a route freehand<kbd>Drag</kbd></div><div>Undo / redo<kbd>Ctrl Z / Ctrl Y</kbd></div>
 <div>Select several items<kbd>Shift + click</kbd></div><div>Select an area<kbd>Shift + drag</kbd></div>
 <div>Item and map actions<kbd>Right-click</kbd></div><div>Actions for the selection<kbd>Shift F10</kbd></div><div>Save on this device<kbd>Ctrl S</kbd></div></div>
 <p>The bar at the top changes with the selection: select a route, stop, zone or label to see its actions there. Click an item to select it, then drag to move it. Drag elsewhere to pan. Hold Space to pan over a selection. Drag a segment with Bend route to shape it. Select a label and drag its corner to resize. Right-click, or press and hold on touch screens, for actions on an item or the map.</p>`

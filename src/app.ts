@@ -2287,7 +2287,12 @@ svg.addEventListener('pointerup',e=>{
   }
 })
 svg.addEventListener('dblclick',e=>{
+  const t=pick(e)
   if(tool==='line'||tool==='zone'||tool==='terrain')finish()
+  else if((tool==='pointer'||tool==='bend')&&t?.kind==='route'&&!single()&&!space&&editable('transit')){
+    // Double-clicking a route adds a bend where it was clicked.
+    if(insertBend(place(e),t))changed()
+  }
   else if(editor?.id&&tool==='pointer'&&!single()){
     const field=inspector.querySelector<HTMLInputElement>(terrain(editor.id)?'[name=text]':'[name=name]')
     field?.focus({preventScroll:true});field?.select();mirrorCaret()
