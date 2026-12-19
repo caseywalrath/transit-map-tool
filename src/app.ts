@@ -337,6 +337,9 @@ function render(flash?:string){
   if(tool==='landmark')guide='Click to place a landmark'
   if(tool==='erase')guide='Click an item to erase'
   if(streetAdjust)guide='Drag to move the street map. Scroll or pinch to zoom it. Hold Space to move your view.'
+  // Touch screens tap rather than click and have no Shift or Enter; phones also name the tool, as their bar shows icons alone.
+  if(guide&&matchMedia('(pointer:coarse)').matches)guide=forTouch(guide)
+  if(guide&&phone()&&tool!=='pointer'&&tool!=='terrain'&&!streetAdjust)guide=`<span><b>${tools[tool][0]}</b> ${guide}</span>`
   // Before a route or zone has its first point, the bar shows the tool pressed and the guide offers the exit.
   const drawing=tool==='line'&&!pending||tool==='zone'&&!!zoneDraft?.points.length||!!shape||tool==='bend'
   const custom=editor?.guide?.()
@@ -345,6 +348,8 @@ function render(flash?:string){
   draw(flash)
   resetPanel()
 }
+const forTouch=(s:string)=>s.replace(' Shift flips the bend.','').replace(' Press Enter to finish.',' Tap Finish when done.')
+  .replace('Scroll or pinch','Pinch').replace(' Hold Space to move your view.','').replace(/\bClick/g,'Tap').replace(/\bclick/g,'tap')
 // Zoom out, zoom in and fit, as map apps offer them; on a phone pinching replaces the first two.
 $('zoom').innerHTML=btn('out','minus','Zoom out  −')+btn('in','add','Zoom in  +')+sep+btn('fit','fit','Fit map  0')
 function draw(flash?:string){
@@ -491,7 +496,7 @@ function fling(speed:XY){
 }
 function gridPoint(q:XY){return snap(q,p.snap?p.grid:0)}
 function nearStop(q:XY){
-  return [...d.stops.values()].filter(s=>!s.bend).find(s=>length(minus(s,q))*camera.scale<13||length(minus(s,gridPoint(q)))<.01)
+  return [...d.stops.values()].filter(s=>!s.bend).find(s=>length(minus(s,q))*camera.scale<reach(13)||length(minus(s,gridPoint(q)))<.01)
 }
 function endStop(){
   const r=route()
@@ -522,7 +527,7 @@ function preview(q?:XY,flip=false,alt=false){
   }
   if(tool==='bend'&&q&&!drag){
     const segment=segmentAt(q,bendRoute)
-    if(segment&&length(minus(q,segment.pos))*camera.scale<18)body+=`<g transform="translate(${coord(gridPoint(segment.pos))})"><rect x="-5" y="-5" width="10" height="10" transform="rotate(45)" fill="white" stroke="#6745eb" stroke-width="2.5"/></g>`
+    if(segment&&length(minus(q,segment.pos))*camera.scale<reach(18))body+=`<g transform="translate(${coord(gridPoint(segment.pos))})"><rect x="-5" y="-5" width="10" height="10" transform="rotate(45)" fill="white" stroke="#6745eb" stroke-width="2.5"/></g>`
   }
   g.innerHTML=body
 }
@@ -573,7 +578,7 @@ function segmentAt(q:XY,id?:string){
     if(id&&id!==rid)continue
     for(const s of edges){
       const pos=nearest(q,s.a,s.b),dist=length(minus(pos,q))
-      if(dist<best&&(id||dist*camera.scale<13)){best=dist;match={r:s.r,index:s.index,pos}}
+      if(dist<best&&(id||dist*camera.scale<reach(13))){best=dist;match={r:s.r,index:s.index,pos}}
     }
   }
   return match
@@ -654,7 +659,7 @@ function commitStroke(stroke:XY[]){
   const r=route()
   if(!r)return
   // A stroke that starts at the first stop extends the start of the route.
-  const first=stop(r.stops[0]),last=stop(r.stops.at(-1)!),near=(s:Stop|undefined)=>!!s&&length(minus(s,stroke[0]))*camera.scale<16
+  const first=stop(r.stops[0]),last=stop(r.stops.at(-1)!),near=(s:Stop|undefined)=>!!s&&length(minus(s,stroke[0]))*camera.scale<reach(16)
   if(r.stops.length>1&&near(first)&&!near(last))front=true
   else if(near(last))front=false
   const tolerance=Math.max(10/camera.scale,p.snap?p.grid/2:0)
@@ -1511,7 +1516,7 @@ function exportDialog(){
     <label>Image resolution<select name="resolution"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select></label>
     <label class="checkline"><input type="checkbox" name="transparent">Transparent background (SVG, PNG)</label>
     ${p.scenery&&p.features.length&&!single()?'<label class="checkline"><input type="checkbox" name="scenery" checked>Include basemap</label>':''}`,'Export',async fd=>{
-      try{await exportMap(p,v,d,camera,fd);toast('Map exported')}catch{toast(delay('the export never arrived. Try a lower resolution.'))}
+      try{const done=await exportMap(p,v,d,camera,fd);if(done!=='cancelled')toast(done==='shared'?'Map shared':'Map exported')}catch{toast(delay('the export never arrived. Try a lower resolution.'))}
     })
 }
 function hideTip(){clearTimeout(tipTimer);$('tip').textContent=''}
@@ -1853,7 +1858,7 @@ function resizeLabel(t:Target,delta:XY){
 }
 function insertBend(q:XY,t?:Target,dest?:XY){
   const seg=segmentAt(q,bendRoute||(t?.kind==='route'?t.id:undefined))
-  if(!seg||length(minus(seg.pos,q))*camera.scale>Math.max(17,14*camera.scale))return
+  if(!seg||length(minus(seg.pos,q))*camera.scale>Math.max(reach(17),14*camera.scale))return
   const pos=gridPoint(dest||seg.pos)
   if(!dest&&[seg.index-1,seg.index%seg.r.stops.length].some(i=>length(minus(stop(seg.r.stops[i])!,pos))<.01)){
     toast('Choose a point between stops or drag the line');return
@@ -1876,7 +1881,22 @@ let twoTap:{t:number,gap:number,mid:XY,moved:boolean}|undefined
 // The last moments of a pan, for the speed of a flick; and the last tap on empty map, for a double tap.
 let panTrail:{x:number,y:number,t:number}[]=[]
 let emptyTap:{x:number,y:number,t:number}|undefined
-function pick(e:MouseEvent){return pickAt(e.target as Element)}
+// A fingertip is broad. On touch the snapping and closing distances grow, and a press that
+// misses (or lands only on a zone or basemap area) takes the nearest item within 22 px.
+let touchInput=false
+for(const type of ['pointerdown','pointermove'] as const)svg.addEventListener(type,e=>{if(type==='pointerdown'||e.pointerType==='mouse')touchInput=e.pointerType!=='mouse'},{capture:true})
+const reach=(px:number)=>touchInput?Math.round(px*1.7):px
+const broad=new Set(['feature','zone'])
+function pick(e:MouseEvent){
+  const direct=pickAt(e.target as Element)
+  if(!touchInput||direct&&!broad.has(direct.kind))return direct
+  for(const r of [8,15,22])for(let a=0;a<8;a++){
+    const el=document.elementFromPoint(e.clientX+r*Math.cos(a*Math.PI/4),e.clientY+r*Math.sin(a*Math.PI/4))
+    const t=el&&svg.contains(el)?pickAt(el):undefined
+    if(t&&!broad.has(t.kind))return t
+  }
+  return direct
+}
 function pickAt(target:Element):Target|undefined{
   const el=target.closest<SVGElement>('[data-kind],[data-hit]')
   if(el?.dataset.hit)return {kind:'route',id:el.dataset.hit,i:0}
@@ -2451,6 +2471,20 @@ sheet.addEventListener('pointerdown',e=>{
   addEventListener('pointermove',move);addEventListener('pointerup',up)
 })
 grab.addEventListener('click',()=>{if(phone())stepUp()})
+// The on-screen keyboard covers the bottom of the screen without resizing the page. On a phone the
+// sheet rides on top of it, shortened to the space left, with the field being edited kept in view.
+const viewport=window.visualViewport
+function fitKeyboard(){
+  if(!viewport)return
+  const covered=phone()?Math.max(0,innerHeight-viewport.height-viewport.offsetTop):0,typing=covered>80
+  const root=document.documentElement.style
+  root.setProperty('--keyboard',typing?covered+'px':'0px');root.setProperty('--visible',viewport.height+'px')
+  document.body.classList.toggle('typing',typing)
+  const field=document.activeElement
+  if(typing&&field instanceof HTMLElement&&sheet.contains(field))field.scrollIntoView({block:'nearest'})
+}
+viewport?.addEventListener('resize',fitKeyboard);viewport?.addEventListener('scroll',fitKeyboard)
+sheet.addEventListener('focusin',()=>requestAnimationFrame(fitKeyboard))
 // Keeps the selected stop or label in sight between the bar and the sheet.
 function reveal(){
   if(!phone()||!drawn()||!sel)return
@@ -2692,14 +2726,14 @@ svg.addEventListener('pointerup',e=>{
     case 'terrain':{
       if(!shape)return
       const pts=shape.points,point=shape.snap?snap(q,p.grid):q
-      if(presets[shape.kind].area&&pts.length>=3&&length(minus(pts[0],q))*camera.scale<15)finish()
+      if(presets[shape.kind].area&&pts.length>=3&&length(minus(pts[0],q))*camera.scale<reach(15))finish()
       else if(!pts.length||length(minus(pts.at(-1)!,point))>1){pts.push(point);deferredPoints=[];render()}
       break
     }
     case 'zone':{
       if(!zoneDraft)return
       const pts=zoneDraft.points,point=gridPoint(q)
-      if(pts.length>=3&&length(minus(pts[0],q))*camera.scale<15)finish()
+      if(pts.length>=3&&length(minus(pts[0],q))*camera.scale<reach(15))finish()
       else if(!pts.length||length(minus(pts.at(-1)!,point))>1){pts.push(point);deferredPoints=[];render()}
       break
     }

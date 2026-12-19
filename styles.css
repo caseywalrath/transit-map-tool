@@ -1,8 +1,13 @@
-:root{font-family:DM,"Segoe UI",sans-serif;color:#1c2438;--ink:#1c2438;--muted:#68748b;--gray:#edf0f6;--rule:#e4e7ef;--violet:#6745eb;--soft:#f0edff;--side:292px;--header:48px;font-size:14px;font-weight:520;letter-spacing:-.18px;font-synthesis:none}
+:root{font-family:DM,"Segoe UI",sans-serif;color:#1c2438;--ink:#1c2438;--muted:#68748b;--gray:#edf0f6;--rule:#e4e7ef;--violet:#6745eb;--soft:#f0edff;--side:292px;--header:48px;--safeTop:env(safe-area-inset-top,0px);--safeBottom:env(safe-area-inset-bottom,0px);font-size:14px;font-weight:520;letter-spacing:-.18px;font-synthesis:none}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body,h1,h2,h3,p{margin:0}
-body{overflow:hidden;height:100dvh;display:flex;flex-direction:column;background:white}
+body{overflow:hidden;height:100dvh;display:flex;flex-direction:column;background:white;padding:0 env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);overscroll-behavior:none}
+/* Chrome around the map: no pull-to-refresh, no text selection or callout on a long press, no double-tap page zoom. */
+header,#bottom,#zoom,.grab,#guide{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#canvas{-webkit-touch-callout:none}
+header input{-webkit-user-select:text;user-select:text}
+button,a{touch-action:manipulation}
 button,input,select{font:inherit;letter-spacing:inherit;color:inherit}
 button{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;border:none;background:none;white-space:nowrap;font-weight:620;padding:0;transition:color .15s,background-color .15s,transform .15s}
 button:not(:disabled):active{transform:scale(.955)}
@@ -10,7 +15,7 @@ button:disabled{opacity:.38;cursor:default}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #c6bcff;outline-offset:2px}
 svg{flex-shrink:0}
 button svg{pointer-events:none}
-header{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;height:var(--header);flex:none;border-bottom:1px solid var(--rule);gap:12px;padding:0 10px;z-index:5;background:white}
+header{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;height:calc(var(--header) + var(--safeTop));flex:none;border-bottom:1px solid var(--rule);gap:12px;padding:var(--safeTop) 10px 0;z-index:5;background:white}
 .hLeft,.hRight{display:flex;align-items:center;gap:2px;min-width:0}
 .hRight{justify-content:flex-end}
 .hRight .sep{margin:0 6px;height:22px}
@@ -141,7 +146,7 @@ aside{width:var(--side);background:white;flex:none;border-right:1px solid var(--
 #guide{left:50%;transform:translateX(-50%);top:14px;padding:6px;gap:3px}
 .ib.chosen,.ib.chosen:hover{background:var(--soft);color:var(--violet)}
 .chosen .i-pointer{fill:currentColor}
-#zoom,#bottom{bottom:22px}
+#zoom,#bottom{bottom:calc(22px + var(--safeBottom))}
 #zoom{left:23px;gap:2px;padding:5px;border-radius:13px}
 #zoom .sep{margin:0 4px;height:20px}
 #zoom .ib,#bottom .ib{width:33px;height:33px;color:#414c62}
@@ -286,7 +291,7 @@ p{font-size:13.5px;line-height:1.55;color:#5c6980;margin:10px 0}
 #inspector .typeRow{margin-top:15px}
 #guide .chosen{background:var(--soft);color:var(--violet)}
 @media(max-height:790px){
- .entry{height:56px}.tabs{margin-top:15px}.section{padding:14px 0 12px}.section+.section{padding-top:13px}.section h2{margin-bottom:6px}.foot{padding-block:7px}.footrow,.footrow>button:not(.switch){height:37px}#zoom,#bottom{bottom:16px}
+ .entry{height:56px}.tabs{margin-top:15px}.section{padding:14px 0 12px}.section+.section{padding-top:13px}.section h2{margin-bottom:6px}.foot{padding-block:7px}.footrow,.footrow>button:not(.switch){height:37px}#zoom,#bottom{bottom:calc(16px + var(--safeBottom))}
 }
 @media(max-width:1160px){
  :root{--side:263px}.scroll{padding-inline:16px}.tabs{margin-inline:15px}.entryMain{gap:9px}.entryText small{font-size:11.5px;gap:4px}.entryText strong{font-size:14px}.ib.tiny{width:25px}header{gap:8px}.sep{margin:0 4px}
@@ -297,7 +302,7 @@ p{font-size:13.5px;line-height:1.55;color:#5c6980;margin:10px 0}
 @media(max-width:740px){
  header .button span{display:none}header .button{padding:0;width:34px}header{gap:5px;padding-inline:8px;grid-template-columns:minmax(0,1fr) auto}.project span{max-width:34vw}header .hRight .ib{width:30px}
  /* The bar spans the screen with full-size touch targets; the chip gives way when actions need the room. */
- body #bar{position:fixed;top:calc(var(--header) + 8px);left:8px;right:8px;z-index:4;overflow-x:auto;scrollbar-width:none;background:white;border-color:#e7e9f1;box-shadow:0 5px 16px #2333650d,0 2px 5px #23336509;height:54px;padding:0 4px;border-radius:14px}
+ body #bar{position:fixed;top:calc(var(--header) + var(--safeTop) + 8px);left:8px;right:8px;z-index:4;overflow-x:auto;scrollbar-width:none;background:white;border-color:#e7e9f1;box-shadow:0 5px 16px #2333650d,0 2px 5px #23336509;height:54px;padding:0 4px;border-radius:14px}
  body #bar .ib{width:44px;height:44px;border-radius:11px}
  body #bar.tools{justify-content:space-between;padding:0 6px}
  body #bar.tools .ib svg{width:22px;height:22px}
@@ -306,12 +311,14 @@ p{font-size:13.5px;line-height:1.55;color:#5c6980;margin:10px 0}
  #guide:not(:empty){top:72px}
  /* The sidebar becomes a sheet at the bottom. It rests as a peek bar naming what it holds,
     and rises to half or nearly full height, leaving the map and the bar above it in view. */
- :root{--peek:42px}
+ :root{--peek:calc(42px + var(--safeBottom))}
+ aside{padding-bottom:var(--safeBottom)}
  header .smallScreen{display:none}
  aside,.opened aside{display:flex;top:auto;right:0;width:auto;height:var(--peek);border-right:0;border-radius:18px 18px 0 0;box-shadow:0 -6px 24px #2029471f,0 -1px 3px #20294712;z-index:6;overflow:hidden;transition:height var(--settle,.3s cubic-bezier(.2,.9,.25,1))}
  .opened aside{height:min(50dvh,440px)}
- .opened.sheetFull aside{height:calc(100dvh - var(--header) - 64px)}
+ .opened.sheetFull aside{height:calc(100dvh - var(--header) - var(--safeTop) - 64px)}
  aside.dragging{transition:none}
+ .typing aside{bottom:var(--keyboard);max-height:calc(var(--visible) - 12px);border-radius:14px 14px 0 0}
  .grab{display:flex}
  body:not(.opened) .grab{height:var(--peek)}
  body:not(.opened) .peekRow{display:flex}
@@ -326,7 +333,8 @@ p{font-size:13.5px;line-height:1.55;color:#5c6980;margin:10px 0}
  /* Grid & drawing shrinks to its icon; its name stays as the button's label. */
  #bottom .view-btn{width:44px;padding:0;justify-content:center}#bottom .view-btn :is(span,svg:last-child){display:none}#bottom .view-btn svg{width:20px;height:20px}
  #viewPanel::after{right:21px}#viewPanel{transform-origin:calc(100% - 27px) bottom}
- #guide:not(:empty){font-size:12px;gap:4px;white-space:normal}form{padding:18px}
+ #guide:not(:empty){font-size:12px;gap:4px;white-space:normal}#guide b{font-weight:760;margin-right:2px;white-space:nowrap}
+ #guide:not(:empty){left:10px;right:10px;margin-inline:auto;width:fit-content;max-width:none;transform:none}form{padding:18px}
 }
 @media(max-width:400px){
  #bottom{gap:5px}

@@ -36,7 +36,8 @@ jobs:
       - name: Prepare the Pages site
         run: |
           mkdir -p _site/dist
-          cp index.html styles.css mark.svg .nojekyll _site/
+          cp index.html styles.css mark.svg manifest.webmanifest .nojekyll _site/
+          cp -r icons _site/
           cp -r dist/* _site/dist/
           cp "Transit Map Builder.html" _site/
       - name: Upload the Pages artifact
