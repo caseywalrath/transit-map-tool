@@ -3,14 +3,15 @@ import {scenery,drawFeature,vertices} from './scenery.ts'
 import {basePanel,featureForm,slider} from './baseUI.ts'
 import {SimplifyRun,presets as simplifyPresets,presetOf,runsOff,type SimplifySettings,type RunStats,type Lines} from './pipeline.ts'
 import {moving,traffic} from './vehicles.ts'
-import {type Font,type Landmark,type ModeStyle,fonts,modeStyle,dashArray,gridName,gridNames,gridIndex,gridSizes,lineColor,themeFor,chooseStyle} from './styles.ts'
+import {type Font,type Landmark,type ModeStyle,themes,fonts,modeStyle,dashArray,gridName,gridNames,gridIndex,gridSizes,lineColor,themeFor,chooseStyle} from './styles.ts'
 import {colors,installColorPicker} from './colorPicker.ts'
 import {straighten,rayPoint} from './straighten.ts'
-import {type Lettering,swapKey,dropTransfers,bounds,modes,week,setService,serves,pt,scale,plus,minus,uid,mean,length,unit,clamp,sample,corridorDemo,newRoute,blank,isProject,removeStop,removeRoute,stopAt,palette,anchorFor,textColor,codeFrom,countStops,
-  type Project,type Settings,type Route,type Note,type Zone,type XY,type Stop} from './model.ts'
+import {type Lettering,swapKey,dropTransfers,bounds,modes,runsOn,setServiceDay,type ServiceDay,setService,serves,pt,scale,plus,minus,uid,mean,length,unit,clamp,sample,corridorDemo,newRoute,blank,isProject,removeStop,removeRoute,stopAt,palette,anchorFor,textColor,codeFrom,countStops,
+  type Project,type Settings,type Route,type Note,type Zone,type XY,type Stop,type Inset,insetStyles,insetVisibility} from './model.ts'
 import {layout,rounded,nearest,snap,elbow,coord,badgeWidth,isLoop,type Drawing} from './geometry.ts'
-import {drawNote,artwork,grid,tileLayer,esc,fontFace,badgeOffset,drawZone,type Camera,type Selection} from './render.ts'
-import {modePanel,modePreview,vehicleIcon,styleCards,symbols,typeForm,icon,btn,item,sep,badge,header,side,tools,type Tool,toolRow,help,field,routeForm,zoneForm,toggle,inspectorForm,routeSample,action,codeLink,codeHint,options} from './ui.ts'
+import {resizeInset,resizeInsetSource,zoomInset} from './insets.ts'
+import {insetSourceHits,insetArt,artwork,grid,tileLayer,esc,fontFace,badgeOffset,drawZone,type Camera,type Selection} from './render.ts'
+import {serviceControls,modePanel,modePreview,vehicleIcon,styleCards,symbols,typeForm,icon,btn,item,sep,badge,header,side,tools,type Tool,toolRow,help,field,routeForm,zoneForm,toggle,inspectorForm,routeSample,action,codeLink,codeHint,options} from './ui.ts'
 import {exportMap} from './files.ts'
 import {readFeed} from './gtfs.ts'
 import {contextMenu,resolve,lanePartners,transferOptions,type Draft,type MenuTarget} from './contextMenu.ts'
@@ -20,7 +21,7 @@ const svg=document.querySelector<SVGSVGElement>('#canvas')!
 const dialog=$<HTMLDialogElement>('dialog'),menu=$('menu'),input=$<HTMLInputElement>('file')
 const inspector=$<HTMLFormElement>('inspector'),navigatorPanel=$('navigator')
 type Editor={
-  id?:string, accent?:string, submit?:string, focus?:string,
+  id?:string, inset?:number|null, source?:boolean, accent?:string, submit?:string, focus?:string,
   apply?:(data:FormData,field:HTMLInputElement)=>void, commit?:(data:FormData)=>void,
   preview?:()=>string, reopen?:()=>void, live?:boolean, back?:()=>void,
   // A panel that previews on the map puts the map back here when it closes without its submit.
@@ -98,7 +99,7 @@ function historyChange(back:boolean){
   const prev=(back?undo:redo).pop()
   if(!prev)return
   const editing=editor?.id,reopen=editor?.reopen,scroll=inspector.querySelector('.panelBody')?.scrollTop
-  const details=inspector.querySelector('details')?.open
+  const details=[...inspector.querySelectorAll('details')].map(section=>section.open)
   const expandedColors=inspector.querySelector('[data-act=palette]')?.getAttribute('aria-expanded')==='true'
   if(editor&&!editor.submit)closeEditor()
   ;(back?redo:undo).push(p)
@@ -108,8 +109,8 @@ function historyChange(back:boolean){
   if(editing&&obj(editing)&&(!terrain(editing)||p.scenery&&terrain(editing)?.visible&&!terrain(editing)?.locked))edit(editing)
   else reopen?.()
   if(editor){
-    const panel=inspector.querySelector('.panelBody')!,section=inspector.querySelector('details')
-    if(section&&details)section.open=true
+    const panel=inspector.querySelector('.panelBody')!
+    inspector.querySelectorAll('details').forEach((section,i)=>section.open=!!details[i])
     if(expandedColors)inspector.querySelector<HTMLButtonElement>('[data-act=palette][aria-expanded=false]')?.click()
     panel.scrollTop=scroll||0
   }
@@ -129,10 +130,11 @@ function route(id=active){return pending?.id===id?pending:p.routes.find(r=>r.id=
 function stop(id:string){return p.stops.find(s=>s.id===id)}
 function chosenZone(id:string){return p.zones.find(z=>z.id===id)}
 const single=()=>v.view==='route'
+const availableConnections=new Set<string>()
 function resetPanel(){
   if(editor)return
   const scroll=navigatorPanel.querySelector('.scroll')?.scrollTop||0
-  navigatorPanel.innerHTML=side(p,v,sel?.id||(tool==='line'?active:''))
+  navigatorPanel.innerHTML=side(p,v,sel?.id||(tool==='line'?active:''),availableConnections)
   navigatorPanel.querySelector('.scroll')!.scrollTop=scroll
 }
 // The contextual action bar in the header. Its buttons follow the selection, the active drawing or the view.
@@ -145,7 +147,7 @@ const plural=(n:number,word:string)=>`${n} ${word}${n===1?'':'s'}`
 const modKey=()=>mac?'⌘Z':'Ctrl Z'
 const more=(label:string)=>btn('bar-more','more',label,'','aria-haspopup="menu"',18)
 function barState():BarState{
-  const done=action('deselect','check','Done',{key:'Esc',cls:'outline'})
+
   if(single()){
     const r=route(v.routeId)
     return {key:'single',label:'Route view',accent:r&&lineColor(p,r),
@@ -179,7 +181,7 @@ function barState():BarState{
   }
   if(multi.size>1&&tool==='pointer'){
     return {key:'multi',label:'Selection actions',body:chip(icon('select',16),plural(multi.size,'item')+' selected',selectionSummary())+sep+
-      action('multi-delete','trash','Delete')+sep+done}
+      action('multi-delete','trash','Delete')}
   }
   const o=sel&&tool==='pointer'?resolve(p,{...sel,i:0}):undefined
   if(o){
@@ -190,36 +192,36 @@ function barState():BarState{
         (open?'':action('route-edit','edit','Settings'))+
         action('extend','extend',r.stops.length?'Extend':'Draw route')+action('tool-stop','stop','Add stop')+
         action('bend-route','bend','Bend',{extra:r.stops.length<2?'disabled':''})+sep+
-        action('isolate','strip','Route view')+more('More route actions')+sep+done}
+        action('isolate','strip','Route view')+more('More route actions')}
     }
     if(o.type==='stop'){
       const s=o.obj
       if(s.bend)return {key:'bend:'+id,id,label:'Bend actions',body:chip(icon('bend',16),'Bend','On a route')+sep+
-        action('make-stop','stop','Make stop')+action('remove','trash','Delete')+sep+done}
-      const serving=p.routes.filter(r=>r.stops.includes(s.id)&&serves(r,s))
-      const end=p.routes.find(r=>r.stops[0]===s.id||r.stops.at(-1)===s.id)
+        action('make-stop','stop','Make stop')+action('remove','trash','Delete')}
+      const serving=p.routes.filter(r=>runsOn(r,v.serviceDay)&&r.stops.includes(s.id)&&serves(r,s))
+      const ends=p.routes.filter(r=>runsOn(r,v.serviceDay)&&(r.stops[0]===s.id||r.stops.at(-1)===s.id))
       const badges=serving.slice(0,4).map(r=>badge({...r,color:lineColor(p,r)})).join('')
       return {key:'stop:'+id,id,label:'Stop actions',body:chip('<span class="chipStop"></span>',s.name,badges?`<span class="chipBadges">${badges}</span>`:'')+sep+
         (open?'':action('route-edit','edit','Settings'))+
-        (end?action('from-stop','extend','Extend from here',{extra:`data-rid="${end.id}"`}):'')+
-        action('stop-label',s.hidden?'eye':'hide',s.hidden?'Show label':'Hide label')+
-        (serving.length?action('make-bend','bend','Make bend'):'')+sep+more('More stop actions')+sep+done}
+        (ends.length&&(!open||ends.length===1)?action('from-stop','extend','Extend from here',{extra:`data-rid="${ends[0].id}"`}):'')+
+        (open?'':action('stop-label',s.hidden?'eye':'hide',s.hidden?'Show label':'Hide label'))+
+        (serving.length?action('make-bend','bend','Make bend'):'')+sep+more('More stop actions')}
     }
     if(o.type==='zone'){
       const z=o.obj
       return {key:'zone:'+id,id,label:'Zone actions',accent:z.color,body:chip(swatch(z.color),z.name,esc(z.type))+sep+
-        (open?'':action('zone-edit','edit','Settings'))+action('duplicate','copy','Duplicate')+action('zone-eye','hide','Hide')+sep+more('More zone actions')+sep+done}
+        (open?'':action('zone-edit','edit','Settings'))+action('duplicate','copy','Duplicate')+action('zone-eye','hide','Hide')+sep+more('More zone actions')}
     }
     if(o.type==='note'){
       const n=o.obj
       return {key:'note:'+id,id,label:n.symbol?'Landmark actions':'Label actions',accent:n.color,body:chip(icon(n.symbol?'landmark':'text',16),n.text||'Label',n.symbol?'Landmark':'Label')+sep+
         (open?'':action('route-edit','edit','Settings'))+action('duplicate','copy','Duplicate')+
-        (n.symbol?action('note-name',n.hidden?'eye':'hide',n.hidden?'Show name':'Hide name'):'')+sep+more('More label actions')+sep+done}
+        (n.symbol&&!open?action('note-name',n.hidden?'eye':'hide',n.hidden?'Show name':'Hide name'):'')+sep+more('More label actions')}
     }
     if(o.type==='feature'){
       const f=o.obj
       return {key:'feature:'+id,id,label:'Basemap actions',body:chip(icon('layers',16),f.name,esc(f.kind))+sep+
-        (open?'':action('feature-edit','edit','Settings'))+action('duplicate','copy','Duplicate')+sep+more('More basemap actions')+sep+done}
+        (open?'':action('feature-edit','edit','Settings'))+action('duplicate','copy','Duplicate')+sep+more('More basemap actions')}
     }
   }
   return {key:'idle',label:'Map tools',body:toolRow(tool)}
@@ -229,7 +231,7 @@ function barMenu(el:HTMLElement,id:string){
   if(!o)return
   const danger='data-danger="true"'
   const body={
-    route:()=>item('duplicate','copy','Duplicate')+item('variant','branch','Add variant')+item('route-eye','hide','Hide route')+'<hr>'+item('remove','trash','Delete route',danger),
+    route:()=>item('duplicate','copy','Duplicate')+item('route-eye','hide','Hide route')+'<hr>'+item('remove','trash','Delete route',danger),
     stop:()=>item('reset-label','reset','Reset label position')+item('copy-label','copy','Duplicate label')+'<hr>'+item('remove','trash','Delete stop',danger),
     zone:()=>item('copy-label','copy','Duplicate label')+'<hr>'+item('remove','trash','Delete zone',danger),
     note:()=>item('remove','trash','Delete',danger),
@@ -283,7 +285,6 @@ function render(flash?:string){
   $('workspace').style.background=themeFor(p).paper
   const draft=shape||zoneDraft
   renderHeader(draft?!!draft.points.length:!!undo.length,draft?!!deferredPoints.length:!!redo.length)
-  resetPanel()
   syncGrid()
   let guide=''
   if(tool==='line'&&route())guide=nextBend?'Click to place a bend':pending?'Click to place the first stop, or drag to draw':front?'Click or drag to extend the start':'Click to add stops, or drag to draw. Shift flips the bend.'
@@ -300,18 +301,27 @@ function render(flash?:string){
   $('guide').innerHTML=custom!==undefined?custom:guide&&!drawing?guide+btn('cancel','close','Exit tool  Esc'):guide
   $('attribution').innerHTML=p.street.on&&!single()?'<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>':''
   draw(flash)
+  resetPanel()
 }
 function updateZoom(){
   $('zoom').innerHTML=btn('out','minus','Zoom out  −')+`<button class="pct" data-act="actual" data-tip="Reset zoom">${Math.round(camera.scale/base*100)}%</button>`+btn('in','add','Zoom in  +')+sep+btn('fit','fit','Fit map  0')
 }
 function draw(flash?:string){
+  availableConnections.clear()
   d=layout(p,v)
   svg.dataset.tool=space?'pan':tool
   const {center,w,h,scale:z}=camera
   const bg=single()||!p.street.on?'':tileLayer(p,camera)
   const f=sel&&terrain(sel.id)
   svg.innerHTML=`<g transform="translate(${w/2} ${h/2}) scale(${z}) translate(${-center.x} ${-center.y})">
-    ${bg}<g id="terrain">${single()?'':scenery(p,true,showVertices?sel?.id:undefined)}</g>${p.dots?grid(p,camera):''}<g id="art">${artwork(p,v,d,sel,flash,true,tool==='bend'||tool==='line')}</g><g id="multi" pointer-events="none">${single()?'':multiOverlay()}</g><g id="vehicles" pointer-events="none"></g><g id="draft" pointer-events="none"></g><g id="handles">${f&&showVertices&&f.visible&&!f.locked&&canEdit(p,'base')?vertices(f,z,corner):''}</g></g>`
+    ${bg}${!single()&&tool==='pointer'&&!simplifying?insetSourceHits(p):''}<g id="terrain">${single()?'':scenery(p,true,showVertices?sel?.id:undefined)}</g>${p.dots?grid(p,camera):''}<g id="art">${artwork(p,v,d,sel,flash,true,tool==='bend'||tool==='line',availableConnections)}</g><g id="multi" pointer-events="none">${single()?'':multiOverlay()}</g><g id="vehicles" pointer-events="none"></g><g id="insets">${!single()&&p.insets?.length?insetArt(p,v,d,scenery(p),true,z,editor?.inset??undefined,editor?.source):''}</g><g id="draft" pointer-events="none"></g><g id="handles">${f&&showVertices&&f.visible&&!f.locked&&canEdit(p,'base')?vertices(f,z,corner):''}</g></g>`
+  if(tool==='pointer'&&!single()){
+    const selected=editor?.reopen===legendSettings?'legend':sel?.id
+    if(selected||multi.size)for(const el of svg.querySelectorAll<SVGElement>('[data-kind][data-id],[data-hit]')){
+      const id=el.dataset.id||el.dataset.hit!
+      if(id===selected||multi.has(id))el.classList.add('movable')
+    }
+  }
   traffic(p,d,z)
   if(sel&&!f&&!single()&&tool==='pointer'&&canEdit(p,'labels'))labelHandle(sel.id)
   const picked=sel&&!single()&&tool==='pointer'&&canEdit(p,'transit')?resolve(p,{...sel,i:0}):undefined
@@ -321,6 +331,7 @@ function draw(flash?:string){
   if(simplifying)$('handles').insertAdjacentHTML('beforeend',centreHandle())
   preview()
   updateZoom()
+  mirrorCaret()
   if(flash&&tool==='line'&&route()&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
     const line=svg.querySelector<SVGPathElement>(`[data-kind="route"][data-id="${active}"] path:last-child`)
     const stop=d.stops.get(flash)
@@ -346,7 +357,7 @@ function fitMap(){
   d=layout(p,v)
   draw()
   for(const ends of svg.querySelectorAll('.riverEnds'))ends.remove()
-  const boxes=[...svg.querySelectorAll<SVGGElement>('#art,#terrain')].map(g=>g.getBBox()).filter(b=>b.width||b.height)
+  const boxes=[...svg.querySelectorAll<SVGGraphicsElement>('#art,#terrain,#insets .insetFrame,#insets .insetSource')].map(g=>g.getBBox()).filter(b=>b.width||b.height)
   if(!boxes.length){home();return}
   const x=Math.min(...boxes.map(b=>b.x)),y=Math.min(...boxes.map(b=>b.y))
   const box={x,y,width:Math.max(...boxes.map(b=>b.x+b.width))-x,height:Math.max(...boxes.map(b=>b.y+b.height))-y}
@@ -427,6 +438,7 @@ function finish(){
 }
 function extend(r:Route,start=false){
   if(!editable('transit'))return
+  if(!runsOn(r,v.serviceDay))v.serviceDay=undefined
   cancel();active=r.id;front=start;tool='line'
   if(!r.visible){checkpoint();r.visible=true;changed()}
   else render()
@@ -598,12 +610,12 @@ function inspect(title:string,body:string,options:Editor){
     if(route(id))active=id
   }
   navigatorPanel.hidden=true;inspector.hidden=false
-  inspector.innerHTML=inspectorForm(title,body,submit||'Done',id,accent)
+  inspector.innerHTML=inspectorForm(title,body,submit,accent)
   if(matchMedia('(max-width:930px)').matches)document.body.classList.add('opened')
   render()
   if(focus){
     const field=inspector.querySelector<HTMLInputElement>(`input[name="${focus}"]`)!
-    field.focus({preventScroll:true});field.select()
+    field.focus({preventScroll:true});field.select();mirrorCaret()
   }
 }
 inspector.addEventListener('submit',e=>{
@@ -637,17 +649,17 @@ function editRoute(exists?:Route){
   const display={...r,color:lineColor(p,r)}
   const body=(exists?'':routeSample(p,display))+routeForm(display,themeFor(p))+(exists?routeTools(r)+serviceList(r):'')
   inspect(exists?'Route settings':'New route',body,{
-    id:exists?.id,accent:exists?btn('bar-more','more','More route actions','','type="button" aria-haspopup="menu"',18):'',
+    id:exists?.id,
     apply:(fd,t)=>{
       const color=val(fd,'color')
       if(color!==lineColor(p,r)){r.customColor=true;r.color=color}
       if(t.name==='code')r.autoCode=false
       const name=val(fd,'name'),code=t.name==='name'&&r.autoCode?codeFrom(name)||r.code:val(fd,'code')
       if(code!==val(fd,'code'))inspector.querySelector<HTMLInputElement>('input[name=code]')!.value=code
-      Object.assign(r,{name,code,mode:val(fd,'mode'),frequency:val(fd,'frequency'),days:fd.getAll('days'),hideCode:!fd.has('show')})
-      if(t.name==='loop'){
-        if(fd.has('loop')){r.loop=true;if(r.stops.length>3&&r.stops[0]===r.stops.at(-1))r.stops.pop()}
-        else delete r.loop
+      Object.assign(r,{name,code,mode:val(fd,'mode'),frequency:val(fd,'frequency'),hideCode:!fd.has('show')})
+      if(t.name==='days'){
+        setServiceDay(r,t.value as ServiceDay,t.checked)
+        if(!exists&&!runsOn(r,v.serviceDay))v.serviceDay=undefined
       }
       syncCodeLink(r)
       inspector.querySelector('.mode-label .vehicle-icon')!.outerHTML=vehicleIcon(r.mode,color)
@@ -661,7 +673,7 @@ function editRoute(exists?:Route){
   })
   if(!exists){
     pending=r;active=r.id
-    inspector.querySelector('.panelFoot')!.innerHTML='<button type="button" class="button outline" data-act="back">Cancel</button>'
+    inspector.insertAdjacentHTML('beforeend','<div class="panelFoot"><button type="button" class="button outline" data-act="back">Cancel</button></div>')
   }
 }
 function syncCodeLink(r:Route){
@@ -676,11 +688,15 @@ function applyType(obj:Lettering,fd:FormData){
   obj.bold=bold==='Map default'?undefined:bold==='Bold'
 }
 function editZone(z:Zone){
-  const actions=`<div class="quick">${item('vertices','zone','Reshape')}${item('duplicate','copy','Duplicate')}</div><hr>`
-  const extra='<hr>'+typeForm(z,14)+item('copy-label','copy','Duplicate label')
+  const actions=`<div class="quick">${item('vertices','zone','Reshape')}</div><hr>`
+  const extra='<hr>'+typeForm(z,14)
   inspect('Zone settings',actions+zoneForm(z,themeFor(p))+extra,{
     id:z.id,
-    apply:fd=>{z.name=val(fd,'name');z.color=val(fd,'color');z.type=val(fd,'type');applyType(z,fd)}
+    apply:(fd,t)=>{
+      z.name=val(fd,'name');z.color=val(fd,'color');z.type=val(fd,'type');applyType(z,fd)
+      $('zoneDays').hidden=z.type!=='Microtransit'
+      if(t.name==='days')setServiceDay(z,t.value as ServiceDay,t.checked)
+    }
   })
 }
 function serviceRow(r:Route,s:Stop,showRoute:boolean){
@@ -695,29 +711,29 @@ function serviceList(r:Route){
 }
 function editStop(s:Stop){
   if(s.bend){
-    inspect('Route bend','<p>Drag the diamond to reshape this route.</p>'+item('make-stop','stop','Convert to stop'),{id:s.id})
+    inspect('Route bend','<p>Drag the diamond to reshape this route.</p>',{id:s.id})
     return
   }
   const links=p.routes.filter(r=>r.stops[0]===s.id||r.stops.at(-1)===s.id)
-  const actions=links.length?'<hr>'+links.map(k=>item('from-stop','line','Extend '+k.name,`data-rid="${k.id}"`)).join(''):''
+  const actions=links.length>1?'<hr>'+links.map(k=>item('from-stop','line','Extend '+k.name,`data-rid="${k.id}"`)).join(''):''
   const nearby=p.routes.filter(r=>r.stops.includes(s.id)||d.segments.get(r.id)?.some(seg=>length(minus(nearest(s,seg.a,seg.b),s))<.01))
   const service=nearby.length?'<label>Route service</label>'+nearby.map(r=>serviceRow(r,s,true)).join(''):''
   inspect('Stop settings',field('Stop name','name',s.name)+service+`<hr><label class="checkline"><input type="checkbox" name="show" ${s.hidden?'':'checked'}>Show stop label</label>
   ${typeForm(s,(d.counts.get(s.id)||0)>1?15:14)}
-  ${item('reset-label','reset','Reset label position')}${item('copy-label','copy','Duplicate label')}${actions}
-  ${nearby.length?item('make-bend','bend','Convert to bend'):''}${p.routes.some(r=>r.stops.includes(s.id))?stopTransfers(s):''}`,{id:s.id,apply:fd=>{
+  ${actions}
+  ${p.routes.some(r=>r.stops.includes(s.id))?stopTransfers(s):''}`,{id:s.id,apply:fd=>{
     if(s.hidden&&fd.has('show'))p.labels=true
     s.name=val(fd,'name');s.hidden=!fd.has('show');applyType(s,fd)
   }})
 }
 function editNote(pos:XY,n?:Note,landmark=false){
-  const note:Note=n||{id:uid(),x:pos.x,y:pos.y,text:landmark?'Airport':'Label',color:landmark?'#164d94':'#273249',size:landmark?15:18,symbol:landmark?'Airport':undefined}
-  const name=note.symbol?'landmark':'label'
+  const note:Note=n||{id:uid(),x:pos.x,y:pos.y,text:landmark?'Landmark':'Label',color:landmark?'#164d94':'#273249',size:landmark?15:18,symbol:landmark?'Landmark':undefined}
+  if(!n){checkpoint();p.notes.push(note);cancel();changed()}
   const signs=note.symbol?symbols(note.symbol):''
   const visible=note.symbol?`<label class="checkline"><input type="checkbox" name="show" ${note.hidden?'':'checked'}>Show name</label>`:''
   const body=signs+field(note.symbol?'Name':'Text','name',note.text,120)+visible+typeForm(note,note.size)+colors('Color',note.color,themeFor(p))
-  inspect(n?(note.symbol?'Landmark settings':'Label settings'):'Add '+name,body+(n?'<hr>'+item('duplicate','copy','Duplicate'):''),{
-    id:n?.id,submit:n?undefined:'Add '+name,focus:n?undefined:'name',
+  inspect(note.symbol?'Landmark settings':'Label settings',body,{
+    id:note.id,focus:n?undefined:'name',
     apply:fd=>{
       note.text=val(fd,'name');note.color=val(fd,'color');applyType(note,fd)
       if(note.symbol){
@@ -729,8 +745,7 @@ function editNote(pos:XY,n?:Note,landmark=false){
         note.symbol=symbol;note.hidden=!fd.has('show')
       }
     },
-    preview:n?undefined:()=>drawNote(note,themeFor(p)),
-    commit:n?undefined:()=>{checkpoint();p.notes.push(note);cancel();sel={kind:'note',id:note.id};changed()}
+
   })
 }
 function copyLabel(id:string){
@@ -763,7 +778,7 @@ function popup(body:string,target:HTMLElement){
 }
 function projectMenu(el:HTMLElement){
   popup(item('rename','edit','Rename project')+item('save-copy','copy','Save a copy')+'<hr>'+item('new','new','New project')+item('open','folder','Open project')+item('sample','reset','Open demo copy')+item('corridor','branch','Shared routes demo')+'<hr>'+
-    item('json','json','Download project')+item('import','upload','Import project')+item('gtfs','map','Import GTFS ZIP')+'<hr>'+item('simplify','straighten','Simplify network…',p.routes.length?'':'disabled')+'<hr>'+item('clear','trash','Clear map','data-danger="true"'),el)
+    item('json','json','Download project')+item('import','upload','Import project')+item('gtfs','map','Import GTFS')+'<hr>'+item('clear','trash','Clear map','data-danger="true"'),el)
 }
 function editable(group:Group){
   if(canEdit(p,group))return true
@@ -799,7 +814,7 @@ function remove(id:string){
   if(r&&single()){cancel();v=defaultView();home()}
   changed()
 }
-function duplicate(id:string,variant=false){
+function duplicate(id:string){
   const r=route(id),z=chosenZone(id),note=p.notes.find(n=>n.id===id)
   if(!editable(owner(id)))return
   const f=terrain(id)
@@ -821,11 +836,11 @@ function duplicate(id:string,variant=false){
     for(const key of r.stops){
       if(stops.has(key))continue
       const s=stop(key)!
-      if(variant&&!s.bend){stops.set(key,key);continue}
-      const clone={...structuredClone(s),id:uid(),...plus(s,variant?pt():delta)}
+      if(!s.bend){stops.set(key,key);continue}
+      const clone={...structuredClone(s),id:uid()}
       p.stops.push(clone);stops.set(key,clone.id)
     }
-    const baseName=r.name.slice(0,48)+(variant?' limited':' copy')
+    const baseName=r.name.slice(0,48)+' copy'
     let name=baseName
     for(let i=2;p.routes.some(k=>k.name===name);i++)name=baseName+' '+i
     // A copy keeps its distinct numeric badge even when renamed later.
@@ -834,11 +849,9 @@ function duplicate(id:string,variant=false){
       skipped:r.skipped?.map(key=>stops.get(key)!)}
     p.routes.push(added)
     active=copy.id;sel={kind:'route',id:active}
-    if(variant){
-      editRoute(added)
-      const section=inspector.querySelector('details')
-      if(section){section.open=true;section.scrollIntoView({block:'nearest'})}
-    }
+    editRoute(added)
+    const section=inspector.querySelector<HTMLDetailsElement>('details.serviceList')
+    if(section){section.open=true;section.scrollIntoView({block:'nearest'})}
   }else if(z){
     const copy={...structuredClone(z),id:uid(),name:z.name+' copy',points:z.points.map(q=>plus(q,delta)),visible:true}
     p.zones.push(copy);sel={kind:'zone',id:copy.id}
@@ -850,9 +863,10 @@ function duplicate(id:string,variant=false){
 }
 function changeView(id?:string){
   if(id&&!route(id))return
-  if(!id&&single()){v=defaultView();cancel();render();fitMap();return}
-  const r=route(id||active)||p.routes[0]
-  if(!r){toast('Add a route first');return}
+  if(!id&&single()){v={...defaultView(),serviceDay:v.serviceDay};cancel();render();fitMap();return}
+  const routes=p.routes.filter(r=>runsOn(r,v.serviceDay))
+  const r=routes.find(r=>r.id===(id||active))||routes[0]
+  if(!r){toast(v.serviceDay?'No routes scheduled for this day.':'Add a route first');return}
   cancel();active=r.id
   v={...v,view:'route',routeId:r.id}
   render();fitMap()
@@ -862,10 +876,12 @@ function setting(act:string,ic:string,name:string,enabled:boolean){
 }
 function swapPanel(open:()=>void){
   const panel=inspector.querySelector('.panelBody')
-  const scroll=panel?.scrollTop||0,expanded=panel?.querySelector('details')?.open
+  const scroll=panel?.scrollTop||0
+  const expanded=Array.from(panel?.querySelectorAll('details')??[],section=>section.open)
   open()
-  const details=inspector.querySelector('details')
-  if(details)details.open=!!expanded
+  inspector.querySelectorAll('details').forEach((section,i)=>{
+    if(i<expanded.length)section.open=expanded[i]
+  })
   inspector.querySelector('.panelBody')!.scrollTop=scroll
 }
 let selectedMode='Bus'
@@ -877,15 +893,19 @@ function modeSettings(){
   }})
 }
 function styleSettings(){
-  inspect('Map style',styleCards(p),{reopen:styleSettings,live:true,apply:(fd,t)=>{
+  inspect('Map options',styleCards(p,!single(),moving(p)),{reopen:styleSettings,live:true,apply:(fd,t)=>{
     const m=p.mods??={}
     if(p.dark&&t.name==='paper')m.nightPaper=t.value
     else if(p.dark&&t.name==='ink')m.nightInk=t.value
-    else if(t.name.startsWith('swatch'))m.palette=themeFor(p).palette.map((_,i)=>val(fd,'swatch'+i))
+    else if(t.name==='palettePreset'){
+      if(t.value)m.palette=[...themes[t.value].palette]
+      else delete m.palette
+    }else if(t.name==='badgeScale'||t.name==='badgeDensity')p[t.name]=Number(t.value)
     else if(t.name==='width'||t.name==='radius')m[t.name]=Number(t.value)
     else Object.assign(m,{[t.name]:t.value})
     const preview=document.createElement('div')
     preview.innerHTML=styleCards(p)
+    inspector.querySelector('.paletteStrip')!.innerHTML=preview.querySelector('.paletteStrip')!.innerHTML
     inspector.querySelector('.styles')!.replaceChildren(...preview.querySelector('.styles')!.children)
   }})
 }
@@ -894,6 +914,45 @@ function baseSettings(){
   inspect('Layers',basePanel(p),{reopen:baseSettings,live:true,apply:(fd,t)=>{
     if(['lat','lon','z','opacity'].includes(t.name))p.street[t.name as 'lat']=Number(fd.get(t.name))
   }})
+}
+function insetSettings(index:number,source=false){
+  const inset=p.insets?.[index]
+  if(!inset){baseSettings();return}
+  source=source&&!!inset.showSource&&inset.visible
+  const attr='data-index="'+index+'"'
+  inspect('Inset '+(index+1),`<p>Drag an edge or corner to resize. Drag inside to move the frame. Middle-drag or Shift-drag to pan inside. Scroll to zoom.</p>
+    <div class="fieldlabel" id="frameStyle">Frame style</div>
+    <div class="insetStyles" role="radiogroup" aria-labelledby="frameStyle">
+      ${insetStyles.map(style=>`<label><input type="radio" name="frameStyle" value="${style}" ${(inset.style??'Classic')===style?'checked':''}>
+        <span class="frameSample ${style}" aria-hidden="true"></span>${style}</label>`).join('')}
+    </div>
+    <label class="checkline"><input type="checkbox" name="showSource" ${inset.showSource?'checked':''}>Show source area on map</label>
+    <p class="hint" id="sourceHint" ${inset.showSource?'':'hidden'}>Click the dashed box. Drag inside to pan or drag a corner to zoom.</p>
+    <table class="insetDetails"><thead><tr><th>Hide details</th><th>Inset</th><th>Main map</th></tr></thead>
+      <tbody>${(['Stop labels','Route badges'] as const).map((name,row)=>`<tr><th scope="row">${name}</th>${['in inset','in source area on main map'].map((where,col)=>{
+        const key=insetVisibility[row+col*2]
+        return `<td><input type="checkbox" name="${key}" aria-label="Hide ${name.toLowerCase()} ${where}" ${inset[key]?'checked':''}></td>`
+      }).join('')}</tr>`).join('')}</tbody>
+    </table>
+    <p class="hint">Main map changes apply only inside this inset’s source area.</p>
+    ${item('center-inset','locate','Use current map center',attr)}
+    <label class="checkline"><input type="checkbox" name="visible" ${inset.visible?'checked':''}>Show inset</label>
+    ${item('drop-inset','trash','Delete inset',attr+' data-danger="true"')}`,{
+    inset:index,source,live:true,back:baseSettings,reopen:()=>insetSettings(index,source),apply:fd=>{
+      inset.visible=fd.has('visible')
+      inset.showSource=fd.has('showSource')
+      for(const key of insetVisibility)inset[key]=fd.has(key)
+      $('sourceHint').hidden=!inset.showSource
+      if(editor?.source&&(!inset.showSource||!inset.visible))editor.inset=null
+      inset.style=insetStyles.find(style=>style===fd.get('frameStyle'))
+    }
+  })
+  // Keep the panel open for comparisons. Clicking the current radio also clears selection.
+  inspector.querySelector('.insetStyles')!.addEventListener('click',e=>{
+    if(!(e.target instanceof HTMLInputElement)||editor?.inset!==index)return
+    editor.inset=null
+    if(e.target.value===(inset.style??'Classic'))draw()
+  })
 }
 function newFeature(kind:Kind){
   if(p.locked?.includes('base'))return
@@ -947,30 +1006,25 @@ function changeGroup(g:Group,lock:boolean){
   swapPanel(baseSettings);changed()
 }
 function viewControls(id:string){
-  return `<div class="view-head"><strong>View</strong><span>Not part of exports</span></div>
+  return `<div class="view-head"><strong>Grid &amp; drawing</strong></div>
     <label for="${id}">Grid size <output for="${id}" data-grid-name></output></label>
     <input id="${id}" data-grid-size type="range" min="0" max="${gridSizes.length-1}" step="1">
     <div class="ticks" aria-hidden="true">${gridNames.map(()=>'<i></i>').join('')}</div>
     <div class="grid-ends" aria-hidden="true"><span>${gridNames[0]}</span><span>${gridNames.at(-1)}</span></div>`+
-    setting('dots','grid','Show grid',p.dots)+setting('snap','magnet','Snap to grid',p.snap)+setting('angles','angles','Draw lines at 45°',!!p.angles)+'<hr>'+
-    setting('vehicles','Bus','Animated vehicles',moving(p))
+    setting('dots','grid','Show grid',p.dots)+setting('snap','magnet','Snap to grid',p.snap)+setting('angles','angles','Draw lines at 45°',!!p.angles)
 }
 // Keep the lower-right controls mounted during redraws so a drag keeps its pointer and focus.
 $('bottom').innerHTML=`<div id="viewDock" class="float">
-    ${btn('snap','magnet','Snap to grid','','id="snapButton"')}${sep}
-    <button id="viewButton" class="view-btn" data-act="view" aria-label="View settings" aria-describedby="gridValue" aria-controls="viewPanel" aria-expanded="false">
-      ${icon('sliders',17)}<span>View</span><span id="gridValue" data-grid-name></span>${icon('up',15)}
+    <button id="viewButton" class="view-btn" data-act="view" aria-label="Grid &amp; drawing" aria-controls="viewPanel" aria-expanded="false">
+      ${icon('sliders',17)}<span>Grid &amp; drawing</span>${icon('up',15)}
     </button>
-    <div id="viewPanel" class="float" role="group" aria-label="View settings" hidden>
+    <div id="viewPanel" class="float" role="group" aria-label="Grid &amp; drawing" hidden>
       <div class="view-body">${viewControls('gridSize')}</div>
     </div>
   </div>${btn('help','help','Keyboard shortcuts  ?','float help','',20)}`
 const viewDock=$('viewDock'),viewButton=$('viewButton'),viewPanel=$('viewPanel')
 function syncGrid(){
-  const name=gridName(p.grid),snapButton=$('snapButton')
-  snapButton.classList.toggle('chosen',p.snap)
-  snapButton.setAttribute('aria-pressed',String(p.snap))
-  snapButton.dataset.tip=p.snap?'Disable snapping':'Enable snapping'
+  const name=gridName(p.grid)
   for(const field of document.querySelectorAll<HTMLInputElement>('[data-grid-size]')){
     field.value=String(gridIndex(p.grid))
     field.setAttribute('aria-valuetext',name)
@@ -1024,15 +1078,32 @@ function filePrompt(gtfs:boolean){
       let next:Project
       if(gtfs){
         toast('Reading transit feed…')
-        next=await readFeed(f)
+        next=await readFeed(f,rows=>new Promise(resolve=>{
+          modal('Select routes',`<input type="search" placeholder="Search routes" aria-label="Search routes">
+            <div class="row"><button type="button" class="link" id="allRoutes">Select only visible</button><button type="button" class="link" id="clearRoutes">Clear all</button><output></output></div>
+            <div class="feedList">${rows.map((r,i)=>`<label><input type="checkbox" name="route" value="${i}" ${rows.length<=200?'checked':''}>${esc([r.route_short_name,r.route_long_name].filter(Boolean).join(' · ')||r.route_id)}</label>`).join('')}</div>`, 'Import',fd=>resolve(new Set(fd.getAll('route').map(i=>rows[Number(i)].route_id))))
+          dialog.addEventListener('close',()=>resolve(undefined),{once:true})
+          const boxes=[...dialog.querySelectorAll<HTMLInputElement>('[name=route]')]
+          const update=()=>{
+            const count=boxes.filter(b=>b.checked).length
+            dialog.querySelector('output')!.textContent=count+' / 200'
+            dialog.querySelector<HTMLButtonElement>('[type=submit]')!.disabled=!count||count>200
+          }
+          const search=dialog.querySelector<HTMLInputElement>('[type=search]')!
+          search.oninput=()=>{for(const b of boxes)b.parentElement!.hidden=!b.parentElement!.textContent!.toLowerCase().includes(search.value.toLowerCase())}
+          $('allRoutes').onclick=()=>{for(const b of boxes)b.checked=!b.parentElement!.hidden;update()}
+          $('clearRoutes').onclick=()=>{for(const b of boxes)b.checked=false;update()}
+          dialog.querySelector('form')!.onchange=update
+          update()
+        }))
       }else{
         next=JSON.parse(await f.text())
         if(!isProject(next))throw Error()
         next.id=uid()
       }
       save();openProject(next)
-      toast(gtfs?'Imported '+[next.routes.length?next.routes.length+' routes · one trip pattern per route':'',next.zones.length?next.zones.length+' Flex zone'+(next.zones.length>1?'s':''):''].filter(Boolean).join(' and '):'Project imported')
-    }catch(e){toast(gtfs&&e instanceof Error?e.message:'Could not open the project file')}
+      toast(gtfs?'Imported '+[next.routes.length?next.routes.length+' routes · representative patterns':'',next.zones.length?next.zones.length+' Flex zone'+(next.zones.length>1?'s':''):''].filter(Boolean).join(' and '):'Project imported')
+    }catch(e){if(e instanceof DOMException&&e.name==='AbortError')return;toast(gtfs&&e instanceof Error?e.message:'Could not open the project file')}
   }
   input.click()
 }
@@ -1049,8 +1120,8 @@ function simplifyPanel(){
   // Reopening starts again from the original map, not from the preview.
   if(simplifying)closeEditor()
   if(!editable('transit')||!p.routes.length)return
-  const state:Simplifying={source:p,run:new SimplifyRun(p),settings:{...simplifyPresets.diagram},camera:{...camera},timer:0,frame:0,slow:true,busy:false}
-  inspect('Simplify network',simplifyBody(state.settings),{submit:'Apply',
+  const state:Simplifying={source:p,run:new SimplifyRun(p),settings:{...simplifyPresets.geographic,detail:100,thin:false,close:false},camera:{...camera},timer:0,frame:0,slow:true,busy:false}
+  inspect('Simplify network',simplifyBody(state.settings),{submit:'Apply',back:styleSettings,
     apply:(_,t)=>{
       if(t.name==='preset'){Object.assign(state.settings,simplifyPresets[t.value]);state.slow=true}
       else readSimplify(state)
@@ -1067,7 +1138,6 @@ function simplifyPanel(){
     guide:()=>simplifyGuide(state)})
   simplifying=state
   syncSimplify(state)
-  refreshSimplify(state,true,true)
 }
 function simplifyBody(s:SimplifySettings){
   const choices=(name:string,list:[string,string][])=>`<div class="segmented" role="radiogroup" aria-label="${name==='preset'?'Start from':'Lines'}">${list.map(([value,label])=>
@@ -1080,8 +1150,8 @@ function simplifyBody(s:SimplifySettings){
     <hr>${head(2,'Compress space','simplifyArea')}
     ${slider('Compress outskirts','outskirts',s.outskirts)}
     ${slider('Core size','core',s.core)}
-    <p class="hint">The core keeps its size and space shrinks further out. Drag ◎ on the map to move the centre.</p>
-    <button type="button" class="link" data-act="simplify-centre">${icon('locate',15)}Centre on the busiest stops</button>
+    <p class="hint">The core keeps its size and space shrinks further out. Drag ◎ on the map to move the center.</p>
+    <button type="button" class="link" data-act="simplify-centre">${icon('locate',15)}Center on the busiest stops</button>
     ${slider('Even out empty gaps','gaps',s.gaps)}
     <p class="hint">Shrinks empty bands between corridors and keeps horizontal and vertical lines straight.</p>
     ${slider('Longest run','runs',s.runs,runsOff,2,'×')}
@@ -1099,8 +1169,13 @@ function readSimplify(state:Simplifying){
   s.lines=(inspector.querySelector<HTMLInputElement>('[name="lines"]:checked')?.value||'straight') as Lines
 }
 // Put the settings into the form: sliders, outputs, checks and both choice rows.
+function originalMap(s:SimplifySettings){
+  return s.detail===100&&!s.thin&&!s.outskirts&&!s.gaps&&s.runs>=runsOff&&s.lines==='geo'
+}
 function syncSimplify(state:Simplifying){
   const s=state.settings,preset=presetOf(s)||''
+  const original=originalMap(s)
+  for(const button of inspector.querySelectorAll<HTMLButtonElement>('[data-compare],button[type=submit]'))button.disabled=original
   for(const k of sliderKeys){
     const input=inspector.querySelector<HTMLInputElement>(`[name="${k}"]`)!
     input.value=String(s[k])
@@ -1123,6 +1198,14 @@ function syncSimplify(state:Simplifying){
 function refreshSimplify(state:Simplifying,full:boolean,refit=false){
   // Slider and handle moves wait for the next frame, so a slow redraw shows only the latest value.
   cancelAnimationFrame(state.frame)
+  if(originalMap(state.settings)){
+    clearTimeout(state.timer)
+    state.busy=false;state.stats=undefined;state.handle=undefined;state.comparing=undefined
+    p=state.source;Object.assign(camera,state.camera)
+    for(const id of ['simplifyStops','simplifyArea','simplifyLines'])$(id).textContent=''
+    render()
+    return
+  }
   if(!full){state.frame=requestAnimationFrame(()=>updateSimplify(state,false,false));return}
   updateSimplify(state,true,refit)
 }
@@ -1159,28 +1242,29 @@ function simplifyStats(state:Simplifying){
 function simplifyGuide(state:Simplifying){
   if(state.comparing)return '<b>Showing the original map</b><span class="muted">Release to return to the preview</span>'
   const st=state.stats
-  if(!st)return '<b>Preview</b>'
+  if(!st)return ''
   const area=st.area<-.005?` · space −${Math.round(-st.area*100)}%`:''
   return `<b>Preview</b><span class="muted">${st.kept} of ${st.total} stops${area}</span>${state.busy?'<span>Laying out lines…</span>':''}<span class="muted">Hold C to compare</span>`
 }
-// The compression centre on the map, with the edge of the core drawn around it.
+// The compression center on the map, with the edge of the core drawn around it.
 function centreHandle(){
   const st=simplifying
   if(!st?.handle||st.comparing||st.settings.outskirts<=0)return ''
   const at=st.drag?.at||st.handle.at,z=camera.scale
   return `<path d="M${st.handle.ring.map(coord).join('L')}Z" fill="none" stroke="#6745eb" stroke-width="${1.6/z}" stroke-dasharray="${6/z} ${6/z}" opacity=".65" pointer-events="none"/>
-    <g data-kind="simplifyCentre" transform="translate(${coord(at)}) scale(${1/z})" style="cursor:move" role="button" aria-label="Compression centre"><title>Drag to move the compression centre</title>
+    <g data-kind="simplifyCentre" transform="translate(${coord(at)}) scale(${1/z})" style="cursor:move" role="button" aria-label="Compression center"><title>Drag to move the compression center</title>
     <circle r="18" fill="transparent"/><circle r="11" fill="white" stroke="#6745eb" stroke-width="3"/><circle r="3.5" fill="#6745eb"/></g>`
 }
 function compare(on:boolean){
   const st=simplifying
-  if(!st||!!st.comparing===on)return
+  if(!st||originalMap(st.settings)||!!st.comparing===on)return
   if(on){st.comparing={...camera};p=st.source;render();fitMap();return}
   Object.assign(camera,st.comparing);st.comparing=undefined
   p=st.run.run(st.settings,!st.stats?.partial).project
   render()
 }
 function applySimplify(state:Simplifying){
+  if(originalMap(state.settings))return
   const {project,stats}=state.run.run(state.settings,true)
   p=state.source;checkpoint();p=project
   changed();fitMap()
@@ -1193,7 +1277,7 @@ inspector.addEventListener('change',e=>{
 })
 inspector.addEventListener('pointerdown',e=>{if((e.target as HTMLElement).closest('[data-compare]'))compare(true)})
 for(const type of ['pointerup','pointerleave','pointercancel'])inspector.addEventListener(type,e=>{if((e.target as HTMLElement).closest?.('[data-compare]'))compare(false)})
-// Dragging the compression centre. These run before the map's own handlers.
+// Dragging the compression center. These run before the map's own handlers.
 svg.addEventListener('pointerdown',e=>{
   const st=simplifying
   if(!st||e.button!==0||!(e.target as Element).closest?.('[data-kind="simplifyCentre"]'))return
@@ -1260,7 +1344,10 @@ document.addEventListener('click',e=>{
     case 'back':backToList();break
     case 'dismiss':dialog.close();break
     case 'sidebar':document.body.classList.toggle('opened');break
-    case 'project':projectMenu(el);break
+    case 'project':
+      if(el.id==='projectTitle'&&e.detail===2)focusProjectName()
+      else projectMenu(el)
+      break
     case 'save-copy':saveCopy();break
     case 'bar-more':barMenu(el,id);break
     case 'deselect':
@@ -1297,8 +1384,8 @@ document.addEventListener('click',e=>{
     case 'load':openProject(JSON.parse(localStorage.getItem(prefix+id)!));break
     case 'sample':save();openProject(sample(),false);break
     case 'corridor':save();openProject(corridorDemo());break
-    case 'new':modal('New project',field('Project name','name','Untitled map'),'Create project',fd=>{save();openProject(blank(val(fd,'name')))});break
-    case 'rename':modal('Rename project',field('Project name','name',p.name),'Rename',fd=>{p.name=val(fd,'name');changed()});break
+    case 'new':save();openProject(blank('Untitled map'));focusProjectName();break
+    case 'rename':focusProjectName();break
     case 'gtfs':case 'import':filePrompt(act==='gtfs');break
     case 'simplify':simplifyPanel();break
     case 'simplify-centre':if(simplifying){simplifying.run.resetCentre();refreshSimplify(simplifying,true)}break
@@ -1310,6 +1397,12 @@ document.addEventListener('click',e=>{
     case 'network':if(single())changeView();break
     case 'single':if(!single())changeView();break
     case 'isolate':changeView(id);break
+    case 'flip-direction':
+      v.flipped=!v.flipped
+      render();fitMap()
+      navigatorPanel.querySelector<HTMLButtonElement>('[data-act="flip-direction"]')?.focus({preventScroll:true})
+      break
+    case 'connections':v.connections=!v.connections;render();fitMap();break
     case 'reset-scale':v.sx=v.sy=1;render();fitMap();break
     case 'show-stop':sel={kind:'stop',id};camera.center=d.stops.get(id)!;camera.scale=Math.max(base,camera.scale);draw(id);document.body.classList.remove('opened');break
     case 'route-edit':case 'zone-edit':case 'route-more':case 'zone-more':
@@ -1328,7 +1421,6 @@ document.addEventListener('click',e=>{
     case 'extend':case 'prepend':if(r)extend(r,act==='prepend');break
     case 'vertices':cancel();sel={id,kind:'zone'};render();break
     case 'duplicate':duplicate(id);break
-    case 'variant':duplicate(id,true);break
     case 'copy-label':copyLabel(id);break
     case 'next-bend':nextBend=!nextBend;render();break
     case 'bend-route':use('bend');bendRoute=id;sel={id,kind:'route'};render();break
@@ -1338,6 +1430,15 @@ document.addEventListener('click',e=>{
       if(!s.bend&&['Bend','_bend'].includes(s.name))s.name='Stop '+p.stops.filter(s=>!s.bend).length
       editStop(s);changed();break
     }
+    case 'add-inset':{
+      checkpoint()
+      const list=p.insets??=[]
+      list.push({center:{...camera.center},frame:plus(camera.center,pt(75,-92)),width:260,height:184,zoom:2,visible:true})
+      insetSettings(list.length-1);changed();break
+    }
+    case 'edit-inset':insetSettings(Number(el.dataset.index));break
+    case 'drop-inset':checkpoint();p.insets!.splice(Number(el.dataset.index),1);baseSettings();changed();break
+    case 'center-inset':checkpoint();p.insets![Number(el.dataset.index)].center={...camera.center};changed();break
     case 'basemap':baseSettings();break
     case 'terrain-snap':shape!.snap=!shape!.snap;render();break
     case 'terrain':newFeature(el.dataset.kind as Kind);break
@@ -1372,7 +1473,7 @@ document.addEventListener('click',e=>{
       checkpoint()
       // An older project could set the editor theme separately.
       if(act==='dark'){p.dark=!p.dark;delete (p as {darkUI?:boolean}).darkUI}
-      else delete p.mods
+      else {delete p.mods;delete p.badgeScale;delete p.badgeDensity}
       swapPanel(styleSettings);changed();break
     case 'styles':styleSettings();break
     case 'mode-styles':selectedMode='Bus';modeSettings();break
@@ -1443,6 +1544,20 @@ document.addEventListener('click',e=>{
 })
 document.addEventListener('input',e=>{
   const t=e.target as HTMLInputElement
+  if(t.dataset.connection){
+    const options=v.connectionOptions??=new Map()
+    const prefs=options.get(v.routeId)??{hidden:new Set<string>(),labels:new Set<string>()}
+    options.set(v.routeId,prefs)
+    const id=t.dataset.connection
+    if(t.name==='showConnection'){
+      if(t.checked)prefs.hidden.delete(id)
+      else prefs.hidden.add(id)
+      t.closest('.connectionRow')!.querySelector<HTMLInputElement>('[name="labelConnection"]')!.disabled=!t.checked
+    }else if(t.checked)prefs.labels.add(id)
+    else prefs.labels.delete(id)
+    fitMap()
+    return
+  }
   if(t.dataset.service){
     const r=route(t.dataset.service)!,s=stop(t.dataset.stop!)!
     const insert=!r.stops.includes(s.id)?segmentAt(s,r.id):undefined
@@ -1457,11 +1572,28 @@ document.addEventListener('input',e=>{
     if(!t.dataset.adjusting){checkpoint();t.dataset.adjusting='true'}
     p.grid=gridSizes[Number(t.value)];changed()
   }
+  if(t.id==='serviceDay'){
+    v.serviceDay=(t.value||undefined) as ServiceDay|undefined
+    const matches=p.routes.filter(r=>runsOn(r,v.serviceDay))
+    if(single()&&!matches.some(r=>r.id===v.routeId)){
+      if(matches.length)changeView(matches[0].id)
+      else changeView()
+    }else{
+      const selected=sel&&(route(sel.id)||chosenZone(sel.id))
+      if(selected&&!runsOn(selected,v.serviceDay))sel=undefined
+      for(const id of multi){
+        const item=route(id)||chosenZone(id)
+        if(item&&!runsOn(item,v.serviceDay))multi.delete(id)
+      }
+      render()
+    }
+    $('serviceDay')?.focus({preventScroll:true})
+  }
   if(t.id==='pickRoute')changeView(t.value)
   if(t.name==='layout'&&t.type==='radio'){
     v.layout=t.value as Settings['layout']
-    t.closest('.segmented')!.querySelectorAll('label').forEach(l=>l.classList.toggle('on',l.contains(t)))
-    fitMap()
+    fitMap();resetPanel()
+    navigatorPanel.querySelector<HTMLInputElement>('input[name="layout"]:checked')?.focus({preventScroll:true})
   }
   if(t.id==='sx'||t.id==='sy'){
     const prev=v[t.id]
@@ -1512,7 +1644,8 @@ function insertBend(q:XY,t?:Target,dest?:XY){
   return s
 }
 type Target=Selection & {i:number}
-type Drag={start:XY,client:XY,center:XY,moving:boolean,pan:boolean,target?:Target,original?:XY,stroke?:XY[],marquee?:boolean,group?:[XY,XY][]}
+type Drag={inset?:number,source?:boolean,start:XY,client:XY,center:XY,moving:boolean,pan:boolean,target?:Target,original?:XY,stroke?:XY[],finishStroke?:boolean,marquee?:boolean,group?:[XY,XY][]}
+let lastLabelClick:{id:string,time:number}|undefined
 let drag:Drag|undefined
 const fingers=new Map<number,XY>()
 let pinch=0
@@ -1696,16 +1829,17 @@ function multiBody(){
     const mode=same(g.routes,r=>r.mode) as string|undefined,freq=same(g.routes,r=>r.frequency) as string|undefined
     body+=`<hr><label>Mode<select name="mmode">${mode?'':'<option value="" selected>Mixed</option>'}${options(modes,mode||'')}</select></label>
       <label>Frequency (min)<input name="mfreq" type="number" min="1" max="1440" value="${esc(freq??'')}" placeholder="Mixed"></label>
-      <label>Days of service</label><div class="days">${week.map(day=>`<label><input type="checkbox" name="mdays" value="${day}" ${g.routes.every(r=>r.days.includes(day))?'checked':''}><span>${day}</span></label>`).join('')}</div>
       <div class="quick">${item('multi-show','eye','Show routes')}${item('multi-hide','hide','Hide routes')}</div>`
   }
+  const scheduled=[...g.routes,...g.zones.filter(z=>z.type==='Microtransit')]
+  if(scheduled.length)body+=serviceControls(scheduled)
   if(g.notes.length){
     const size=same(g.notes,n=>n.size) as number|undefined
     body+=`<hr><div class="row typeRow"><label>Size<input name="msize" type="number" min="8" max="96" value="${size??''}" placeholder="Mixed"></label>
       <label>Font<select name="mfont"><option value="" selected>Unchanged</option>${options(['Map default',...Object.keys(fonts)],'')}</select></label></div>`
   }
   if(g.features.length)body+=`<hr><div class="quick">${item('multi-lock','locked','Lock shapes')}${item('multi-hide-shapes','hide','Hide shapes')}</div>`
-  return body+'<hr>'+item('multi-delete','trash','Delete selection','data-danger="true"')
+  return body
 }
 function openMulti(){
   if(multi.size<2){multi.clear();return}
@@ -1714,12 +1848,13 @@ function openMulti(){
     const g=picked()
     if(t.name==='mmode'&&t.value)g.routes.forEach(r=>r.mode=t.value)
     if(t.name==='mfreq'&&t.value)g.routes.forEach(r=>r.frequency=t.value)
-    if(t.name==='mdays'){const days=fd.getAll('mdays').map(String);g.routes.forEach(r=>r.days=[...days])}
+    if(t.name==='days')[...g.routes,...g.zones.filter(z=>z.type==='Microtransit')].forEach(r=>setServiceDay(r,t.value as ServiceDay,t.checked))
     if(t.name==='msize'&&Number(t.value)>=8&&Number(t.value)<=96)g.notes.forEach(n=>n.size=Number(t.value))
     if(t.name==='mfont'&&t.value)g.notes.forEach(n=>n.font=t.value==='Map default'?undefined:t.value as Font)
   }})
   multi=keep
   inspector.querySelector('.panelBody')!.innerHTML=multiBody()
+  inspector.querySelectorAll<HTMLInputElement>('[data-mixed]').forEach(input=>input.indeterminate=true)
   render()
 }
 function arrange(act:string){
@@ -1771,9 +1906,9 @@ function deleteSelection(){
   if(editor)closeEditor()
   changed()
 }
-function collectGroup(){
+function collectGroup(ids:Iterable<string>){
   const refs=new Set<XY>()
-  for(const id of multi){
+  for(const id of ids){
     const s=stop(id),r=p.routes.find(k=>k.id===id),n=p.notes.find(k=>k.id===id),z=chosenZone(id),f=terrain(id)
     if(s)refs.add(s)
     if(r)for(const k of r.stops)refs.add(stop(k)!)
@@ -1789,7 +1924,7 @@ function selectArea(a:XY,b:XY,add:boolean){
   if(!add)multi.clear()
   if(canEdit(p,'transit'))for(const s of d.stops.values())if(inside(s)&&(s.bend||(d.counts.get(s.id)||0)>0))multi.add(s.id)
   if(canEdit(p,'labels'))for(const n of p.notes)if(inside(n))multi.add(n.id)
-  if(canEdit(p,'zones'))for(const z of p.zones)if(z.visible&&z.points.every(inside))multi.add(z.id)
+  if(canEdit(p,'zones'))for(const z of p.zones)if(z.visible&&runsOn(z,v.serviceDay)&&z.points.every(inside))multi.add(z.id)
   if(canEdit(p,'base'))for(const f of p.features)if(f.visible&&!f.locked&&f.points.every(inside))multi.add(f.id)
   afterMulti()
 }
@@ -1837,22 +1972,13 @@ function legendSettings(){
     l.title=val(fd,'title');l.byMode=fd.has('byMode');l.symbols=fd.has('symbols');l.zones=fd.has('zones')
   }})
 }
-// Route tools: straighten, loop, lane order.
+// Route tools: straighten and lane order.
 function runStraighten(r:Route){
   if(!editable('transit'))return
   checkpoint()
   const n=straighten(p,r,p.snap?p.grid:0)
   if(!n){undo.pop();toast('Already straight');return}
   toast('Straightened '+plural(n,'point'));refresh(r.id);changed()
-}
-function toggleLoop(r:Route){
-  checkpoint()
-  if(r.loop)delete r.loop
-  else{
-    r.loop=true
-    if(r.stops.length>3&&r.stops[0]===r.stops.at(-1))r.stops.pop()
-  }
-  refresh(r.id);changed()
 }
 function toggleSwap(a:string,b:string){
   checkpoint()
@@ -1873,7 +1999,7 @@ function toggleTransfer(a:string,b:string){
 }
 function routeTools(r:Route){
   const partners=lanePartners(p,d,r)
-  const lanes=partners.length?`<label>Lane order</label><p class="hint">Where routes share a corridor, swap which side each one runs on.</p>`+
+  const lanes=partners.length?`<label>Lane order</label>`+
     partners.map(k=>`<label class="checkline"><input type="checkbox" data-swap="${k.id}" ${p.laneSwaps?.includes(swapKey(r.id,k.id))?'checked':''}>Swap lanes with ${esc(k.name)}</label>`).join(''):''
   return `<hr><div class="quick">${item('straighten','straighten','Straighten route',r.stops.length<2?'disabled':'')}</div>${lanes}`
 }
@@ -1920,7 +2046,6 @@ function contextAction(act:string,el:HTMLElement,keyboard:boolean){
     case 'ctx-add-bend':
       if(editable('transit')&&insertBend(c.q,{kind:'route',id,i:0}))changed()
       break
-    case 'ctx-loop':if(r&&editable('transit'))toggleLoop(r);break
     case 'ctx-straighten':if(r)runStraighten(r);break
     case 'ctx-swap':if(r&&el.dataset.with)toggleSwap(r.id,el.dataset.with);break
     case 'ctx-legend-reset':if(p.legend){checkpoint();Object.assign(p.legend,legendHome());changed()}break
@@ -1981,13 +2106,21 @@ svg.addEventListener('pointerdown',e=>{
   fingers.set(e.pointerId,client)
   if(fingers.size>=2){pinch=fingerGap();drag=undefined;return}
   const target=pick(e)
-  // Dragging any selected item moves the whole selection.
-  const member=tool==='pointer'&&target&&multi.size>1&&!e.shiftKey&&!single()?selectable(target):undefined
-  const grouped=!!member&&multi.has(member)
-  const original=grouped?place(e):target&&dragPoint(target)
-  const marquee=e.shiftKey&&e.button===0&&tool==='pointer'&&!target&&!space&&!single()
-  const pan=!marquee&&(e.button===1||space||single()||tool==='pointer'&&(!original||!!editor?.submit))
-  drag={start:place(e),client,center:camera.center,moving:false,pan,target,original:original&&pt(original.x,original.y),marquee,group:grouped?collectGroup():undefined}
+  // Decide at pointerdown. Only a completed click can select a new drag target.
+  const frame=tool==='pointer'&&!editor?.submit&&(e.target as Element).closest<SVGElement>('[data-inset]')
+  const inset=frame?Number(frame.dataset.inset):undefined
+  const selected=target&&(target.kind==='legend'?editor?.reopen===legendSettings:target.id===sel?.id)
+  const movable=tool==='pointer'&&e.button===0&&!space&&!e.shiftKey&&!single()&&!editor?.submit
+  const member=movable&&target&&multi.size>1?selectable(target):undefined
+  const moveRoute=target?.kind==='route'&&canEdit(p,'transit')
+  const moveZone=target?.kind==='zone'||(target?.kind==='zoneLabel'&&!e.altKey)
+  const group=member&&multi.has(member)?collectGroup(multi):
+    movable&&selected&&target&&(moveRoute||moveZone)?collectGroup([target.id]):undefined
+  const original=group?place(e):selected&&target?dragPoint(target):undefined
+  const marquee=e.shiftKey&&e.button===0&&tool==='pointer'&&!target&&inset===undefined&&!space&&!single()
+  const unselectedBend=tool==='bend'&&target?.kind==='stop'&&!!stop(target.id)?.bend&&!selected
+  const pan=!marquee&&(e.button===1||space||single()||unselectedBend||tool==='pointer'&&(!original||!!editor?.submit))
+  drag={inset,source:!!frame&&frame.hasAttribute('data-source'),finishStroke:e.shiftKey,start:place(e),client,center:camera.center,moving:false,pan,target,original:original&&pt(original.x,original.y),marquee,group}
   // Press and hold stands in for a right-click on touch screens.
   if(e.pointerType!=='mouse')pressTimer=window.setTimeout(()=>{
     if(!drag||drag.moving||fingers.size!==1)return
@@ -2084,9 +2217,10 @@ svg.addEventListener('pointerup',e=>{
     return
   }
   if(prev.moving&&prev.pan)return
-  if(prev.stroke){prev.stroke.push(place(e));commitStroke(prev.stroke);return}
+  if(prev.stroke){prev.stroke.push(place(e));commitStroke(prev.stroke);if(prev.finishStroke||e.shiftKey)finish();return}
   if(prev.moving&&(tool==='pointer'||tool==='bend')){changed(t?.kind==='stop'?t.id:undefined);return}
   if(space||e.button===1)return
+  if(prev.inset!==undefined){insetSettings(prev.inset,prev.source);return}
   const q=place(e)
   if(single()){
     sel=t;draw(t?.id);return
@@ -2094,6 +2228,17 @@ svg.addEventListener('pointerup',e=>{
   switch(tool){
     case 'pointer':{
       if(editor?.submit)break
+      if(t&&['label','note','zoneLabel','geoLabel'].includes(t.kind)&&!e.shiftKey){
+        const now=performance.now()
+        const again=lastLabelClick?.id===t.id&&now-lastLabelClick.time<550
+        lastLabelClick={id:t.id,time:now}
+        if(again&&editor?.id===t.id){
+          const field=inspector.querySelector<HTMLInputElement>(t.kind==='geoLabel'?'[name=text]':'[name=name]')
+          field?.focus({preventScroll:true});field?.select();mirrorCaret()
+          lastLabelClick=undefined
+          break
+        }
+      }else lastLabelClick=undefined
       const member=e.shiftKey&&t?selectable(t):undefined
       if(member){toggleMulti(member);break}
       if(t?.kind==='extend'){const k=route(t.id);if(k)extend(k,t.i===0);break}
@@ -2105,7 +2250,7 @@ svg.addEventListener('pointerup',e=>{
       else if(t&&editor?.id===t.id)document.body.classList.add('opened')
       else if(t){multi.clear();edit(t.id)}
       else if(multi.size){multi.clear();if(editor)backToList();else render()}
-      else if(editor?.id)backToList()
+      else if(editor?.id||editor?.inset!==undefined)backToList()
       else{sel=undefined;draw();resetPanel()}
       break
     }
@@ -2143,7 +2288,10 @@ svg.addEventListener('pointerup',e=>{
 })
 svg.addEventListener('dblclick',e=>{
   if(tool==='line'||tool==='zone'||tool==='terrain')finish()
-  else if(editor?.id&&tool==='pointer'&&!single())inspector.querySelector<HTMLInputElement>('[name=name]')?.select()
+  else if(editor?.id&&tool==='pointer'&&!single()){
+    const field=inspector.querySelector<HTMLInputElement>(terrain(editor.id)?'[name=text]':'[name=name]')
+    field?.focus({preventScroll:true});field?.select();mirrorCaret()
+  }
   e.preventDefault()
 })
 svg.addEventListener('contextmenu',e=>{
@@ -2152,8 +2300,19 @@ svg.addEventListener('contextmenu',e=>{
   if(performance.now()-menuAt<600||drag?.moving)return
   openContext(pick(e),e.clientX,e.clientY)
 })
+let lastInsetZoom:{inset:Inset,time:number,history:number}|undefined
 svg.addEventListener('wheel',e=>{
-  e.preventDefault();closeMenu();zoom(Math.exp(-clamp(e.deltaY,-150,150)*.0019),place(e))
+  e.preventDefault();closeMenu()
+  if(insetDrag)return
+  const factor=Math.exp(-clamp(e.deltaY,-150,150)*.0019)
+  const frame=(e.target as Element).closest<SVGElement>('[data-inset]')
+  if(!frame||frame.hasAttribute('data-source')||editor?.source||editor?.inset!==Number(frame.dataset.inset)||space||simplifying){zoom(factor,place(e));return}
+  const inset=p.insets![Number(frame.dataset.inset)]
+  const next=zoomInset(inset,place(e),factor)
+  if(next.zoom===inset.zoom)return
+  if(lastInsetZoom?.inset!==inset||lastInsetZoom.history!==undo.length||e.timeStamp-lastInsetZoom.time>400)checkpoint()
+  lastInsetZoom={inset,time:e.timeStamp,history:undo.length}
+  Object.assign(inset,next);changed()
 },{passive:false})
 window.addEventListener('keydown',e=>{
   if(menu.childElementCount&&e.key==='Escape'){e.preventDefault();dismissMenu();return}
@@ -2210,3 +2369,82 @@ svg.addEventListener('error',e=>{
 resize();save();render()
 if(p.features.length||p.routes.length||p.notes.length||p.zones.length)document.fonts.ready.then(fitMap)
 new ResizeObserver(resize).observe(svg)
+
+function focusProjectName(){
+  const field=$<HTMLInputElement>('projectName')
+  $('projectTitle').hidden=true
+  field.hidden=false
+  field.focus();field.select()
+}
+$('header').addEventListener('focusout',e=>{
+  const field=e.target
+  if(!(field instanceof HTMLInputElement)||field.id!=='projectName')return
+  const name=field.value.trim()
+  if(name&&name!==p.name){checkpoint();p.name=name;save()}
+  field.value=p.name
+  field.hidden=true
+  const title=$('projectTitle')
+  title.querySelector('span')!.textContent=p.name
+  title.hidden=false
+  $('header').querySelector<HTMLButtonElement>('.hRight [data-act=undo]')!.disabled=!undo.length
+  $('header').querySelector<HTMLButtonElement>('.hRight [data-act=redo]')!.disabled=!redo.length
+})
+$('header').addEventListener('keydown',e=>{
+  const field=e.target
+  if(!(field instanceof HTMLInputElement)||field.id!=='projectName')return
+  e.stopPropagation()
+  if(e.key==='Escape')field.value=p.name
+  if(e.key==='Escape'||e.key==='Enter')field.blur()
+})
+
+function mirrorCaret(){
+  svg.querySelector('#textCaret')?.remove()
+  const field=document.activeElement
+  if(!(field instanceof HTMLInputElement)||!['name','text'].includes(field.name)||!inspector.contains(field)||!editor?.id)return
+  const text=svg.querySelector<SVGTextElement>(`#art [data-kind=note][data-id="${editor.id}"] text,#art text:is([data-kind=label],[data-kind=zoneLabel])[data-id="${editor.id}"]`)
+  if(!text||!text.getNumberOfChars())return
+  const end=Math.min(field.selectionEnd??0,text.getNumberOfChars()),start=Math.min(field.selectionStart??end,end)
+  const point=(i:number)=>i?text.getEndPositionOfChar(i-1):text.getStartPositionOfChar(0)
+  const a=point(start),b=point(end),box=text.getBBox()
+  text.insertAdjacentHTML('afterend',`<rect id="textCaret" pointer-events="none" transform="${text.getAttribute('transform')||''}" x="${a.x}" y="${box.y}" width="${Math.max(1.6,b.x-a.x)}" height="${box.height}" fill="#8762ff" opacity="${start===end?1:.32}"/>`)
+}
+document.addEventListener('selectionchange',mirrorCaret)
+inspector.addEventListener('focusout',()=>svg.querySelector('#textCaret')?.remove())
+
+let insetDrag:{index:number,origin:Inset,start:XY,source:boolean,pan:boolean,edge?:string,moved:boolean,pointer:number}|undefined
+svg.addEventListener('pointerdown',e=>{
+  const frame=(e.target as Element).closest<SVGElement>('[data-inset]')
+  if(!frame||!(e.button===1||tool==='pointer'&&e.button===0&&!space)||simplifying)return
+  const index=Number(frame.dataset.inset)
+  const source=frame.hasAttribute('data-source')
+  if(editor?.inset!==index||!!editor.source!==source||source&&(e.button!==0||e.shiftKey))return
+  const inset=p.insets![index]
+  e.preventDefault();e.stopImmediatePropagation();svg.setPointerCapture(e.pointerId)
+  insetDrag={index,source,start:place(e),origin:{...inset},edge:(e.target as SVGElement).dataset.edge,pan:e.button===1||e.shiftKey,moved:false,pointer:e.pointerId}
+  svg.style.cursor=insetDrag.pan?'grabbing':insetDrag.edge?insetDrag.edge+'-resize':'move'
+},true)
+svg.addEventListener('pointermove',e=>{
+  const drag=insetDrag
+  if(!drag||drag.pointer!==e.pointerId)return
+  e.stopImmediatePropagation()
+  const delta=minus(place(e),drag.start)
+  if(!drag.moved&&length(delta)*camera.scale<3)return
+  if(!drag.moved){checkpoint();drag.moved=true}
+  const inset=p.insets![drag.index]
+  if(drag.source&&drag.edge)Object.assign(inset,resizeInsetSource(drag.origin,drag.edge,delta))
+  else if(drag.source)inset.center=plus(drag.origin.center,delta)
+  else if(drag.pan)inset.center=minus(drag.origin.center,scale(delta,1/inset.zoom))
+  else if(drag.edge)Object.assign(inset,resizeInset(drag.origin,drag.edge,delta))
+  else inset.frame=plus(drag.origin.frame,delta)
+  draw()
+},true)
+function releaseInset(e:PointerEvent){
+  if(!insetDrag||insetDrag.pointer!==e.pointerId)return
+  e.stopImmediatePropagation()
+  const {moved}=insetDrag
+  insetDrag=undefined
+  svg.style.removeProperty('cursor')
+  if(moved)changed()
+}
+svg.addEventListener('pointerup',releaseInset,true)
+svg.addEventListener('pointercancel',releaseInset,true)

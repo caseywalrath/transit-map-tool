@@ -110,7 +110,7 @@ export function dashArray(pattern:ModeStyle['pattern'],width:number){
   return pattern==='Dashed'?w*1.65+' '+w*1.65:pattern==='Dotted'?'.01 '+w*1.78:'none'
 }
 
-export const landmarks=['Airport','Hospital','University','Museum','Park','Stadium','Ferry','Parking','Shopping','Hotel','Library','Star'] as const
+export const landmarks=['Landmark','Airport','Hospital','University','Museum','Park','Stadium','Ferry','Parking','Shopping','Hotel','Library','Star'] as const
 export type Landmark=typeof landmarks[number]
 export const gridSizes=[8,12,24,36,48]
 export const gridNames=['Fine','Small','Medium','Large','Wide']

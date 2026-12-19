@@ -1,20 +1,21 @@
 import {type Drawing} from './geometry.ts'
 import {scenery} from './scenery.ts'
 import {paper} from './styles.ts'
-import {artwork,fontFace,type Camera} from './render.ts'
+import {insetArt,artwork,fontFace,type Camera} from './render.ts'
 import {type Settings,type Project} from './model.ts'
 
 export async function exportMap(p:Project,v:Settings,d:Drawing,c:Camera,data:FormData){
   const format=String(data.get('format')),ratio=Number(data.get('resolution'))
   const full=data.get('area')==='full',transparent=data.has('transparent')&&format!=='jpeg'
   const base=!d.single&&data.has('scenery')?scenery(p):''
-  const art=base+artwork(p,v,d)
+  const art=base+artwork(p,v,d)+insetArt(p,v,d,base)
   // Measure only visible, exportable artwork, without editor handles or street tiles.
   const measure=document.createElementNS('http://www.w3.org/2000/svg','g')
   measure.setAttribute('visibility','hidden')
   measure.innerHTML=art.replaceAll('terrain-','measure-')
   document.querySelector('#canvas')!.appendChild(measure)
-  for(const ends of measure.querySelectorAll('.riverEnds'))ends.remove()
+  // The frame defines inset bounds. getBBox also counts the clipped map outside it.
+  for(const extra of measure.querySelectorAll('.riverEnds,.insetContent'))extra.remove()
   const box=measure.getBBox()
   measure.remove()
   let w=c.w/c.scale,h=c.h/c.scale,x=c.center.x-w/2,y=c.center.y-h/2

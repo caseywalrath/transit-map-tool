@@ -97,3 +97,14 @@ test('MMT-style feed: opposite-side stops merge into shared stations',async()=>{
   assert.deepEqual(one.days,['Mon','Tue','Wed','Thu','Fri'])
   assert.ok(isProject(p))
 })
+
+test('route selection filters trips and Flex areas before enforcing route limits',async()=>{
+  const routes=flex['routes.txt']+Array.from({length:210},(_,i)=>'1,X'+i+',,Unused,3,,0').join('\n')
+  const file=zip({...flex,'routes.txt':routes,'trips.txt':flex['trips.txt'].replace('R1,S1,T2','X0,S1,T2')})
+  const result=await readFeed(file,async rows=>{
+    assert.equal(rows.length,211)
+    return new Set(['R1'])
+  })
+  assert.deepEqual(result.zones.map(z=>z.name),['Metro Mobility'])
+  await assert.rejects(readFeed(file,async()=>undefined),{name:'AbortError'})
+})

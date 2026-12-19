@@ -11,12 +11,15 @@ export type Route = {
   visible:boolean, stops:string[], badges:[XY,XY], hideCode?:boolean, skipped?:string[], customColor?:boolean,
   autoCode?:boolean, loop?:boolean
 }
-export type Zone = Lettering & {id:string, name:string, type:string, color:string, points:XY[], visible:boolean, label:XY}
+export type Zone = Lettering & {days?:string[],id:string, name:string, type:string, color:string, points:XY[], visible:boolean, label:XY}
 export type Note = XY & Lettering & {id:string, text:string, size:number, color:string, symbol?:Landmark, hidden?:boolean}
 export type Street = {on:boolean, lat:number, lon:number, z:number, opacity:number}
+export const insetStyles=['Classic','Lifted','Double','Dashed'] as const
+export const insetVisibility=['hideStopLabels','hideBadges','hideSourceStopLabels','hideSourceBadges'] as const
+export type Inset=Partial<Record<typeof insetVisibility[number],boolean>>&{showSource?:boolean,style?:typeof insetStyles[number],center:XY,frame:XY,width:number,height:number,zoom:number,visible:boolean}
 export type Project = {
   version:1, id:string, name:string, routes:Route[], stops:Stop[], zones:Zone[], notes:Note[],
-  grid:number, dots:boolean, snap:boolean, labels:boolean, codes:boolean, scenery:boolean, street:Street, style?:string,
+  insets?:Inset[],badgeScale?:number,badgeDensity?:number,grid:number, dots:boolean, snap:boolean, labels:boolean, codes:boolean, scenery:boolean, street:Street, style?:string,
   features:Feature[],locked?:Group[],hidden?:Group[],vehicles?:boolean,dark?:boolean,mods?:StyleMods,savedMods?:Record<string,StyleMods>
   modeHierarchy?:boolean,modeStyles?:Record<string,ModeStyle>
   legend?:Legend, transfers?:[string,string][], laneSwaps?:string[], angles?:boolean
@@ -28,9 +31,21 @@ export function dropTransfers(p:Project){
   const ids=new Set(p.stops.map(s=>s.id))
   if(p.transfers)p.transfers=p.transfers.filter(([a,b])=>a!==b&&ids.has(a)&&ids.has(b))
 }
-export type Settings = {view:'network'|'route', routeId:string, layout:'drawn'|'horizontal'|'vertical', sx:number, sy:number}
+export type Settings = {view:'network'|'route', routeId:string, serviceDay?:ServiceDay, flipped?:boolean, connections?:boolean, connectionOptions?:Map<string,{hidden:Set<string>,labels:Set<string>}>, layout:'drawn'|'horizontal'|'vertical', sx:number, sy:number}
 export const modes = ['Rail','Light rail','Bus','BRT','Subway','Tram','Ferry','Other']
 export const week = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']
+export const serviceDays=['Weekday','Saturday','Sunday'] as const
+export type ServiceDay=typeof serviceDays[number]
+const dayGroups={Weekday:week.slice(0,5),Saturday:['Sat'],Sunday:['Sun']}
+export function runsOn(route:Route|Zone,day?:ServiceDay){
+  if(!day||("type" in route&&route.type!=='Microtransit'))return true
+  const days=route.days??week
+  return dayGroups[day].some(d=>days.includes(d))
+}
+export function setServiceDay(route:Route|Zone,day:ServiceDay,on:boolean){
+  const group=dayGroups[day]
+  route.days=week.filter(d=>group.includes(d)?on:(route.days??week).includes(d))
+}
 export const pt = (x=0,y=0):XY=>({x,y})
 export const uid = ()=>crypto.randomUUID()
 export const plus = (p:XY,d:XY)=>pt(p.x+d.x,p.y+d.y)
@@ -182,6 +197,10 @@ export function isProject(v:Project):boolean{
     (s.size===undefined||Number.isFinite(s.size)&&s.size>=8&&s.size<=96)
   return v.version===1&&id(v.id)&&str(v.name)&&Number.isFinite(v.grid)&&v.grid>=4&&v.grid<=128&&
     (v.style===undefined||str(v.style)&&Object.hasOwn(themes,v.style))&&
+    (v.insets===undefined||Array.isArray(v.insets)&&v.insets.every(i=>i&&insetVisibility.every(k=>i[k]===undefined||typeof i[k]==='boolean')&&(i.showSource===undefined||typeof i.showSource==='boolean')&&(i.style===undefined||insetStyles.includes(i.style))&&pos(i.center)&&pos(i.frame)&&typeof i.visible==='boolean'&&
+      Number.isFinite(i.width)&&i.width>=120&&i.width<=600&&Number.isFinite(i.height)&&i.height>=100&&i.height<=480&&Number.isFinite(i.zoom)&&i.zoom>=1&&i.zoom<=5))&&
+    (v.badgeScale===undefined||Number.isFinite(v.badgeScale)&&v.badgeScale>=60&&v.badgeScale<=150)&&
+    (v.badgeDensity===undefined||Number.isInteger(v.badgeDensity)&&v.badgeDensity>=0&&v.badgeDensity<=5)&&
     (v.mods===undefined||validMods(v.mods))&&
     (v.modeHierarchy===undefined||typeof v.modeHierarchy==='boolean')&&
     (v.modeStyles===undefined||!!v.modeStyles&&typeof v.modeStyles==='object'&&!Array.isArray(v.modeStyles)&&
@@ -193,7 +212,7 @@ export function isProject(v:Project):boolean{
     v.stops.every(s=>lettering(s)&&id(s.id)&&str(s.name)&&pos(s)&&pos(s.label)&&(!s.anchor||['start','middle','end'].includes(s.anchor))&&(s.trips===undefined||Number.isFinite(s.trips))&&(s.timepoint===undefined||typeof s.timepoint==='boolean'))&&
     v.routes.every(r=>id(r.id)&&str(r.name)&&str(r.code)&&modes.includes(r.mode)&&str(r.frequency)&&color(r.color)&&
       r.days.every(str)&&r.stops.every(i=>ids.has(i))&&(!r.skipped||r.skipped.every(i=>r.stops.includes(i)))&&r.badges.length===2&&r.badges.every(pos))&&
-    v.zones.every(z=>lettering(z)&&id(z.id)&&str(z.name)&&str(z.type)&&color(z.color)&&z.points.length>=3&&z.points.every(pos)&&pos(z.label))&&
+    v.zones.every(z=>lettering(z)&&id(z.id)&&str(z.name)&&str(z.type)&&(z.days===undefined||Array.isArray(z.days)&&z.days.every(str))&&color(z.color)&&z.points.length>=3&&z.points.every(pos)&&pos(z.label))&&
     v.notes.every(n=>lettering(n)&&id(n.id)&&pos(n)&&str(n.text)&&Number.isFinite(n.size)&&color(n.color)&&
       (n.symbol===undefined||landmarks.includes(n.symbol)))&&
     (v.legend===undefined||!!v.legend&&pos(v.legend)&&typeof v.legend.on==='boolean'&&(v.legend.title===undefined||str(v.legend.title)))&&

@@ -7,7 +7,7 @@ export function colors(title:string,current:string,theme:MapTheme){
     const picked=c.toLowerCase()===current.toLowerCase()
     return `<button type="button" data-act="color" style="background:${c};color:${textColor(c)}" aria-label="${c}" data-color="${c}" aria-pressed="${picked}" class="${picked?'picked':''}">${icon('check',16)}</button>`
   }).join('')
-  return `<div class="color-picker">
+  return `<details class="color-picker"><summary><i style="background:${current}"></i>${title}<span>${current.toUpperCase()}</span>${icon('down',15)}</summary>
     <div class="color-head">
       <label for="customColor">${title}</label>
       <span class="color-well" data-tip="Choose a custom color" style="color:${textColor(current)}">
@@ -24,9 +24,11 @@ export function colors(title:string,current:string,theme:MapTheme){
         ${rgbValues(current).map((n,i)=>`<label>${'RGB'[i]}<input type="text" data-channel aria-label="${['Red','Green','Blue'][i]}" inputmode="numeric" maxlength="3" value="${n}"></label>`).join('')}
       </div>
     </div>
-  </div>`
+  </details>`
 }
 function syncFields(picker:HTMLElement,value:string,editing?:Element|null){
+  picker.querySelector<HTMLElement>('summary i')!.style.background=value
+  picker.querySelector<HTMLElement>('summary span')!.textContent=value.toUpperCase()
   picker.querySelector<HTMLElement>('.color-well')!.style.color=textColor(value)
   const hex=picker.querySelector<HTMLInputElement>('[data-hex]')!
   if(editing!==hex)hex.value=value.toUpperCase()
