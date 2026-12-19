@@ -419,12 +419,13 @@ export function legend(p:Project,d:Drawing,style:Theme,transfers:boolean,v:Setti
     ${title?`<text x="${pad}" y="${pad+15}" font-size="16" font-weight="800" fill="${ink}">${esc(title)}</text>`:''}
     <g transform="translate(${pad} 0)">${body}</g></g>`
 }
+// The dots reach a screen beyond each edge, so a pan or a zoom out shows them before the redraw.
 export function grid(p:Project,cam:Camera){
   const g=p.grid*(cam.scale*p.grid<8?4:1)
   const x=cam.center.x-cam.w/2/cam.scale,y=cam.center.y-cam.h/2/cam.scale
   return `<defs><pattern id="dots" x="0" y="0" width="${g}" height="${g}" patternUnits="userSpaceOnUse">
   <circle cx="${g/2}" cy="${g/2}" r="${clamp(cam.scale,.85,1.35)/cam.scale}" fill="${mix(themeFor(p).paper,themeFor(p).ink,.16)}"/></pattern></defs>
-  <rect x="${x-g}" y="${y-g}" width="${cam.w/cam.scale+g*2}" height="${cam.h/cam.scale+g*2}" transform="translate(${-g/2} ${-g/2})" pointer-events="none" fill="url(#dots)"/>`
+  <rect x="${x-g-cam.w/cam.scale}" y="${y-g-cam.h/cam.scale}" width="${cam.w/cam.scale*3+g*2}" height="${cam.h/cam.scale*3+g*2}" transform="translate(${-g/2} ${-g/2})" pointer-events="none" fill="url(#dots)"/>`
 }
 
 // A shared snapshot omits selection handles, editor tiles, vehicles and the legend.

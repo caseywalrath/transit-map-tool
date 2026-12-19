@@ -5,7 +5,7 @@ import {paperArt,ornament,furniture,furnitureInfo,furnitureMargin} from './bespo
 import {insetArt,artwork,fontFaces,type Camera} from './render.ts'
 import {type Settings,type Project} from './model.ts'
 
-export async function exportMap(p:Project,v:Settings,d:Drawing,c:Camera,data:FormData){
+export async function exportMap(p:Project,v:Settings,d:Drawing,c:Camera,data:FormData):Promise<'shared'|'saved'|'cancelled'>{
   const format=String(data.get('format')),ratio=Number(data.get('resolution'))
   const full=data.get('area')==='full',transparent=data.has('transparent')&&format!=='jpeg'
   const base=!d.single&&data.has('scenery')?scenery(p):''
@@ -53,8 +53,16 @@ export async function exportMap(p:Project,v:Settings,d:Drawing,c:Camera,data:For
       blob=await new Promise<Blob>((ok,fail)=>canvas.toBlob(b=>b?ok(b):fail(),'image/'+format,.95))
     }finally{URL.revokeObjectURL(image.src)}
   }
+  const name=(p.name+(d.single?' - '+d.routes[0].name:''))+'.'+format
+  // On a touch screen the image goes to the share sheet (Photos, Messages, Mail), where the browser
+  // allows it; a refusal, such as an expired tap, falls back to the download.
+  const file=new File([blob],name,{type:blob.type})
+  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[file]}))try{
+    await navigator.share({files:[file],title:p.name});return 'shared'
+  }catch(error){if((error as Error).name==='AbortError')return 'cancelled'}
   const a=document.createElement('a')
   a.href=URL.createObjectURL(blob)
-  a.download=(p.name+(d.single?' - '+d.routes[0].name:''))+'.'+format
+  a.download=name
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+  return 'saved'
 }

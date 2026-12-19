@@ -38,6 +38,8 @@ const js = (await readFile('dist/app.js','utf8')).replaceAll('mark.svg',logo)
 const licenses = await Promise.all(['DM-Sans','fonts','lucide','fflate'].map(pkg=>readFile('dist/'+pkg+'-LICENSE.txt','utf8')))
 const standalone = (await readFile('index.html','utf8'))
   .replace('mark.svg',logo)
+  // The single file has no manifest or icon files beside it.
+  .replace(/\n  <link rel="(manifest|apple-touch-icon)"[^>]*>/g,'')
   .replace('<link rel="stylesheet" href="styles.css">',()=>'<style>'+css+'</style>')
   .replace('<script defer src="dist/app.js"></script>','')
   .replace('</body>',()=>'<script>'+js+'</script>\n<!--\n'+licenses.join('\n')+'\n-->\n</body>')

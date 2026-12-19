@@ -1,8 +1,13 @@
-:root{font-family:DM,"Segoe UI",sans-serif;color:#1c2438;--ink:#1c2438;--muted:#68748b;--gray:#edf0f6;--rule:#e4e7ef;--violet:#6745eb;--soft:#f0edff;--side:292px;--header:48px;font-size:14px;font-weight:520;letter-spacing:-.18px;font-synthesis:none}
+:root{font-family:DM,"Segoe UI",sans-serif;color:#1c2438;--ink:#1c2438;--muted:#68748b;--gray:#edf0f6;--rule:#e4e7ef;--violet:#6745eb;--soft:#f0edff;--side:292px;--header:48px;--safeTop:env(safe-area-inset-top,0px);--safeBottom:env(safe-area-inset-bottom,0px);font-size:14px;font-weight:520;letter-spacing:-.18px;font-synthesis:none}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body,h1,h2,h3,p{margin:0}
-body{overflow:hidden;height:100dvh;display:flex;flex-direction:column;background:white}
+body{overflow:hidden;height:100dvh;display:flex;flex-direction:column;background:white;padding:0 env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px);overscroll-behavior:none}
+/* Chrome around the map: no pull-to-refresh, no text selection or callout on a long press, no double-tap page zoom. */
+header,#bottom,#zoom,.grab,#guide{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#canvas{-webkit-touch-callout:none}
+header input{-webkit-user-select:text;user-select:text}
+button,a{touch-action:manipulation}
 button,input,select{font:inherit;letter-spacing:inherit;color:inherit}
 button{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;border:none;background:none;white-space:nowrap;font-weight:620;padding:0;transition:color .15s,background-color .15s,transform .15s}
 button:not(:disabled):active{transform:scale(.955)}
@@ -10,7 +15,7 @@ button:disabled{opacity:.38;cursor:default}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #c6bcff;outline-offset:2px}
 svg{flex-shrink:0}
 button svg{pointer-events:none}
-header{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;height:var(--header);flex:none;border-bottom:1px solid var(--rule);gap:12px;padding:0 10px;z-index:5;background:white}
+header{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;height:calc(var(--header) + var(--safeTop));flex:none;border-bottom:1px solid var(--rule);gap:12px;padding:var(--safeTop) 10px 0;z-index:5;background:white}
 .hLeft,.hRight{display:flex;align-items:center;gap:2px;min-width:0}
 .hRight{justify-content:flex-end}
 .hRight .sep{margin:0 6px;height:22px}
@@ -37,9 +42,9 @@ h1{font-size:20px;font-weight:820;letter-spacing:-.83px;white-space:nowrap}
 .outline{border:1px solid #dce0e9;background:white;box-shadow:0 1px 2px #2a345509}
 .outline:hover,.pick:hover{border-color:#bfc5d3;background:#fafbfe}
 .smallScreen{display:none}
-.grab{display:none;flex:none;position:sticky;top:0;z-index:2;height:30px;width:100%;flex-direction:column;align-items:stretch;padding:9px 18px 0;gap:9px;background:inherit;cursor:grab;touch-action:none;border-radius:inherit;transition:height .3s cubic-bezier(.2,.9,.25,1)}
+.grab{display:none;flex:none;position:sticky;top:0;z-index:2;height:30px;width:100%;flex-direction:column;align-items:stretch;padding:7px 18px 0;gap:6px;background:inherit;cursor:grab;touch-action:none;border-radius:inherit;transition:height .3s cubic-bezier(.2,.9,.25,1)}
 .grip{align-self:center;width:40px;height:5px;border-radius:3px;background:#d3d7e2;flex:none}
-.peekRow{display:none;align-items:center;justify-content:space-between;gap:10px;font-size:15px;font-weight:720;letter-spacing:-.3px;color:var(--ink);animation:appear .2s ease-out}
+.peekRow{display:none;align-items:center;justify-content:space-between;gap:10px;font-size:14.5px;line-height:20px;font-weight:720;letter-spacing:-.3px;color:var(--ink);animation:appear .2s ease-out}
 #peekTitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .peekRow::after{content:'';flex:none;width:7px;height:7px;margin:4px 3px 0;border:solid var(--muted);border-width:1.8px 0 0 1.8px;transform:rotate(45deg)}
 button.chip{border-radius:9px;cursor:pointer}
@@ -117,6 +122,9 @@ aside{width:var(--side);background:white;flex:none;border-right:1px solid var(--
 .switch{flex:none;width:34px;height:20px;background:#d3d9e4;border-radius:20px;padding:3px;justify-content:flex-start}
 .switch:before{content:'';display:block;background:white;width:14px;height:14px;border-radius:100%;box-shadow:0 1px 3px #42496036;transition:transform .2s}
 .switch[aria-checked=true]{background:var(--violet)}
+/* The switch's target reaches 28 px; its whole row flips it too. */
+.switch{position:relative}.switch::after{content:'';position:absolute;inset:-4px}
+:is(.setting,.layerRow):has(>.switch:enabled){cursor:pointer}
 .switch[aria-checked=true]:before{transform:translateX(14px)}
 #workspace{position:relative;flex:1;overflow:hidden;background:#fbfcff;isolation:isolate;user-select:none}
 #canvas{width:100%;height:100%;touch-action:none;outline:none}
@@ -141,11 +149,11 @@ aside{width:var(--side);background:white;flex:none;border-right:1px solid var(--
 #guide{left:50%;transform:translateX(-50%);top:14px;padding:6px;gap:3px}
 .ib.chosen,.ib.chosen:hover{background:var(--soft);color:var(--violet)}
 .chosen .i-pointer{fill:currentColor}
-#zoom,#bottom{bottom:22px}
+#zoom,#bottom{bottom:calc(22px + var(--safeBottom))}
 #zoom{left:23px;gap:2px;padding:5px;border-radius:13px}
 #zoom .sep{margin:0 4px;height:20px}
 #zoom .ib,#bottom .ib{width:33px;height:33px;color:#414c62}
-#zoom .pct{font-size:13px;width:53px;font-weight:700;height:32px}
+#zoom .ib{width:36px;height:36px}
 #bottom{right:23px;display:flex;align-items:center;gap:12px;position:absolute}
 #bottom>.float{position:relative;border-radius:13px;height:45px;padding:5px}
 #bottom .help{border-radius:50%;width:40px;height:40px;padding:0;justify-content:center;color:#647087}
@@ -154,6 +162,8 @@ aside{width:var(--side);background:white;flex:none;border-right:1px solid var(--
 #viewButton[aria-expanded=true] .i-up{transform:rotate(180deg)}
 #bottom .chosen,#bottom .view-btn:is(:hover,[aria-expanded=true]){color:var(--violet);background:var(--soft)}
 #bottom .sep{height:18px;margin:0 3px 0 6px}
+/* On touch screens the floating controls take full-size targets. */
+@media(pointer:coarse){#zoom .ib{width:44px;height:44px}#bottom>.float{height:56px}#bottom .view-btn{height:44px}#bottom .help{width:48px;height:48px}}
 #viewPanel{bottom:calc(100% + 13px);right:-1px;width:min(268px,100vw - 78px);display:block;box-shadow:0 5px 25px #19234220,0 2px 5px #1923420c;transform-origin:calc(100% - 70px) bottom;animation:view-open .16s ease-out}
 #viewPanel::after{content:'';position:absolute;bottom:-6px;right:65px;width:10px;height:10px;border:solid var(--rule);border-width:0 1px 1px 0;background:inherit;transform:rotate(45deg)}
 @keyframes view-open{from{opacity:0;transform:translateY(6px) scale(.96)}}
@@ -171,6 +181,7 @@ aside{width:var(--side);background:white;flex:none;border-right:1px solid var(--
 #guide .badge{width:24px;height:24px;border-radius:7px}
 #guide .button{font-size:13px;min-height:30px;border-radius:7px;padding:0 10px}
 #guide .ib{height:28px;width:28px}
+#guide b{font-weight:760;margin-right:2px;white-space:nowrap}
 #attribution{position:absolute;right:0;bottom:0;font-size:11px;background:#ffffffde;color:#52617c}
 #attribution a{color:inherit}
 #menu{z-index:20;flex-direction:column;align-items:stretch;min-width:196px;border-radius:14px;box-shadow:0 8px 35px #24305a20;padding:6px;max-width:min(320px,96vw);max-height:85dvh;overflow:auto}
@@ -284,7 +295,7 @@ p{font-size:13.5px;line-height:1.55;color:#5c6980;margin:10px 0}
 #inspector .typeRow{margin-top:15px}
 #guide .chosen{background:var(--soft);color:var(--violet)}
 @media(max-height:790px){
- .entry{height:56px}.tabs{margin-top:15px}.section{padding:14px 0 12px}.section+.section{padding-top:13px}.section h2{margin-bottom:6px}.foot{padding-block:7px}.footrow,.footrow>button:not(.switch){height:37px}#zoom,#bottom{bottom:16px}
+ .entry{height:56px}.tabs{margin-top:15px}.section{padding:14px 0 12px}.section+.section{padding-top:13px}.section h2{margin-bottom:6px}.foot{padding-block:7px}.footrow,.footrow>button:not(.switch){height:37px}#zoom,#bottom{bottom:calc(16px + var(--safeBottom))}
 }
 @media(max-width:1160px){
  :root{--side:263px}.scroll{padding-inline:16px}.tabs{margin-inline:15px}.entryMain{gap:9px}.entryText small{font-size:11.5px;gap:4px}.entryText strong{font-size:14px}.ib.tiny{width:25px}header{gap:8px}.sep{margin:0 4px}
@@ -294,16 +305,24 @@ p{font-size:13.5px;line-height:1.55;color:#5c6980;margin:10px 0}
 }
 @media(max-width:740px){
  header .button span{display:none}header .button{padding:0;width:34px}header{gap:5px;padding-inline:8px;grid-template-columns:minmax(0,1fr) auto}.project span{max-width:34vw}header .hRight .ib{width:30px}
- #bar{position:fixed;top:calc(var(--header) + 8px);left:50%;transform:translateX(-50%);z-index:4;max-width:calc(100vw - 16px);overflow-x:auto;scrollbar-width:none;background:white;border-color:#e7e9f1;box-shadow:0 5px 16px #2333650d,0 2px 5px #23336509;height:44px;padding:0 4px}
- #guide:not(:empty){top:62px}
+ /* The bar spans the screen with full-size touch targets; the chip gives way when actions need the room. */
+ body #bar{position:fixed;top:calc(var(--header) + var(--safeTop) + 8px);left:8px;right:8px;z-index:4;overflow-x:auto;scrollbar-width:none;background:white;border-color:#e7e9f1;box-shadow:0 5px 16px #2333650d,0 2px 5px #23336509;height:54px;padding:0 4px;border-radius:14px}
+ body #bar .ib{width:44px;height:44px;border-radius:11px}
+ body #bar.tools{justify-content:space-between;padding:0 6px}
+ body #bar.tools .ib svg{width:22px;height:22px}
+ body #bar .chip{flex:0 1 auto;min-width:64px;height:44px}
+ body #bar .sep{margin:0 3px}
+ #guide:not(:empty){top:72px}
  /* The sidebar becomes a sheet at the bottom. It rests as a peek bar naming what it holds,
     and rises to half or nearly full height, leaving the map and the bar above it in view. */
- :root{--peek:58px}
+ :root{--peek:calc(42px + var(--safeBottom))}
+ aside{padding-bottom:var(--safeBottom)}
  header .smallScreen{display:none}
- aside,.opened aside{display:flex;top:auto;right:0;width:auto;height:var(--peek);border-right:0;border-radius:18px 18px 0 0;box-shadow:0 -6px 24px #2029471f,0 -1px 3px #20294712;z-index:6;overflow:hidden;transition:height .3s cubic-bezier(.2,.9,.25,1)}
+ aside,.opened aside{display:flex;top:auto;right:0;width:auto;height:var(--peek);border-right:0;border-radius:18px 18px 0 0;box-shadow:0 -6px 24px #2029471f,0 -1px 3px #20294712;z-index:6;overflow:hidden;transition:height var(--settle,.3s cubic-bezier(.2,.9,.25,1))}
  .opened aside{height:min(50dvh,440px)}
- .opened.sheetFull aside{height:calc(100dvh - var(--header) - 64px)}
+ .opened.sheetFull aside{height:calc(100dvh - var(--header) - var(--safeTop) - 64px)}
  aside.dragging{transition:none}
+ .typing aside{bottom:var(--keyboard);max-height:calc(var(--visible) - 12px);border-radius:14px 14px 0 0}
  .grab{display:flex}
  body:not(.opened) .grab{height:var(--peek)}
  body:not(.opened) .peekRow{display:flex}
@@ -312,14 +331,19 @@ p{font-size:13.5px;line-height:1.55;color:#5c6980;margin:10px 0}
  #attribution{bottom:var(--peek)}
  #toast{bottom:calc(var(--peek) + 70px)}
  .chip{max-width:150px}
- #zoom{left:10px}#bottom{right:10px;gap:7px}#bottom .view-btn{padding:0 3px;gap:3px}#zoom .pct{width:40px}#zoom .ib,#bottom .ib{width:28px}
- #viewPanel::after{right:46px}#viewPanel{transform-origin:calc(100% - 52px) bottom}
- #guide:not(:empty){font-size:12px;gap:4px;white-space:normal}form{padding:18px}
+ /* Pinching zooms; Fit stays as the way back to the whole map. */
+ #zoom :is([data-act=in],[data-act=out],.sep){display:none}
+ #zoom{left:10px}#bottom{right:10px;gap:7px}
+ /* Grid & drawing shrinks to its icon; its name stays as the button's label. */
+ #bottom .view-btn{width:44px;padding:0;justify-content:center}#bottom .view-btn :is(span,svg:last-child){display:none}#bottom .view-btn svg{width:20px;height:20px}
+ #viewPanel::after{right:21px}#viewPanel{transform-origin:calc(100% - 27px) bottom}
+ #guide:not(:empty){font-size:12px;gap:4px;white-space:normal}
+ #guide:not(:empty){left:10px;right:10px;margin-inline:auto;width:fit-content;max-width:none;transform:none}form{padding:18px}
 }
 @media(max-width:400px){
- #bottom .help{width:33px;height:33px}#bottom{gap:5px}#zoom .ib,#bottom .ib{width:24px}#zoom .pct{width:36px}#bar .ib{width:31px}#bottom .view-btn{font-size:12px}
+ #bottom{gap:5px}
 }
-@media(max-width:350px){#bottom .help{display:none}}
+@media(max-width:350px){#bottom .help{display:none}body #bar .ib{width:40px}}
 @media(max-width:1160px){
  #inspector{--pad:15px}#inspector .row label{font-size:12px}.quick .item{font-size:12px;gap:4px}#inspector .days{gap:3px}#inspector .days span{font-size:11px}
 }
@@ -620,3 +644,29 @@ svg.adjustStreet #art,svg.adjustStreet #terrain,svg.adjustStreet #insets,svg.adj
 /* Circuit Board: a hovered trace glows as if carrying current. */
 #canvas[data-style=circuit][data-tool=pointer] [data-kind=route]:hover{filter:brightness(1.25) drop-shadow(0 0 3px var(--hover)) drop-shadow(0 0 8px var(--hover))}
 .styles .season{display:inline-block;margin-left:5px;padding:1px 6px;border-radius:8px;background:#e9f4ff;color:#2f6aa3;font-size:10.5px;font-weight:700;vertical-align:1px}
+/* On a phone menus are action sheets and dialogs rise from the bottom, each within thumb reach. */
+@keyframes sheet-up{from{transform:translateY(100%)}}
+@media(max-width:740px){
+ #menu.sheetMenu{position:fixed;left:0;right:0;top:auto;bottom:0;width:auto;min-width:0;max-width:none;max-height:min(82dvh,640px);border-radius:18px 18px 0 0;border-bottom:0;padding:0 10px calc(10px + var(--safeBottom));box-shadow:0 0 0 100vmax #17234140,0 -6px 24px #2029471f;animation:sheet-up .24s cubic-bezier(.2,.9,.25,1)}
+ #menu.sheetMenu::before{content:'';flex:none;align-self:center;width:40px;height:5px;border-radius:3px;background:#d3d7e2;margin:8px 0 6px}
+ #menu.sheetMenu .item{flex:none;height:48px;min-height:48px;padding:0 12px;gap:14px;font-size:15px;border-radius:10px}
+ #menu.sheetMenu .item svg{width:19px;height:19px}
+ #menu.sheetMenu kbd{display:none}
+ #menu.sheetMenu hr{margin:5px 4px}
+ #menu.sheetMenu .menu-title{padding:4px 12px 10px;gap:12px}
+ #menu.sheetMenu .menu-title strong{font-size:15.5px;font-weight:740;letter-spacing:-.3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #menu.sheetMenu .menu-title small{font-size:12.5px}
+ #menu.sheetMenu>[role=menu]{display:flex;flex-direction:column}
+ dialog{margin:auto 0 0;width:100%;max-width:100%;border-radius:20px 20px 0 0;padding-bottom:var(--safeBottom)}
+ dialog[open]{animation:sheet-up .26s cubic-bezier(.2,.9,.25,1)}
+ dialog .actions .button{flex:1;min-height:46px;justify-content:center}
+}
+/* Touch screens give small controls in lists a full-size target without changing how they look. */
+@media(pointer:coarse){
+ body .ib.tiny{width:40px;height:40px}
+ .layerRow{min-height:44px}
+ .switch::after{inset:-12px -10px}
+ .checkline{min-height:44px}
+ .serviceList summary{padding-block:13px}.streetFields .exact summary{padding-block:12px}.customize summary{min-height:46px}
+}
+@media(prefers-reduced-motion:reduce){#menu.sheetMenu,dialog[open]{animation:none}}
