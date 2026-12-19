@@ -42,7 +42,7 @@ function fogSprite(){
 }
 function paint(dt:number){
   const c=layer(),{g,w,h}=fit(c)
-  if(motes.length===0&&kind!=='candle'&&kind!=='flicker')seed(w,h)
+  if(motes.length===0&&kind!=='candle'&&kind!=='flicker'&&kind!=='leds')seed(w,h)
   g.clearRect(0,0,w,h)
   switch(kind){
     case 'snow':
@@ -92,6 +92,25 @@ function paint(dt:number){
       g.fillStyle=grad;g.fillRect(0,0,w,h)
       break
     }
+    case 'leds':{
+      // Status lights at the top of the board: power steady, activity flickering, link blinking. Now and
+      // then a trace carries a burst of current and glows.
+      const lights:[string,string,number][]=[['PWR','#7dff6a',1],['ACT','#ffb43a',Math.random()<.45?1:.15],['LNK','#4aa8ff',Math.sin(time*3.2)>0?1:.12]]
+      lights.forEach(([name,color,on],i)=>{
+        const x=150+i*44,y=26
+        const glow=g.createRadialGradient(x,y,0,x,y,12)
+        glow.addColorStop(0,color+Math.round(on*.55*255).toString(16).padStart(2,'0'));glow.addColorStop(1,color+'00')
+        g.fillStyle=glow;g.fillRect(x-12,y-12,24,24)
+        g.globalAlpha=.25+on*.75;g.fillStyle=color;g.fillRect(x-3.5,y-2.5,7,5);g.globalAlpha=1
+        g.fillStyle='rgba(238,243,230,.7)';g.font='9px "Share Tech Mono",monospace';g.textAlign='center';g.fillText(name,x,y+14)
+      })
+      if(time>flickerAt){
+        flickerAt=time+2+Math.random()*3
+        const routes=document.querySelectorAll<SVGGElement>('#art [data-kind="route"]')
+        routes[Math.floor(Math.random()*routes.length)]?.animate([{filter:'none'},{filter:'brightness(1.6) drop-shadow(0 0 3px #ffe08a)'},{filter:'none'}],{duration:520,easing:'ease-out'})
+      }
+      break
+    }
     case 'flicker':{
       // Scan lines with a rolling bright band, and now and then a stuttering neon line.
       g.fillStyle='rgba(255,255,255,.022)'
@@ -136,11 +155,13 @@ export function styleTransition(el:SVGSVGElement,kind:Bespoke['transition']|'fad
     scroll:[{clipPath:'inset(0 0 100% 0)'},{clipPath:'inset(0 0 0% 0)'}],
     // Track laid from west to east, in short steps like cars set down one by one.
     rails:[{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0% 0 0)'}],
+    // A board powering up: dark, a surge, a dip and then steady.
+    boot:[{filter:'brightness(.15)'},{filter:'brightness(1.9)',offset:.18},{filter:'brightness(.55)',offset:.34},{filter:'brightness(1.35)',offset:.55},{filter:'brightness(1)'}],
     ink:[{clipPath:'circle(0% at 50% 50%)'},{clipPath:'circle(75% at 50% 50%)'}],
     fade:[{opacity:.35},{opacity:1}]
   }
   el.style.transformOrigin='50% 50%'
-  el.animate(frames[kind||'fade'],{duration:kind==='crt'?520:kind==='scroll'||kind==='rails'?760:kind==='ink'?650:280,easing:kind==='crt'?'ease-out':kind==='rails'?'steps(9,end)':'cubic-bezier(.3,.7,.2,1)'})
+  el.animate(frames[kind||'fade'],{duration:kind==='crt'?520:kind==='scroll'||kind==='rails'?760:kind==='boot'?620:kind==='ink'?650:280,easing:kind==='crt'?'ease-out':kind==='rails'?'steps(9,end)':'cubic-bezier(.3,.7,.2,1)'})
 }
 // 8-bit labels type themselves out when the style is chosen.
 export function typeOut(el:SVGSVGElement){

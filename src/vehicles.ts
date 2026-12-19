@@ -22,8 +22,11 @@ let host:SVGGElement,colors:Map<string,string>,kind:Kind='dot',theme:MapTheme
 // Snow settles on a station when a sled passes and melts away after a while.
 const snow=new Map<string,{at:XY,time:number}>()
 const MELT=40
+// Solder sparks thrown where a circuit signal passes a station, and when each station last sparked.
+let sparks:{x:number,y:number,time:number}[]=[]
+const sparked=new Map<string,number>()
 const SVG='http://www.w3.org/2000/svg'
-const fast=()=>kind==='pulse'
+const fast=()=>kind==='pulse'||kind==='signal'
 // A loop keeps circulating in one direction; other routes alternate.
 // Light pulses come round more often than vehicles, as they run faster.
 const interval=(route:Route)=>Math.max(1,Number(route.frequency)||10)*(fast()?.8:2)
@@ -34,6 +37,7 @@ function trails(color:string):[number,string,number,boolean][]{
   switch(kind){
     case 'pulse':return [[3,color,.32,false],[1.4,mix(color,'#ffffff',.45),.7,false],[.5,'#ffffff',1,false]]
     case 'rider':return [[.5,theme.ink,.75,true]]
+    case 'signal':return [[2.6,color,.28,false],[1,mix(color,'#ffffff',.5),.8,false]]
     case 'ring':{const gold=theme.bespoke?.gold||'#d4af37';return [[1.8,gold,.16,false],[.6,gold,.55,false]]}
     case 'pencil':return [[.32,'#3a3a44',.75,false]]
     case 'dimension':return [[.22,'#ffffff',.9,false]]
@@ -71,6 +75,7 @@ function heads(s:Slot,color:string,width:number):string[]{
         `<path d="M0 -1C-2 -1 -5 1 -8.5 5C-7 3 -5.6 2.6 -4.6 3C-3 2 -1.6 2 0 2.6C1.6 2 3 2 4.6 3C5.6 2.6 7 3 8.5 5C5 1 2 -1 0 -1Z" fill="${fill}" stroke="${edge}" stroke-width="1"/><circle cx="-1" cy="0" r=".5" fill="${edge}"/><circle cx="1" cy="0" r=".5" fill="${edge}"/>`]
     }
     case 'petals':return [[0,120,240].map(a=>`<ellipse class="petal" data-a="${a}" rx="2.4" ry="4" fill="${a?'#f9c9d6':'#f48fb1'}" stroke="#e8537a" stroke-width=".5"/>`).join('')]
+    case 'signal':return [`<circle r="${width*2.6}" fill="${mix(color,'#ffffff',.45)}" fill-opacity=".3"/><rect x="${-width*1.4}" y="${-width*.75}" width="${width*2.8}" height="${width*1.5}" rx="${width*.3}" fill="${mix(color,'#ffffff',.35)}"/><rect x="${-width*.8}" y="${-width*.35}" width="${width*1.6}" height="${width*.7}" rx="${width*.2}" fill="#ffffff"/>`]
     case 'pieces':{
       // The next car piece, carried above the track: a lifted body and its shadow on the board.
       const l=width*1.4,h=width/2,body=mix(color,'#ffffff',.08),edge=mix(color,'#000000',.45)
@@ -238,6 +243,14 @@ function tick(now:number){
         r.head.querySelector('.glint')?.setAttribute('opacity',(Math.max(0,Math.sin(clock*2.2+s.index*1.7))**12).toFixed(3))
         break
       }
+      case 'signal':{
+        // A packet of current runs the trace with a short glowing wake, sparking at each station.
+        const tail=clamp(r.distance*.08,24,80)
+        reveal(r,0,0,0,x,[tail,tail*.45])
+        r.head.setAttribute('transform',`translate(${q.x} ${q.y}) rotate(${angle})`)
+        for(const stop of s.stops)if(Math.hypot(stop.at.x-q.x,stop.at.y-q.y)<6&&clock-(sparked.get(stop.id)??-9)>1.2){sparked.set(stop.id,clock);sparks.push({...stop.at,time:clock})}
+        break
+      }
       case 'pencil':reveal(r,done0,done1);r.head.setAttribute('transform',`${at} rotate(${angle})`);break
       case 'pieces':{
         // Pieces are board-sized, so they keep to map units rather than the screen.
@@ -287,6 +300,7 @@ function tick(now:number){
       default:r.head.setAttribute('transform',at)
     }
   }
+  if(kind==='signal')drawSparks()
   if(kind==='sled'&&[...snow.values()].some(c=>clock-c.time>MELT)){
     for(const [id,c] of snow)if(clock-c.time>MELT)snow.delete(id)
     drawSnow()
@@ -295,6 +309,19 @@ function tick(now:number){
     const next=slots.filter(s=>!s.ride&&s.due<=clock).sort((a,b)=>a.due-b.due)[0]
     if(next)depart(next)
   }
+}
+// Each spark is a ring of short rays and a flash, spreading and fading over half a second.
+function drawSparks(){
+  sparks=sparks.filter(k=>clock-k.time<.5)
+  let g=host.querySelector<SVGGElement>('.sparks')
+  if(!sparks.length){g?.remove();return}
+  if(!g){g=document.createElementNS(SVG,'g') as SVGGElement;g.setAttribute('class','sparks');host.appendChild(g)}
+  const size=clamp(1/zoom,.6,1.9)
+  g.innerHTML=sparks.map(k=>{
+    const a=(clock-k.time)/.5,inner=(4+a*5)*size,outer=(6+a*11)*size
+    const rays=Array.from({length:8},(_,i)=>{const t=i*Math.PI/4+.3;return `M${(k.x+Math.cos(t)*inner).toFixed(1)} ${(k.y+Math.sin(t)*inner).toFixed(1)}L${(k.x+Math.cos(t)*outer).toFixed(1)} ${(k.y+Math.sin(t)*outer).toFixed(1)}`}).join('')
+    return `<path d="${rays}" stroke="#fff3b0" stroke-width="${(1.3*size).toFixed(2)}" stroke-linecap="round" opacity="${(1-a).toFixed(2)}"/><circle cx="${k.x}" cy="${k.y}" r="${(5*(1-a)*size).toFixed(2)}" fill="#ffe08a" opacity="${((1-a)*.8).toFixed(2)}"/>`
+  }).join('')
 }
 // A white cap on each station a sled has passed.
 function drawSnow(){
@@ -313,7 +340,7 @@ export function traffic(p:Project,d:Drawing,scale:number){
   colors=d.colors;zoom=scale;grid=p.grid||12;theme=themeFor(p)
   const next:Kind=theme.bespoke?.vehicle||'dot'
   // A change of style restarts the rides, since each style draws its vehicles differently.
-  if(next!==kind){for(const s of slots)s.ride?.node.remove();slots=[];project='';snow.clear()}
+  if(next!==kind){for(const s of slots)s.ride?.node.remove();slots=[];project='';snow.clear();sparks=[];sparked.clear();host.querySelector('.sparks')?.remove()}
   kind=next
   const routes=moving(p)&&(d.single||!p.hidden?.includes('transit'))?d.routes.filter(r=>d.runs.get(r.id)?.length):[]
   const key=p.id+(d.single?':'+d.routes[0]?.id:'')

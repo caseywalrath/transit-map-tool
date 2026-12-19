@@ -3,7 +3,7 @@ import {mean,minus,pt,plus,scale,length,unit,type XY,type Project} from './model
 import {fonts,mix,themeFor,fillOf,type MapTheme} from './styles.ts'
 import {coord} from './geometry.ts'
 import {esc} from './render.ts'
-import {peakField,mountainRanges} from './bespoke.ts'
+import {peakField,mountainRanges,components} from './bespoke.ts'
 
 export function featurePath(f:Feature,midpoints?:XY[]){
   const a=f.points,n=a.length,closed=presets[f.kind].area&&n>2
@@ -62,6 +62,11 @@ function fillPattern(f:Feature,t:MapTheme,color:string){
     // A loose clump of round-topped trees, each with a short trunk and a shaded side.
     const tree=(x:number,y:number,r:number)=>`<path d="M${x} ${y+r*.7}V${y+r*1.9}" stroke="${ink}" stroke-width=".9" stroke-linecap="round"/><path d="M${x-r} ${y}a${r} ${r*1.08} 0 1 1 ${r*2} 0q0 ${r*.95} ${-r} ${r*.95}t${-r} ${-r*.95}z" fill="${color}" stroke="${ink}" stroke-width=".9"/><path d="M${x+r*.35} ${y-r*.55}q${r*.45} ${r*.4} ${r*.25} ${r*1.05}" fill="none" stroke="${ink}" stroke-width=".6"/>`
     return `<defs><pattern id="${id}" width="30" height="26" patternUnits="userSpaceOnUse"><rect width="30" height="26" fill="${color}"/>${tree(5,6,4.2)}${tree(15.5,4.5,3.6)}${tree(24.5,7,4)}${tree(10,18.5,3.8)}${tree(21,19.5,4.3)}</pattern></defs>`
+  }
+  if(b.pour&&f.kind==='Park'){
+    // A copper pour seen through the mask: a fine cross-hatch.
+    const copper=mix(color,'#e8874f',.4)
+    return `<defs><pattern id="${id}" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="${color}"/><path d="M0 0L8 8M8 0L0 8" stroke="${copper}" stroke-opacity=".55" stroke-width=".8"/></pattern></defs>`
   }
   if(b.stipple&&f.kind==='Park'){
     // Stippled green, as printed on a game board.
@@ -177,7 +182,8 @@ export function scenery(p:Project,editing=false,id=''){
   const t=themeFor(p)
   // A style with mountain ranges raises them on open ground, unless the map has mountains of its own.
   const ranges=t.bespoke?.furniture?.includes('ranges')&&!p.features.some(f=>f.kind==='Mountains'&&f.visible)?`<g pointer-events="none" class="ranges">${mountainRanges(p,t)}</g>`:''
-  return ranges+p.features.slice().reverse().filter(f=>f.visible&&(editing||f.exported))
+  const parts=t.bespoke?.furniture?.includes('components')?`<g class="components">${components(p,t)}</g>`:''
+  return ranges+parts+p.features.slice().reverse().filter(f=>f.visible&&(editing||f.exported))
     .map(f=>drawFeature(f,t,editing&&!f.locked&&!p.locked?.includes('base'),id===f.id)).join('')
 }
 

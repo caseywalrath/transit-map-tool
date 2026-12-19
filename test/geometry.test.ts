@@ -437,3 +437,37 @@ test('Grand Tour: stations sit on ribbons and the car track carries its spaces f
   assert.ok((art.match(/<rect x="[^"]+" y="[^"]+" width="[^"]+" height="[^"]+" rx="1.5" fill="#f7eed6"/g)||[]).length>=p.stops.filter(s=>!s.bend&&!s.hidden).length*.8)
   assert.ok(!art.includes('NaN'))
 })
+test('Circuit Board: traces bevel their corners, parts keep to open ground and the board carries a title block',async()=>{
+  const {chamfer,components,openGround,furniture,furnitureInfo,furnitureMargin,badgeShape}=await import('../src/bespoke.ts')
+  const bent=chamfer([pt(0,0),pt(100,0),pt(100,100)],18)
+  assert.deepEqual(bent.map(q=>[Math.round(q.x),Math.round(q.y)]),[[0,0],[82,0],[100,18],[100,100]])
+  // A short leg limits the bevel to half its length, and a straight run keeps its point.
+  assert.equal(Math.round(chamfer([pt(0,0),pt(10,0),pt(10,100)],18)[1].x),5)
+  assert.equal(chamfer([pt(0,0),pt(50,0),pt(100,0)],18).length,3)
+  const p=sample();p.style='circuit'
+  const theme=themeFor(p),parts=components(p,theme),ground=openGround(p)
+  assert.ok(ground.length>0&&parts.includes('U1')&&!parts.includes('NaN'))
+  // Every chip body sits in open ground, clear of the stations.
+  const chips=[...parts.matchAll(/<rect x="([-\d.]+)" y="([-\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="1.5" fill="#15181a"/g)].map(m=>m.slice(1).map(Number))
+  assert.ok(chips.length>0)
+  for(const [x,y,w,h] of chips)for(const s of p.stops.filter(s=>!s.bend))
+    assert.ok(s.x<x-14||s.x>x+w+14||s.y<y-14||s.y>y+h+14,`a chip covers ${s.name}`)
+  const box={x:0,y:0,w:1200,h:800},board=furniture(theme,box,10,furnitureInfo(p,true),'over')
+  assert.ok(board.includes(p.name)&&/TM-\d{4}/.test(board)&&!board.includes('NaN'))
+  assert.ok(furnitureMargin(theme,p).bottom>=9)
+  assert.ok(badgeShape(theme,30,20,'#ff5a4e',0).shape.includes('#15181a'))
+})
+test('Fixed styles: rendered artwork never repeats an attribute on one element',async()=>{
+  // A repeated attribute is invalid XML, and the exported image then fails to load.
+  Object.assign(globalThis,{FONT_DATA:'',EXTRA_FONTS:{}})
+  const {artwork}=await import('../src/render.ts')
+  const {scenery}=await import('../src/scenery.ts')
+  for(const key of Object.keys(themes)){
+    const p=sample();p.style=key as typeof p.style
+    const art=scenery(p)+artwork(p,settings,layout(p,settings))
+    for(const tag of art.match(/<[a-zA-Z][^<>]*>/g)||[]){
+      const names=[...tag.matchAll(/\s([a-zA-Z:-]+)="/g)].map(m=>m[1])
+      assert.equal(new Set(names).size,names.length,`${key}: ${tag.slice(0,120)}`)
+    }
+  }
+})

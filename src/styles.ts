@@ -24,30 +24,30 @@ export const fonts = {
   'Marcellus SC':"'Marcellus SC',Georgia,serif"
 }
 export type Font = keyof typeof fonts
-export type StopShape='ring'|'tick'|'disc'|'square'|'hex'|'cross'|'diamond'|'block'|'snow'|'petal'|'pumpkin'|'town'|'city'
+export type StopShape='ring'|'tick'|'disc'|'square'|'hex'|'cross'|'diamond'|'block'|'snow'|'petal'|'pumpkin'|'town'|'city'|'via'
 // A fixed style draws more than a preset: its own paper texture, line treatment,
 // badge shape, lettering and basemap colors. Its settings cannot be customized.
-export type Furniture='cartouche'|'dragons'|'ships'|'dimension'|'stamp'|'score'|'start'|'sideTitle'|'sunburst'|'tape'|'coffee'|'doodles'|'cobwebs'|'icicles'|'title'|'ranges'|'tickets'
+export type Furniture='cartouche'|'dragons'|'ships'|'dimension'|'stamp'|'score'|'start'|'sideTitle'|'sunburst'|'tape'|'coffee'|'doodles'|'cobwebs'|'icicles'|'title'|'ranges'|'tickets'|'silkscreen'|'components'
 export type Bespoke={
   paper:string, dark:boolean,
-  texture?:'grain'|'fine'|'neon'|'blueprint'|'pixels'|'stars'|'dots'|'snow'|'petals'|'fog',
+  texture?:'grain'|'fine'|'neon'|'blueprint'|'pixels'|'stars'|'dots'|'snow'|'petals'|'fog'|'pcb',
   vignette?:string,
-  line?:'glow'|'gold'|'wobble'|'pixel'|'frost'|'marker'|'mono'|'cars',
-  badge?:'chip'|'shapes'|'pixel'|'outline'|'car',
+  line?:'glow'|'gold'|'wobble'|'pixel'|'frost'|'marker'|'mono'|'cars'|'trace',
+  badge?:'chip'|'shapes'|'pixel'|'outline'|'car'|'ic',
   caps?:boolean, tracking?:number, textScale?:number,
   fill?:string, gold?:string,
   water:string, park:string,
-  ornament?:'compass'|'titleblock'|'frame'|'rule'|'board',
+  ornament?:'compass'|'titleblock'|'frame'|'rule'|'board'|'pcb',
   // How vehicles look and move; the default is a plain colored disc.
-  vehicle?:'pulse'|'rider'|'ring'|'pixel'|'dimension'|'train'|'pencil'|'sled'|'bat'|'petals'|'shapes'|'pieces',
+  vehicle?:'pulse'|'rider'|'ring'|'pixel'|'dimension'|'train'|'pencil'|'sled'|'bat'|'petals'|'shapes'|'pieces'|'signal',
   // Editor-only motion over the map, never exported.
-  ambient?:'snow'|'petals'|'fog'|'twinkle'|'candle'|'flicker',
+  ambient?:'snow'|'petals'|'fog'|'twinkle'|'candle'|'flicker'|'leds',
   // Decorations on the frame and the map.
   furniture?:Furniture[],
   // Lettering extras: leader lines to stops, or a large colored first letter.
   leaders?:boolean, initials?:boolean,
   // The glow on a hovered station, and the effect shown when the style is chosen.
-  hover?:string, transition?:'crt'|'scroll'|'ink'|'rails',
+  hover?:string, transition?:'crt'|'scroll'|'ink'|'rails'|'boot',
   // Months (1–12) when a seasonal style is suggested.
   season?:number[],
   // accent colors interchange labels and marks; forest draws parks as small trees; hatch rules still water,
@@ -57,6 +57,8 @@ export type Bespoke={
   regions?:boolean, regionFont?:Font,
   // ribbons sets station names on small swallowtail banners.
   ribbons?:boolean,
+  // pour fills parks with a cross-hatched copper pour.
+  pour?:boolean,
   // hills draws mountains, drawn or raised as ranges, as rounded hummocks instead of peaks.
   hills?:boolean,
   // pencil draws the basemap as fine line work: outlined rivers, contoured shores, double-lined highways and hand-drawn mountains.
@@ -135,7 +137,14 @@ export const themes:Record<string,Theme>={
     palette:['#c8392e','#2f6aad','#3f8a4a','#e9bb2c','#7b4fa0','#f4efe2','#c4609a','#e07a2c','#2b2723','#9a948a','#8a5a34','#5a4a3c'],
     bespoke:{paper:'#efe2c4',dark:false,texture:'grain',grain:.2,vignette:'#b08a52',line:'cars',badge:'car',fill:'#f7eed6',
       water:'#a7beb5',park:'#dcdbb0',ornament:'board',accent:'#9b3a2e',hatch:'light',stipple:true,hills:true,
-      regions:true,regionFont:'Marcellus SC',ribbons:true,vehicle:'pieces',furniture:['tickets','ranges'],hover:'#9b3a2e',transition:'rails'}}
+      regions:true,regionFont:'Marcellus SC',ribbons:true,vehicle:'pieces',furniture:['tickets','ranges'],hover:'#9b3a2e',transition:'rails'}},
+  // A printed circuit board: routes as copper traces with 45° corners on green solder mask, plated vias
+  // and gold pads for stations, chip badges, silkscreen lettering and parts on open ground.
+  circuit:{name:'Circuit Board',font:'Share Tech Mono',ink:'#eef3e6',width:6,radius:18,badge:0,stop:'via',weight:400,
+    palette:['#ff5a4e','#4aa8ff','#8ef06a','#ffc23a','#b98cff','#4fe3e0','#ff7fbf','#e8874f','#c9d1d6','#e8c15a','#c08452','#9fb0b8'],
+    bespoke:{paper:'#0f3d27',dark:true,texture:'pcb',vignette:'#03120a',line:'trace',badge:'ic',caps:true,tracking:.6,textScale:.95,
+      fill:'#0b2e1d',gold:'#d9b25a',water:'#123a44',park:'#164a30',pour:true,accent:'#f2d16b',regions:true,ornament:'pcb',
+      vehicle:'signal',ambient:'leds',furniture:['silkscreen','components'],hover:'#ffe08a',transition:'boot'}}
 }
 export type StyleMods=Partial<Pick<Theme,'font'|'width'|'radius'|'stop'|'palette'>> & {paper?:string,ink?:string,nightPaper?:string,nightInk?:string}
 export function validMods(m:StyleMods){
