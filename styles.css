@@ -353,9 +353,6 @@ p{font-size:13.5px;line-height:1.55;color:#5c6980;margin:10px 0}
 .customize[open] summary:after{content:'−'}
 .customize[open] summary{border-bottom:1px solid var(--rule)}
 .customize .item{margin-block:8px;width:100%}
-.mode-label{display:flex;align-items:center;gap:7px;height:16px}
-.mode-label .vehicle-icon{width:20px;height:20px}
-.vehicle-icon{flex-shrink:0}
 .mode-nav,.mode-card{border:1px solid var(--rule);border-radius:11px}
 .mode-nav{width:100%;font-size:13px;min-height:42px;margin-top:12px;padding:0 12px;gap:7px;font-weight:670}
 .mode-card strong{margin-right:auto}
@@ -562,3 +559,34 @@ p.caption{font-size:12.5px;font-weight:650;margin:0 0 2px}
 .insetDetails thead th{font-size:12px;font-weight:680;padding-bottom:6px;color:var(--muted)}
 .insetDetails tbody tr{height:34px;border-top:1px solid var(--rule)}
 .insetDetails input[type=checkbox]{margin:0;vertical-align:middle;cursor:pointer;accent-color:var(--violet)}
+/* Adjust street map: the drawing fades and ignores the pointer while the street map moves. */
+svg.adjustStreet{cursor:move}
+svg.adjustStreet[data-tool=drag]{cursor:grabbing}
+svg.adjustStreet[data-tool=pan]{cursor:grab}
+svg.adjustStreet #art,svg.adjustStreet #terrain,svg.adjustStreet #insets,svg.adjustStreet #handles,svg.adjustStreet #vehicles{opacity:.45;pointer-events:none}
+.streetActions{margin:8px 0 12px}
+.streetActions .item{width:100%;height:39px;border:1px solid var(--rule);border-radius:10px;justify-content:center;gap:6px;font-size:12.5px;font-weight:650}
+.streetActions .item[aria-pressed=true]{border-color:var(--violet);color:var(--violet);background:#f2efff}
+.dark .streetActions .item[aria-pressed=true]{background:transparent}
+.streetFields .exact{margin:6px 0 2px;font-size:12.5px}
+.streetFields .exact summary{cursor:pointer;color:var(--muted);font-weight:600;padding:4px 0}
+/* Fixed map styles */
+.styleGroup{margin:18px 0 9px}
+.setting.muted{color:var(--muted)}
+.setting small{margin-left:auto;font-size:11.5px;font-weight:550;color:var(--muted)}
+.setting small+.switch{margin-left:8px}
+.switch:disabled{opacity:.45;cursor:not-allowed}
+.fixedStyle .hint{margin:6px 0 4px}
+/* Fixed styles: ambient motion, station hover glow and the Cyberpunk label glitch. Editor only. */
+#ambient{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#canvas[data-style]:not([data-style=""])[data-tool=pointer] [data-kind=stop]:hover,#canvas[data-style]:not([data-style=""])[data-tool=stop] [data-kind=stop]:hover{filter:drop-shadow(0 0 3px var(--hover)) drop-shadow(0 0 7px var(--hover))}
+#canvas[data-style]:not([data-style=""])[data-tool=pointer] [data-kind=stop]:hover circle:not([fill=transparent]),#canvas[data-style]:not([data-style=""])[data-tool=stop] [data-kind=stop]:hover circle:not([fill=transparent]){stroke:var(--hover)}
+#canvas[data-style=cyberpunk] .label:hover{animation:glitch .42s steps(1) infinite}
+@keyframes glitch{
+  0%{filter:drop-shadow(2px 0 #ff2a6d) drop-shadow(-2px 0 #05d9e8)}
+  25%{filter:drop-shadow(-3px 1px #ff2a6d) drop-shadow(3px -1px #05d9e8);opacity:.85}
+  50%{filter:drop-shadow(1px -1px #ff2a6d) drop-shadow(-1px 1px #05d9e8)}
+  75%{filter:drop-shadow(-2px 0 #ff2a6d) drop-shadow(4px 0 #05d9e8);opacity:.7}
+}
+@media (prefers-reduced-motion:reduce){#canvas[data-style=cyberpunk] .label:hover{animation:none;filter:drop-shadow(2px 0 #ff2a6d) drop-shadow(-2px 0 #05d9e8)}}
+.styles .season{display:inline-block;margin-left:5px;padding:1px 6px;border-radius:8px;background:#e9f4ff;color:#2f6aa3;font-size:10.5px;font-weight:700;vertical-align:1px}

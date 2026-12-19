@@ -7,14 +7,14 @@ import {
   Circle,MousePointerClick,FileImage,GitFork,MapPin,CornerDownLeft,Grid2X2,Pipette,
   ZoomIn,ZoomOut,BringToFront,SendToBack,SlidersHorizontal,Link2,Unlink2,MoveHorizontal,
   Ruler,TriangleRight,ArrowUpDown,Footprints,LayoutList,BoxSelect,AlignCenterHorizontal,AlignCenterVertical,
-  AlignHorizontalDistributeCenter,Merge
+  AlignHorizontalDistributeCenter,Merge,Move
 } from 'lucide'
 import {esc,sign,stopSymbol} from './render.ts'
-import {disc} from './vehicles.ts'
 import {slider,colorField} from './baseUI.ts'
-import {fonts,landmarks,themes,themeFor,lineColor,modeStyle,dashArray,type Landmark,type ModeStyle,type MapTheme} from './styles.ts'
+import {routeInk,paperArt,shapedInterchange} from './bespoke.ts'
+import {fonts,landmarks,themes,themeFor,lineColor,modeStyle,fillOf,dashArray,inSeason,type Landmark,type ModeStyle,type MapTheme} from './styles.ts'
 import {colors} from './colorPicker.ts'
-import {type Project,type Route,type Settings,type Zone,type Lettering,serves,countStops,textColor,modes,serviceDays,runsOn} from './model.ts'
+import {type Project,type Route,type Settings,type Zone,type Lettering,serves,countStops,textColor,modes,serviceDays,runsOn,pt} from './model.ts'
 const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,moon:Moon,pointer:MousePointer2,bend:Spline,styles:Palette,landmark:MapPin,line:Line,stop:CircleDot,text:Type,zone:Pentagon,erase:Eraser,undo:Undo2,redo:Redo2,
   saved:CloudCheck,unsaved:CloudOff,save:Save,download:Download,down:ChevronDown,right:ChevronRight,add:Plus,minus:Minus,fit:Maximize,eye:Eye,hide:EyeOff,more:Ellipsis,
   Bus:BusFront,
@@ -26,7 +26,7 @@ const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,m
   'zoom-in':ZoomIn,'zoom-out':ZoomOut,'to-front':BringToFront,'to-back':SendToBack,sliders:SlidersHorizontal,
   link:Link2,unlink:Unlink2,extend:MoveHorizontal,straighten:Ruler,angles:TriangleRight,swap:ArrowUpDown,
   transfer:Footprints,legend:LayoutList,select:BoxSelect,'align-h':AlignCenterHorizontal,'align-v':AlignCenterVertical,
-  distribute:AlignHorizontalDistributeCenter,merge:Merge}
+  distribute:AlignHorizontalDistributeCenter,merge:Merge,move:Move}
 export function icon(name:string,size=18){
   if(name==='saved')return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 19a7 7 0 1 1 7.8-10.1A5.1 5.1 0 1 1 17 19H7.5Z"/><path d="m8.5 12.7 2.3 2.3 4.5-4.6"/></svg>`
   if(name==='strip')return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 12H9M15 12h3"/><circle cx="3.5" cy="12" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="20.5" cy="12" r="2.5"/></svg>`
@@ -75,7 +75,7 @@ export function side(p:Project,v:Settings,selected:string,available=new Set<stri
     return `<div class="entry ${r.visible?'':'muted'} ${selected===r.id?'active':''}" data-id="${r.id}">
       <button data-act="${type}-edit" class="entryMain" aria-label="Edit ${esc(r.name)}">
       ${route?badge(r):`<span class="swatch" style="background:${r.color}20;border-color:${r.color}"></span>`}
-      <span class="entryText"><strong>${esc(r.name)}</strong><small>${route?`${vehicleIcon(r.mode,r.color,16)}${esc(r.mode)}`:esc(r.type)}</small></span></button>
+      <span class="entryText"><strong>${esc(r.name)}</strong><small>${route?esc(r.mode):esc(r.type)}</small></span></button>
       ${btn(type+'-eye',r.visible?'eye':'hide',(r.visible?'Hide ':'Show ')+r.name,'tiny')}
       ${btn(type+'-more','right',r.name+' options','tiny','',17)}
     </div>`
@@ -117,7 +117,6 @@ export function side(p:Project,v:Settings,selected:string,available=new Set<stri
   </div>`
 }
 export const field=(title:string,name:string,value:string,max=60,attr='')=>`<label>${title}<input name="${name}" value="${esc(value)}" ${name==='frequency'?'':'required'} maxlength="${max}" autocomplete="off" ${attr}></label>`
-export const vehicleIcon=(mode:string,color:string,size=24)=>`<svg class="vehicle-icon" width="${size}" height="${size}" viewBox="-7.4 -7.4 14.8 14.8" aria-hidden="true">${disc(mode,color)}</svg>`
 export function serviceControls(routes:(Route|Zone)[]){
   return `<label>Days of service</label><div class="days">${serviceDays.map(day=>{
     const count=routes.filter(r=>runsOn(r,day)).length
@@ -130,7 +129,7 @@ export function routeForm(r:Route,theme:MapTheme){
     ${colors('Line color',r.color,theme)}
     <label class="checkline"><input type="checkbox" name="show" ${r.hideCode?'':'checked'}>Show route badges</label>
     <hr>
-    <div class="row equal"><label><span class="mode-label">Mode${vehicleIcon(r.mode,r.color)}</span><select name="mode">${options(modes,r.mode)}</select></label>${field('Frequency (min)','frequency',r.frequency,9,'type="number" min="1" max="1440"')}</div>
+    <div class="row equal"><label>Mode<select name="mode">${options(modes,r.mode)}</select></label>${field('Frequency (min)','frequency',r.frequency,9,'type="number" min="1" max="1440"')}</div>
     ${serviceControls([r])}`
 }
 export const codeLink=(on:boolean)=>`<button type="button" class="ib codeLink ${on?'chosen':''}" data-act="code-link" aria-pressed="${on}" aria-label="Badge follows the name" data-tip="${on?'Badge follows the name':'Match the badge to the name'}">${icon(on?'link':'unlink',15)}</button>`
@@ -181,7 +180,7 @@ export function modePanel(p:Project,active:string){
       const patterns:ModeStyle['pattern'][]=['Solid','Dashed','Dotted']
       return `<div class="mode-card" data-mode="${mode}">
         <button type="button" data-act="edit-mode" aria-expanded="${open}" ${on?'':'disabled'}>
-          ${vehicleIcon(mode,modeColor(p,mode))}<strong>${mode}</strong>${modePreview(p,mode)}${icon(open?'up':'down',15)}
+          <strong>${mode}</strong>${modePreview(p,mode)}${icon(open?'up':'down',15)}
         </button>${open?`<div class="mode-options">
           ${slider('Line width','modeWidth',m.width,140,40)}${slider('Stop size','modeStop',m.stop,135,60)}
           <div class="patterns" role="radiogroup" aria-label="Line pattern">${patterns.map(pattern=>`<label>
@@ -192,44 +191,51 @@ export function modePanel(p:Project,active:string){
         </div>`:''}</div>`
     }).join('')}</div>`
 }
+// A style card's preview: three routes, two stops, an interchange and a label, drawn by the style itself.
+function stylePreview(key:string,t:ReturnType<typeof themeFor>){
+  const [a,b,c]=t.palette,w=t.width*.78,mark=(x:number,y:number,color:string)=>`<g transform="translate(${x} ${y}) scale(.78)">${stopSymbol(t,color)}</g>`
+  const lines=routeInk(t,[pt(122,80),pt(122,-4)],b,w,'none',1)+routeInk(t,[pt(151,82),pt(151,67),pt(221,-3)],c,w,'none',2)+routeInk(t,[pt(-4,53),pt(57,53),pt(87,23),pt(224,23)],a,w,'none',0)
+  const interchange=shapedInterchange(t)
+  const caps=t.bespoke?.caps?' style="text-transform:uppercase"':'',tracking=t.bespoke?.tracking?` letter-spacing="${t.bespoke.tracking}"`:''
+  return `<svg style="background:${t.paper}" viewBox="0 0 220 78" aria-hidden="true">${paperArt(t,{x:0,y:0,w:220,h:78},'card-'+key)}
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">${lines}</g>${mark(36,53,a)}${mark(195,23,a)}
+    <g transform="translate(122 23) scale(.75)">${interchange||`<circle r="10.5" fill="${fillOf(t)}" stroke="${t.ink}" stroke-width="3.4"/>`}</g>
+    <text x="13" y="30" font-size="${14*(t.bespoke?.textScale||1)}" font-family="${fonts[t.font]}" font-weight="${t.weight}" fill="${t.ink}"${caps}${tracking}>Park St</text></svg>`
+}
 export function styleCards(p:Project,network=false,vehicles=false){
-  const style=themeFor(p)
+  const style=themeFor(p),fixed=!!style.bespoke
   const display=`<div class="fieldlabel">Display</div>
-   <div class="setting">${icon('moon')}Dark mode${toggle('dark','Dark mode',!!p.dark)}</div>
+   <div class="setting${fixed?' muted':''}">${icon('moon')}Dark mode${fixed?'<small>Set by style</small>':''}${toggle('dark','Dark mode',fixed?style.dark:!!p.dark).replace('<button',fixed?'<button disabled':'<button')}</div>
    <div class="setting">${icon('text')}Stop and zone labels${toggle('labels','Stop and zone labels',p.labels)}</div>
    <div class="setting">${icon('line')}Route badges${toggle('codes','Route badges',p.codes)}</div>
    ${network?`<div class="setting">${icon('legend')}Legend${toggle('legend','Legend',!!p.legend?.on)}</div>`:''}
    <div class="setting">${icon('Bus')}Animated vehicles${toggle('vehicles','Animated vehicles',vehicles)}</div>
    <hr><div class="fieldlabel">Appearance</div>`
-  const controls=`<details class="customize" name="appearance"><summary>${icon('settings',17)}Customize style</summary>
+  const badges=slider('Badge size','badgeScale',p.badgeScale??100,150,60)+slider('Mid-route badge density','badgeDensity',p.badgeDensity??0,5,0,'')
+  const modeButton=`<button type="button" class="mode-nav" data-act="mode-styles">${icon('layers',17)}Style by mode${icon('right',16)}</button>`
+  const stamp=style.bespoke?.furniture?.includes('stamp')?`<label>Stamp<select name="stamp">${[['','None'],['draft','Draft'],['approved','Approved']].map(([v,n])=>`<option value="${v}" ${(p.stamp||'')===v?'selected':''}>${n}</option>`).join('')}</select></label>`:''
+  const controls=fixed?`<div class="fixedStyle"><p class="hint">${esc(style.name)} is a fixed style: its colors, fonts and line treatment can't be changed. Choose a preset above to customize.</p>${stamp}${badges}</div>${modeButton}`:
+    `<details class="customize" name="appearance"><summary>${icon('settings',17)}Customize style</summary>
      <div class="row">${colorField('Paper','paper',style.paper)}${colorField('Text','ink',style.ink)}</div>
-     <label>Route palette<select name="palettePreset"><option value="">Match map style</option>${p.mods?.palette&&!Object.values(themes).some(t=>t.palette.join()===style.palette.join())?'<option selected disabled>Custom</option>':''}${Object.entries(themes).map(([key,t])=>`<option value="${key}" ${p.mods?.palette&&t.palette.join()===style.palette.join()?'selected':''}>${t.name}</option>`).join('')}</select></label>
+     <label>Route palette<select name="palettePreset"><option value="">Match map style</option>${p.mods?.palette&&!Object.values(themes).some(t=>t.palette.join()===style.palette.join())?'<option selected disabled>Custom</option>':''}${Object.entries(themes).filter(([,t])=>!t.bespoke).map(([key,t])=>`<option value="${key}" ${p.mods?.palette&&t.palette.join()===style.palette.join()?'selected':''}>${t.name}</option>`).join('')}</select></label>
      <div class="paletteStrip">${style.palette.map(c=>`<i style="background:${c}"></i>`).join('')}</div>
-     ${slider('Badge size','badgeScale',p.badgeScale??100,150,60)}${slider('Mid-route badge density','badgeDensity',p.badgeDensity??0,5,0,'')}
+     ${badges}
      ${slider('Line width','width',style.width,16,4,'')}${slider('Bend radius','radius',style.radius,80,0,'')}
      <div class="row equal"><label>Stop markers<select name="stop">${options(['ring','tick','disc','square'],style.stop)}</select></label><label>Font<select name="font">${options(Object.keys(fonts),style.font)}</select></label></div>
      ${item('reset-style','reset','Reset style')}</details>
-   <button type="button" class="mode-nav" data-act="mode-styles">${icon('layers',17)}Style by mode${icon('right',16)}</button>`
+   ${modeButton}`
   const simplify=network?`<button type="button" class="mode-nav" data-act="simplify" ${p.routes.length?'':'disabled'}>${icon('straighten',17)}Simplify network${icon('right',16)}</button><hr>`:''
   return simplify+display+`<details class="customize presetPicker" name="appearance">
     <summary>${icon('styles',17)}Map style<span class="styleName">${style.name}</span></summary>
-    <div class="styles">${Object.keys(themes).map(key=>{
+    ${[false,true].map(bespoke=>`${bespoke?'<div class="fieldlabel styleGroup">Fixed styles</div>':''}<div class="styles">${Object.keys(themes).filter(key=>!!themes[key].bespoke===bespoke).map(key=>{
     const current=(p.style||'harbor')===key,t=themeFor(p,key)
-    const [a,b,c]=t.palette,round=t.radius
-    const dot=t.stop==='tick'?`<path d="M0 -8V8" stroke="${a}" stroke-width="4"/>`:t.stop==='square'?`<rect x="-5" y="-5" width="10" height="10" stroke="${t.ink}" stroke-width="2" fill="white"/>`:`<circle r="${t.stop==='disc'?3.5:5}" fill="white" stroke="${t.ink}" stroke-width="${t.stop==='disc'?0:2}"/>`
-    const route=round===0?'M0 53H62L92 23H220':round>30?'M0 53H39C84 53 70 23 115 23H220':'M0 53H57Q62 53 66 49L88 27Q92 23 97 23H220'
-    return `<button type="button" data-act="style" data-style="${key}" aria-pressed="${current}">
-      <svg style="background:${t.paper}" viewBox="0 0 220 78" aria-hidden="true"><g fill="none" stroke-width="${t.width*.78}">
-      <path d="M122 80V-4" stroke="${b}"/><path d="M151 82V67L221 -3" stroke="${c}"/><path d="${route}" stroke="${a}"/></g>
-      <g transform="translate(36 53)">${dot}</g><g transform="translate(195 23)">${dot}</g>
-      <circle cx="122" cy="23" r="8" fill="white" stroke="${t.ink}" stroke-width="2.6"/>
-      <text x="13" y="30" font-size="14" font-family="${fonts[t.font]}" font-weight="${t.weight}" fill="${t.ink}">Park St</text></svg>
-      <span>${t.name}${(current?p.mods:p.savedMods?.[key])?' · Custom':''}${icon('check',17)}</span></button>`
-  }).join('')}</div><p class="hint">Custom route colors are preserved.</p></details>`+controls
+    return `<button type="button" data-act="style" data-style="${key}" aria-pressed="${current}">${stylePreview(key,t)}
+      <span>${t.name}${!t.bespoke&&(current?p.mods:p.savedMods?.[key])?' · Custom':''}${inSeason(t)?'<em class="season">In season</em>':''}${icon('check',17)}</span></button>`
+  }).join('')}</div>`).join('')}<p class="hint">Custom route colors are preserved. Fixed styles show them in the nearest color from their own palette.</p></details>`+controls
 }
 export const help=`<div class="shortcuts">${Object.values(tools).map(([name,key])=>`<div>${name}<kbd>${key}</kbd></div>`).join('')}
 <div>Pan with any tool<kbd>Space + drag</kbd></div><div>Zoom<kbd>Scroll</kbd></div><div>Fit map<kbd>0</kbd></div><div>Finish drawing<kbd>Enter</kbd></div><div>Exit tool<kbd>Esc</kbd></div>
-<div>Draw a bend<kbd>${/Mac|iPhone|iPad/.test(navigator.platform)?'Cmd':'Ctrl'} or Alt + click</kbd></div><div>Flip the bend<kbd>Shift</kbd></div><div>Draw a route freehand<kbd>Drag</kbd></div><div>Undo / redo<kbd>Ctrl Z / Ctrl Y</kbd></div>
+<div>Add a bend to a route<kbd>Double-click the line</kbd></div><div>Draw a bend<kbd>${/Mac|iPhone|iPad/.test(navigator.platform)?'Cmd':'Ctrl'} or Alt + click</kbd></div><div>Flip the bend<kbd>Shift</kbd></div><div>Draw a route freehand<kbd>Drag</kbd></div><div>Undo / redo<kbd>Ctrl Z / Ctrl Y</kbd></div>
 <div>Select several items<kbd>Shift + click</kbd></div><div>Select an area<kbd>Shift + drag</kbd></div>
 <div>Item and map actions<kbd>Right-click</kbd></div><div>Actions for the selection<kbd>Shift F10</kbd></div><div>Save on this device<kbd>Ctrl S</kbd></div></div>
 <p>The bar at the top changes with the selection: select a route, stop, zone or label to see its actions there. Click an item to select it, then drag to move it. Drag elsewhere to pan. Hold Space to pan over a selection. Drag a segment with Bend route to shape it. Select a label and drag its corner to resize. Right-click, or press and hold on touch screens, for actions on an item or the map.</p>`

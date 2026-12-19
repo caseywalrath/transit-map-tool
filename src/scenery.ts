@@ -1,8 +1,9 @@
 import {presets,type Feature} from './features.ts'
 import {mean,minus,pt,plus,scale,length,unit,type XY,type Project} from './model.ts'
-import {fonts,mix,themeFor,type MapTheme} from './styles.ts'
+import {fonts,mix,themeFor,fillOf,type MapTheme} from './styles.ts'
 import {coord} from './geometry.ts'
 import {esc} from './render.ts'
+import {peakField,mountainRanges} from './bespoke.ts'
 
 export function featurePath(f:Feature,midpoints?:XY[]){
   const a=f.points,n=a.length,closed=presets[f.kind].area&&n>2
@@ -30,9 +31,74 @@ export function featurePath(f:Feature,midpoints?:XY[]){
   return path+(closed?'Z':'')
 }
 
-function ornaments(f:Feature,t:MapTheme){
-  if(!f.decoration)return ''
-  const color=mix(f.color,t.dark?t.paper:f.kind==='Park'?'#13a468':'#389ddb',t.dark?.45:.36)
+// Under a fixed style the basemap takes the style's own colors.
+function bespokeColor(f:Feature,t:MapTheme){
+  const b=t.bespoke!
+  if(['River','Lake','Stream','Coast'].includes(f.kind))return b.water
+  if(f.kind==='Park')return b.park
+  if(f.kind==='Highway')return mix(t.ink,t.paper,.7)
+  if(f.kind==='Road'||f.kind==='Path')return mix(t.ink,t.paper,.8)
+  if(f.kind==='Boundary')return mix(t.ink,t.paper,.45)
+  return mix(t.ink,t.paper,.84)
+}
+const fixed=(n:number)=>Math.round(n*100)/100
+// Fixed styles can draw parks as many small trees and still water as ruled ripples.
+function fillPattern(f:Feature,t:MapTheme,color:string){
+  const b=t.bespoke
+  if(!b||!presets[f.kind].area||!f.filled)return ''
+  const id=`terrain-fill-${f.id}`,ink=mix(t.ink,color,b.pencil?.45:.25)
+  if(b.forest&&b.pencil&&f.kind==='Park'){
+    // Seen from above: packed scalloped crowns, each shadowed on its lower right.
+    const dark=mix(t.ink,color,.12)
+    const crown=(x:number,y:number,r:number)=>{
+      const lobes=7,turn=(x*13+y*7)%10/10,at=(i:number)=>{const a=(i/lobes+turn/lobes)*Math.PI*2;return `${fixed(x+Math.cos(a)*r)} ${fixed(y+Math.sin(a)*r)}`}
+      let d=`M${at(0)}`
+      for(let i=1;i<=lobes;i++)d+=`A${fixed(r*.48)} ${fixed(r*.48)} 0 0 1 ${at(i)}`
+      return `<path d="${d}Z" fill="${color}" stroke="${dark}" stroke-width=".8"/><path d="M${fixed(x+r*.85)} ${fixed(y-r*.15)}A${r} ${r} 0 0 1 ${fixed(x-r*.15)} ${fixed(y+r*.85)}A${fixed(r*.78)} ${fixed(r*.78)} 0 0 0 ${fixed(x+r*.85)} ${fixed(y-r*.15)}Z" fill="${dark}"/>`
+    }
+    return `<defs><pattern id="${id}" width="32" height="28" patternUnits="userSpaceOnUse"><rect width="32" height="28" fill="${color}"/>${crown(6,6,4.6)}${crown(16.5,5,4)}${crown(26,7,4.6)}${crown(11,15,4.4)}${crown(21.5,15.5,4.8)}${crown(5.5,23,4)}${crown(16,23.5,3.8)}${crown(26.5,23,4.2)}</pattern></defs>`
+  }
+  if(b.forest&&f.kind==='Park'){
+    // A loose clump of round-topped trees, each with a short trunk and a shaded side.
+    const tree=(x:number,y:number,r:number)=>`<path d="M${x} ${y+r*.7}V${y+r*1.9}" stroke="${ink}" stroke-width=".9" stroke-linecap="round"/><path d="M${x-r} ${y}a${r} ${r*1.08} 0 1 1 ${r*2} 0q0 ${r*.95} ${-r} ${r*.95}t${-r} ${-r*.95}z" fill="${color}" stroke="${ink}" stroke-width=".9"/><path d="M${x+r*.35} ${y-r*.55}q${r*.45} ${r*.4} ${r*.25} ${r*1.05}" fill="none" stroke="${ink}" stroke-width=".6"/>`
+    return `<defs><pattern id="${id}" width="30" height="26" patternUnits="userSpaceOnUse"><rect width="30" height="26" fill="${color}"/>${tree(5,6,4.2)}${tree(15.5,4.5,3.6)}${tree(24.5,7,4)}${tree(10,18.5,3.8)}${tree(21,19.5,4.3)}</pattern></defs>`
+  }
+  if(b.hatch&&!b.pencil&&['Lake','Coast'].includes(f.kind))
+    return `<defs><pattern id="${id}" width="22" height="9" patternUnits="userSpaceOnUse"><rect width="22" height="9" fill="${color}"/><path d="M2 4.5q2.5 -2 5 0t5 0" fill="none" stroke="${ink}" stroke-width=".7" stroke-linecap="round"/></pattern></defs>`
+  return ''
+}
+// Old-map styles sail a ship on open water and set a sea serpent beside it.
+function seafaring(f:Feature,t:MapTheme){
+  const furniture=t.bespoke?.furniture
+  if(!furniture?.includes('ships')||f.points.length<2)return ''
+  let c:XY,k:number
+  if(f.kind==='River'){
+    // A ship sails a broad river about a third of the way along it.
+    if(f.width<24)return ''
+    // Ship and serpent keep to either side of the river's label, which sits at its middle.
+    c=plus(f.points[Math.floor((f.points.length-1)*.2)],f.markOffset||pt());k=Math.min(1.3,f.width/32)
+  }else{
+    if((f.kind!=='Lake'&&f.kind!=='Coast')||f.points.length<3)return ''
+    const xs=f.points.map(q=>q.x),ys=f.points.map(q=>q.y)
+    const size=Math.min(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))
+    if(size<70)return ''
+    c=plus(mean(f.points),f.markOffset||pt());k=Math.min(1.6,Math.max(.8,size/220))
+  }
+  const ink=t.ink
+  const ship=`<g transform="translate(${coord(c)}) scale(${k})" stroke="${ink}" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-16 4H16L11 11H-11Z" fill="${mix(t.paper,ink,.25)}"/><path d="M-1 4V-22M7 4V-14" fill="none"/>
+    <path d="M-1 -21Q-13 -12 -1 -3Z" fill="${t.paper}"/><path d="M0 -21Q11 -12 0 -3Z" fill="${t.paper}"/><path d="M7 -13Q15 -7 7 -1Z" fill="${t.paper}"/>
+    <path d="M-1 -22L6 -24L-1 -26" fill="${t.bespoke?.accent||ink}" stroke="none"/><path d="M-22 15q4 -3 8 0t8 0M8 15q4 -3 8 0t8 0" fill="none" stroke-width="1"/></g>`
+  const serpent=furniture.includes('dragons')||furniture.includes('title')?`<g transform="translate(${coord(f.kind==='River'?plus(f.points[Math.ceil((f.points.length-1)*.8)],f.markOffset||pt()):plus(c,pt(-60*k,34*k)))}) scale(${k})" fill="none" stroke="${ink}" stroke-width="1.4" stroke-linecap="round">
+    <path d="M-30 6q5 -14 10 0M-14 6q5 -16 10 0M2 6q5 -14 10 0" stroke-width="3.2"/><path d="M12 6q4 -16 12 -14q5 1 4 5l-6 1" stroke-width="3"/><circle cx="23" cy="-6" r=".9" fill="${ink}" stroke="none"/>
+    <path d="M-36 9q5 -3 10 0t10 0t10 0t10 0t10 0t10 0t10 0" stroke-width="1"/><path d="M-30 6l-6 -3l2 5" stroke-width="1.6"/></g>`:''
+  return `<g pointer-events="none" opacity=".8">${ship}${serpent}</g>`
+}
+function ornaments(f:Feature,t:MapTheme,base=f.color){
+  if(f.kind==='Lake'||f.kind==='Coast')return seafaring(f,t)
+  if(f.kind==='River'&&t.bespoke?.furniture?.includes('ships'))return seafaring(f,t)
+  if(!f.decoration||t.bespoke?.forest&&f.kind==='Park')return ''
+  const color=t.bespoke?mix(base,t.ink,.28):mix(f.color,t.dark?t.paper:f.kind==='Park'?'#13a468':'#389ddb',t.dark?.45:.36)
   const group=(q:XY,d:string,fill='none')=>`<path transform="translate(${coord(q)})" d="${d}" fill="${fill}" stroke="${color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`
   if(f.kind==='Park'){
     const q=plus(mean(f.points),f.markOffset||pt())
@@ -47,8 +113,11 @@ export function drawFeature(f:Feature,t:MapTheme,edit=false,selected=false){
   if(f.points.length<2)return ''
   const area=presets[f.kind].area,path=featurePath(f)
   const night=f.kind==='Park'?'#104d44':['River','Lake','Stream','Coast'].includes(f.kind)?'#0d457a':t.paper
-  const color=t.dark?mix(mix(f.color,night,.66),t.paper,.45):f.color,outline=t.dark?mix(f.outline,t.paper,.4):f.outline
-  const fill=area&&f.filled?color:'none'
+  const own=t.bespoke&&bespokeColor(f,t)
+  const color=own||(t.dark?mix(mix(f.color,night,.66),t.paper,.45):f.color)
+  const outline=own?(area&&f.filled?own:mix(own,t.ink,.25)):t.dark?mix(f.outline,t.paper,.4):f.outline
+  const pattern=fillPattern(f,t,color)
+  const fill=pattern?`url(#terrain-fill-${f.id})`:area&&f.filled?color:'none'
   const width=area&&!f.filled?Math.max(1,f.width):f.width
   const opacity=f.kind==='District'||f.kind==='Polygon'?.36:1
   const dash=f.dashed?`stroke-dasharray="${Math.max(5,3*width)} ${Math.max(4,2*width)}"`:''
@@ -59,20 +128,48 @@ export function drawFeature(f:Feature,t:MapTheme,edit=false,selected=false){
   const ends=f.extend?`<path class="riverEnds" d="${ray(a[0],a[1])+ray(a.at(-1)!,a.at(-2)!)}" fill="none" stroke="${color}" stroke-width="${width}" ${dash}/>`:''
   const stripe=f.kind==='Highway'&&!f.dashed?`<path d="${path}" stroke="${t.paper}" stroke-width="${width*.23}" fill="none"/>`:''
   const id='terrain-'+f.id
-  const labelColor=t.dark?mix(f.labelColor,'#ffffff',.64):f.labelColor
+  // Pencil styles draw the basemap as line work over the paper.
+  let under='',over='',stroke=area?outline:color,main=width,mainDash=dash,mainFill=fill,line=stripe
+  const pencil=t.bespoke?.pencil,ink=t.ink,water=['River','Lake','Stream','Coast'].includes(f.kind)
+  const sketch=(d:string,w:number,o=.3)=>`<path d="${d}" fill="none" stroke="${ink}" stroke-width="${w}" stroke-opacity="${o}" transform="translate(.9 .6)"/>`
+  if(pencil){
+    if(water&&!area){
+      // A river is two inked banks with the water between.
+      const banks=ends?ends.replace('class="riverEnds"','class="riverEnds" data-banks="1"').replace(`stroke="${color}" stroke-width="${width}"`,`stroke="${ink}" stroke-width="${width+1.8}"`):''
+      under=banks+sketch(path,width+1.8,.22)+`<path d="${path}" fill="none" stroke="${ink}" stroke-width="${width+1.8}"/>`
+    }else if(water){
+      // Shores carry contour lines that fade out into open water.
+      const ring=(d:number,k:number)=>`<path d="${path}" fill="none" stroke="${mix(ink,color,k)}" stroke-width="${d*2}"/><path d="${path}" fill="none" stroke="${color}" stroke-width="${d*2-1.3}"/>`
+      over=`<clipPath id="${id}-clip"><path d="${path}"/></clipPath><g clip-path="url(#${id}-clip)">${ring(17,.82)}${ring(10.5,.66)}${ring(5,.4)}</g>`+
+        sketch(path,1,.25)+`<path d="${path}" fill="none" stroke="${ink}" stroke-width="1.1"/>`
+      stroke='none'
+    }else if(f.kind==='Highway'){under=`<path d="${path}" fill="none" stroke="${ink}" stroke-width="4.4"/>`;stroke=fillOf(t);main=2.4;line=''}
+    else if(f.kind==='Road'){stroke=mix(ink,t.paper,.35);main=1.2}
+    else if(f.kind==='Path'){stroke=mix(ink,t.paper,.3);main=1;mainDash='stroke-dasharray="4 3"'}
+    else if(f.kind==='Boundary'){stroke=mix(ink,t.paper,.25);main=1.1;mainDash='stroke-dasharray="9 3 2 3"'}
+  }
+  if(f.kind==='Mountains'){
+    // Mountains are drawn as peaks; under a pencil style the area itself is left as bare paper.
+    if(pencil){mainFill='transparent';stroke='none'}
+    const style=pencil?{ink,paper:fillOf(t),shade:.92,line:.8}:{ink:mix(color,t.dark?'#ffffff':'#4d3d2a',.62),paper:color,shade:.4,line:.8}
+    over+=peakField(f.points,style)
+  }
+  const labelColor=t.bespoke?mix(t.ink,t.paper,.3):t.dark?mix(f.labelColor,'#ffffff',.64):f.labelColor
   const label=f.text?`<text data-kind="geoLabel" data-id="${f.id}" transform="translate(${coord(f.follow?pt():plus(mean(f.points),f.label))})"
     font-family="${fonts[f.font||t.font]}" font-weight="${f.bold===false?450:f.bold?800:650}" font-size="${f.size||13}" text-anchor="middle"
     fill="${labelColor}" letter-spacing=".8" ${f.kind==='River'?'font-style="italic"':''} dy="${f.follow?f.label.y+(f.size||13)*.34:0}">${f.follow?`<textPath href="#${id}" startOffset="${f.position}%">${esc(f.text)}</textPath>`:esc(f.text)}</text>`:''
   return `<g stroke-linecap="round" stroke-linejoin="round" ${edit?'':'pointer-events="none"'}>
     <g data-kind="feature" data-id="${f.id}" opacity="${f.opacity/100}">
-      ${ends}${hit}<path id="${id}" d="${path}" fill="${fill}" fill-opacity="${opacity}" stroke="${area?outline:color}" stroke-width="${width}" ${dash}/>
-      ${stripe}${ornaments(f,t)}
+      ${pattern}${under}${ends}${hit}<path id="${id}" d="${path}" fill="${mainFill}" fill-opacity="${opacity}" stroke="${stroke}" stroke-width="${main}" ${mainDash}/>
+      ${line}${over}${ornaments(f,t,color)}
     </g>${highlight}${label}</g>`
 }
 export function scenery(p:Project,editing=false,id=''){
   if(!p.scenery)return ''
   const t=themeFor(p)
-  return p.features.slice().reverse().filter(f=>f.visible&&(editing||f.exported))
+  // A style with mountain ranges raises them on open ground, unless the map has mountains of its own.
+  const ranges=t.bespoke?.furniture?.includes('ranges')&&!p.features.some(f=>f.kind==='Mountains'&&f.visible)?`<g pointer-events="none" class="ranges">${mountainRanges(p,t)}</g>`:''
+  return ranges+p.features.slice().reverse().filter(f=>f.visible&&(editing||f.exported))
     .map(f=>drawFeature(f,t,editing&&!f.locked&&!p.locked?.includes('base'),id===f.id)).join('')
 }
 

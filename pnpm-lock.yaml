@@ -11,6 +11,42 @@ importers:
       '@fontsource-variable/dm-sans':
         specifier: 5.2.6
         version: 5.2.6
+      '@fontsource-variable/jost':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/almendra':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/creepster':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/federo':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/im-fell-english':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/mountains-of-christmas':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/orbitron':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/patrick-hand':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/share-tech-mono':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/uncial-antiqua':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/vt323':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/zen-maru-gothic':
+        specifier: 5.3.2
+        version: 5.3.2
       fflate:
         specifier: 0.8.2
         version: 0.8.2
@@ -186,6 +222,42 @@ packages:
   '@fontsource-variable/dm-sans@5.2.6':
     resolution: {integrity: sha512-edr+wGsc9d7/5aMB8ty1z0Zb0fqzJtBZ5+c2FhtrJwYhefcLEOL4r66EBqeyEFhVTMhCGIjhtxmigrRbPN0mUw==}
 
+  '@fontsource-variable/jost@5.3.1':
+    resolution: {integrity: sha512-G0jKj36J7k8vSCp+akdgGceSJBe8bRifYdB620zScwvh9YU1hdlFa3CSRVQ8LmMhdsCy+MRZWB3X8eyf+wvCaw==}
+
+  '@fontsource/almendra@5.3.1':
+    resolution: {integrity: sha512-WIu8qconVVViSYaIM2xTR0kgmW6jL1p+xYueYXdQ7kaW+Rf/FT2KUSuyXX5z60hziQs12DJo5K6fsn5ZxtHCrg==}
+
+  '@fontsource/creepster@5.3.1':
+    resolution: {integrity: sha512-lLQurfGv7p/5oGSJ2td8CBvEGa8eqwHGYwR8a0RXFw5xvRgH+2ZB1wq3H9abucpqlAS1VapZrV6XjVSN2Obs5Q==}
+
+  '@fontsource/federo@5.3.1':
+    resolution: {integrity: sha512-/UxBYdc6qt4LCNgvtJBlbDK+9VOyNzpkVRJY7+dmFtpCX5zzDK4supRQI312BVRGiV6S7kWX4lC+KE0T9sSTtA==}
+
+  '@fontsource/im-fell-english@5.3.1':
+    resolution: {integrity: sha512-LkvGX4SjHjJlXCxLIybXiU+nAL1fL4WFOSKxJ5OAYQ9AP+QNHYGjSAEXebvCxDf0LXR4+eHtbnWlUqUPKzpFHw==}
+
+  '@fontsource/mountains-of-christmas@5.3.1':
+    resolution: {integrity: sha512-+fO+4fcDd0qTcVAl8h7oTBVoP7nHa4YIixe0Qv8aDn3GW9sFDFxnQNY1R/rmxHs4ylYlkhwGH6Htg6yYITLt0Q==}
+
+  '@fontsource/orbitron@5.3.1':
+    resolution: {integrity: sha512-0dsV3MHJq9rI6MECGxD1h8ls/3U9vVUTcl/u7EhbhGmSe3LxxM472Fpheau7WCrmSvtmKldUgZO7B1yDv5sSGQ==}
+
+  '@fontsource/patrick-hand@5.3.1':
+    resolution: {integrity: sha512-09gcMbAZtSC6L2zNQbG8gzk/F/899zlTAHTaKZk0J3YepQf0q1XLgWlWztijKfXyg/wTOG2psBgsMd+aPMAkAw==}
+
+  '@fontsource/share-tech-mono@5.3.1':
+    resolution: {integrity: sha512-QmsitwQJrPROoa7K+31Fik5fCMSI8guDcOQ10UBUIP/Eh9c7C4byol/182c9UvVCKDmIQ/uoTGHJE5TzHa82kQ==}
+
+  '@fontsource/uncial-antiqua@5.3.1':
+    resolution: {integrity: sha512-qEB8rox0diVqAHkH3wjWx13CHdXQiRlsCHnY0N4pYwuo9SyWhtPNzsLH3nz2gvt/gc+t/m60ivWxQQaVAaJtbg==}
+
+  '@fontsource/vt323@5.3.1':
+    resolution: {integrity: sha512-UM/neITYKqD6cuuc12as+f0EMMWmBSGkMJJKkqvdknrV/GMccu7fgb/2oxKJbK5N/HV9Euln7FM1X65dPeAH0Q==}
+
+  '@fontsource/zen-maru-gothic@5.3.2':
+    resolution: {integrity: sha512-BNKQgqMbC8MMmmCOM1yNXteK4LgMVrA8XE1I201ZS2lTrkmcJT7AsyyM5/rNkCLGYphxlMS2uaVBtpP4m4Od7g==}
+
   esbuild@0.25.11:
     resolution: {integrity: sha512-KohQwyzrKTQmhXDW1PjCv3Tyspn9n5GcY2RTDqeORIdIJY8yKIF7sTSopFmn/wpMPW4rdPXI0UE5LJLuq3bx0Q==}
     engines: {node: '>=18'}
@@ -283,6 +355,30 @@ snapshots:
     optional: true
 
   '@fontsource-variable/dm-sans@5.2.6': {}
+
+  '@fontsource-variable/jost@5.3.1': {}
+
+  '@fontsource/almendra@5.3.1': {}
+
+  '@fontsource/creepster@5.3.1': {}
+
+  '@fontsource/federo@5.3.1': {}
+
+  '@fontsource/im-fell-english@5.3.1': {}
+
+  '@fontsource/mountains-of-christmas@5.3.1': {}
+
+  '@fontsource/orbitron@5.3.1': {}
+
+  '@fontsource/patrick-hand@5.3.1': {}
+
+  '@fontsource/share-tech-mono@5.3.1': {}
+
+  '@fontsource/uncial-antiqua@5.3.1': {}
+
+  '@fontsource/vt323@5.3.1': {}
+
+  '@fontsource/zen-maru-gothic@5.3.2': {}
 
   esbuild@0.25.11:
     optionalDependencies:

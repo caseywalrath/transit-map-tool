@@ -194,6 +194,11 @@ export function world(lat:number,lon:number,z:number){
   const m=256*2**z
   return pt(m*(lon+180)/360,m*(1-Math.asinh(Math.tan(clamp(lat,-85,85)*Math.PI/180))/Math.PI)/2)
 }
+// The latitude and longitude at a world point, the inverse of world().
+export function unworld(q:XY,z:number){
+  const m=256*2**z
+  return {lat:clamp(Math.atan(Math.sinh(Math.PI*(1-2*q.y/m)))*180/Math.PI,-85,85),lon:((q.x/m*360)%360+360)%360-180}
+}
 // Douglas–Peucker for a closed ring. Raises the tolerance until the ring fits in max points.
 export function simplifyRing(ring:XY[],tol:number,max=240):XY[]{
   const dist=(p:XY,a:XY,b:XY)=>{

@@ -9,6 +9,7 @@ const mini:Record<Kind,string>={
   Lake:'<path fill="#80cafa" d="M5 6C14 7 13 -1 21 4S30 19 18 18 12 25 5 20 -1 5 5 6"/>',
   Coast:'<path fill="#b1e3fe" stroke="#6cb6ee" stroke-width="2" d="M0 6L11 12Q16 15 20 10T30 6V26H-4Z"/>',
   Park:'<path fill="#49ba8b" d="M9 1L1 17H17ZM20 7L13 19H27Z"/><path d="M9 15v6M20 16v5" stroke="#22906c" stroke-width="2.4"/>',
+  Mountains:'<path d="M0 21L9 5L14 13L19 7L29 21Z" fill="#f4efe4" stroke="#6b5a44" stroke-width="2" stroke-linejoin="round"/><path d="M9 5L14 13L12 21H7Z" fill="#6b5a44"/>',
   District:'<path fill="#d9c6ff" stroke="#ab89f0" stroke-width="2" d="M4 4H17L25 11V20H4Z"/>',
   Road:'<path d="M-2 19H8L21 5H31M8 19V-2" stroke="#a6b2c7" stroke-width="4.5"/>',
   Highway:'<path d="M-2 21L31 2" stroke="#f3b74f" stroke-width="9"/><path d="M-2 21L31 2" stroke="white" stroke-width="2"/>',
@@ -22,7 +23,7 @@ export function glyph(k:Kind){
 const tool=(k:Kind,disabled:boolean)=>`<button type="button" data-act="terrain" data-kind="${k}" ${disabled?'disabled':''}>${glyph(k)}${k}</button>`
 const action=(a:string,i:string,name:string,extra='')=>btn(a,i,name,'tiny','type="button" '+extra,16)
 const layerNames={labels:'Labels & landmarks',transit:'Routes & stops',zones:'Service zones',base:'Basemap'}
-export function basePanel(p:Project){
+export function basePanel(p:Project,adjusting=false){
   const locked=p.locked?.includes('base')||false
   const layer=(g:Group,ic:string)=>{
     const name=layerNames[g],on=g==='base'?p.scenery:!p.hidden?.includes(g),lock=p.locked?.includes(g)
@@ -45,15 +46,19 @@ export function basePanel(p:Project){
     <div class="baseList ${p.scenery?'':'off'}">${p.features.map(row).join('')}</div>
     ${!p.features.length?item('add-harbor','add','Add Harbor City scenery',locked?'disabled':''):''}
     <div class="layerRow street">${icon('map',17)}<strong>Street map</strong>${toggle('street','Street map',p.street.on)}</div>
-    ${p.street.on?streetForm(p):'<p class="hint">OpenStreetMap tiles under the network, as a drawing reference. They need internet access and stay out of exports.</p>'}`
+    ${p.street.on?streetForm(p,adjusting):'<p class="hint">OpenStreetMap tiles under the network, as a drawing reference. They need internet access and stay out of exports.</p>'}`
 }
-function streetForm(p:Project){
+function streetForm(p:Project,adjusting=false){
   const {lat,lon,z,opacity}=p.street
   const number=(title:string,name:string,value:number,attr:string)=>`<label>${title}<input name="${name}" type="number" value="${value}" required ${attr}></label>`
+  const round=(n:number,d:number)=>Math.round(n*10**d)/10**d
   return `<div class="streetFields">
-    <div class="row equal">${number('Latitude','lat',lat,'step="any" min="-85" max="85"')}${number('Longitude','lon',lon,'step="any" min="-180" max="180"')}</div>
-    <div class="row equal">${number('Map zoom','z',z,'min="1" max="19"')}<div class="go">${item('street-home','locate','Go to location')}</div></div>
+    <div class="streetActions">${item(adjusting?'street-done':'street-adjust',adjusting?'check':'move',adjusting?'Done adjusting':'Adjust position',`aria-pressed="${adjusting}"`)}</div>
+    ${adjusting?'':'<p class="hint">Drag and zoom the street map to line it up with your routes.</p>'}
     ${slider('Opacity','opacity',opacity,100,10)}
+    <details class="exact"><summary>Exact location</summary>
+    <div class="row equal">${number('Latitude','lat',round(lat,5),'step="any" min="-85" max="85"')}${number('Longitude','lon',round(lon,5),'step="any" min="-180" max="180"')}</div>
+    <div class="row equal">${number('Map zoom','z',round(z,2),'step="any" min="1" max="19"')}<div class="go">${item('street-home','locate','Go to location')}</div></div></details>
     <p class="hint">Tiles need internet access and stay out of exports.</p></div>`
 }
 export const colorField=(title:string,name:string,c:string)=>`<label class="colorField"><input type="color" name="${name}" value="${c}" aria-label="${esc(title)}">${title}</label>`

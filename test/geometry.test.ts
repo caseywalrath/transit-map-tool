@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {blank,pt,sample,corridorDemo,isProject,newRoute,codeFrom,stopAt,removeRoute,removeStop,setService,setServiceDay,countStops} from '../src/model.ts'
+import {blank,pt,sample,corridorDemo,isProject,newRoute,codeFrom,stopAt,removeRoute,removeStop,setService,setServiceDay,countStops,palette} from '../src/model.ts'
 import {feature,prepare,canEdit,insertFeature,presets,type Kind} from '../src/features.ts'
-import {lineColor,gridSizes,gridName,themeFor,themes,chooseStyle,modeStyle,additionalColors,parseHex,parseRGB,rgbValues} from '../src/styles.ts'
-import {elbow,snap,layout,nearest,world} from '../src/geometry.ts'
+import {lineColor,gridSizes,gridName,themeFor,themes,chooseStyle,modeStyle,additionalColors,parseHex,parseRGB,rgbValues,inSeason} from '../src/styles.ts'
+import {elbow,snap,layout,nearest,world,unworld} from '../src/geometry.ts'
 const settings={view:'network' as const,routeId:'',layout:'drawn' as const,sx:1,sy:1}
 test('grid, projection, octilinear path and reverse elbow',()=>{
   assert.deepEqual(snap(pt(47,-43),24),pt(48,-48))
@@ -182,7 +182,7 @@ test('preset modifiers and dark mode preserve explicit colors and validate proje
   const p=sample(),r=p.routes[0]
   p.mods={width:8,stop:'square',radius:25}
   p.dark=true
-  for(const key of Object.keys(themes)){
+  for(const key of Object.keys(themes).filter(key=>!themes[key].bespoke)){
     p.style=key
     const theme=themeFor(p)
     assert.equal(theme.width,8)
@@ -195,6 +195,27 @@ test('preset modifiers and dark mode preserve explicit colors and validate proje
   assert.equal(isProject(p),false)
   p.mods={paper:'not a color'}
   assert.equal(isProject(p),false)
+})
+test('fixed styles ignore customizations and dark mode and keep to their palette',()=>{
+  const p=sample(),r=p.routes[0]
+  p.mods={width:8,stop:'square',radius:25,ink:'#111111'}
+  for(const key of Object.keys(themes).filter(key=>themes[key].bespoke)){
+    p.style=key
+    for(const dark of [false,true]){
+      p.dark=dark
+      const theme=themeFor(p),fixed=themes[key]
+      assert.equal(theme.width,fixed.width,key)
+      assert.equal(theme.ink,fixed.ink,key)
+      assert.equal(theme.paper,fixed.bespoke!.paper,key)
+      assert.equal(theme.dark,fixed.bespoke!.dark,key)
+      assert.equal(theme.palette.length,12,key)
+      r.customColor=true;r.color='#123456'
+      assert.ok(theme.palette.includes(lineColor(p,r)),key)
+      r.customColor=false;r.color=palette[2]
+      assert.equal(lineColor(p,r),theme.palette[2],key)
+    }
+    assert.ok(isProject(p))
+  }
 })
 test('switching presets and dark mode retains customizations per project',()=>{
   const p=sample()
@@ -262,6 +283,7 @@ test('extended palettes reflect the current preset, theme, and custom swatches',
     assert.equal(new Set([...base,...extra]).size,48,style)
     for(const color of extra)assert.equal(parseRGB(rgbValues(color).map(String)),color)
   }
+  p.style='harbor'
   const base=themeFor(p).palette
   p.mods={palette:['#aabbcc',...base.slice(1)]}
   assert.notEqual(additionalColors(base)[0],additionalColors(themeFor(p).palette)[0])
@@ -304,4 +326,74 @@ test('day filtering preserves partial weekdays, manual visibility and unschedule
   assert.deepEqual(partial.days,['Sat'])
   setServiceDay(partial,'Weekday',true)
   assert.deepEqual(partial.days,['Mon','Tue','Wed','Thu','Fri','Sat'])
+})
+
+test('unworld inverts world at whole and fractional zooms',()=>{
+  for(const [lat,lon,z] of [[39.747,-104.994,13],[-33.87,151.21,10.4],[51.5,-0.12,16.75],[0,179.9,3]]){
+    const back=unworld(world(lat,lon,z),z)
+    assert.ok(Math.abs(back.lat-lat)<1e-9&&Math.abs(back.lon-lon)<1e-9,`${lat},${lon} at ${z}`)
+  }
+})
+
+test('fixed style line helpers keep the ends of each line in place',async()=>{
+  const {wobble,staircase,roundPoints}=await import('../src/bespoke.ts')
+  const line=[pt(0,0),pt(100,0),pt(160,60)]
+  const shaky=wobble(roundPoints(line,30),1.4,3)
+  assert.deepEqual(shaky[0],line[0])
+  assert.deepEqual(shaky.at(-1),line.at(-1))
+  assert.ok(shaky.every(q=>Math.abs(q.y)<62))
+  const steps=staircase(line,10)
+  assert.deepEqual(steps.at(-1),line.at(-1))
+  for(let i=1;i<steps.length;i++)assert.ok(steps[i].x===steps[i-1].x||steps[i].y===steps[i-1].y)
+})
+
+test('seasonal fixed styles are in season during their months only',()=>{
+  const day=(m:number)=>new Date(2026,m-1,15)
+  assert.ok(inSeason(themes.winter,day(12))&&inSeason(themes.winter,day(1))&&!inSeason(themes.winter,day(6)))
+  assert.ok(inSeason(themes.halloween,day(10))&&!inSeason(themes.halloween,day(11)))
+  assert.ok(inSeason(themes.blossom,day(4))&&!inSeason(themes.blossom,day(5)))
+  assert.ok(!inSeason(themes.parchment,day(12))&&!inSeason(themes.harbor,day(12)))
+})
+
+test('fixed style furniture draws in its box and leaves room in full exports',async()=>{
+  const {furniture,furnitureMargin,furnitureInfo,dimensionLine}=await import('../src/bespoke.ts')
+  const p=sample(),box={x:0,y:0,w:800,h:500}
+  for(const key of Object.keys(themes)){
+    p.style=key
+    const t=themeFor(p),info=furnitureInfo(p,true)
+    const svg=furniture(t,box,10,info,'over')+furniture(t,box,10,info,'under')
+    if(!t.bespoke?.furniture)assert.equal(svg,'',key)
+    assert.ok(!svg.includes('NaN')&&!svg.includes('undefined'),key)
+  }
+  p.style='blueprint'
+  assert.equal(furnitureMargin(themeFor(p),{}).bottom,0)
+  assert.ok(furnitureMargin(themeFor(p),{stamp:'draft'}).bottom>0)
+  assert.ok(furniture(themeFor(p),box,10,{...furnitureInfo(p,false),stamp:'approved'},'over').includes('APPROVED'))
+  p.style='pixel'
+  assert.ok(furniture(themeFor(p),box,10,furnitureInfo(p,true),'over').includes('PRESS START'))
+  assert.ok(!furniture(themeFor(p),box,10,furnitureInfo(p,false),'over').includes('PRESS START'))
+  const dim=dimensionLine(themeFor(p),[pt(0,0),pt(240,0),pt(30,40)],24)
+  assert.ok(dim.includes('10.0 u'))
+  assert.equal(dimensionLine(themeFor(p),[pt(0,0),pt(20,0)],24),'')
+})
+
+test('mountains: drawn areas fill with peaks and Rohan raises ranges on open ground',async()=>{
+  const {peakField,mountainRanges}=await import('../src/bespoke.ts')
+  const style={ink:'#000000',paper:'#ffffff',shade:.8,line:.8}
+  const square=[pt(0,0),pt(200,0),pt(200,120),pt(0,120)]
+  const field=peakField(square,style)
+  assert.ok((field.match(/<path/g)||[]).length>=30)
+  assert.ok(!field.includes('NaN'))
+  assert.equal(peakField([pt(0,0),pt(10,0)],style),'')
+  const p=sample();p.style='rohan'
+  const ranges=mountainRanges(p,themeFor(p))
+  assert.ok(ranges.includes('<path')&&!ranges.includes('NaN'))
+  // Peaks keep clear of stations.
+  // Every corner of every peak keeps clear of stations.
+  const paper=themeFor(p).bespoke!.fill!
+  const corners=[...ranges.matchAll(new RegExp(`<path d="([^"]+)" fill="${paper}"`,'g'))].flatMap(m=>[...m[1].matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(c=>pt(+c[1],+c[2])))
+  assert.ok(corners.length>20)
+  for(const s of p.stops.filter(s=>!s.bend))assert.ok(corners.every(q=>Math.hypot(q.x-s.x,q.y-s.y)>14),s.name)
+  const m=feature('Mountains');m.points=square
+  assert.ok(presets.Mountains.area&&isProject({...p,features:[m]}))
 })

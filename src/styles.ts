@@ -6,12 +6,59 @@ export const fonts = {
   'Humanist':'Trebuchet MS,Segoe UI,sans-serif',
   'Grotesque':'Arial,Helvetica,sans-serif',
   'Serif':'Georgia,Times New Roman,serif',
-  'Mono':'Consolas,Courier New,monospace'
+  'Mono':'Consolas,Courier New,monospace',
+  // Bundled faces, used by the fixed styles and offered for custom styles too.
+  'IM Fell':"'IM Fell English',Georgia,serif",
+  'Orbitron':'Orbitron,Arial,sans-serif',
+  'Share Tech Mono':"'Share Tech Mono',Consolas,monospace",
+  'VT323':'VT323,Consolas,monospace',
+  'Jost':'Jost,Arial,sans-serif',
+  'Federo':'Federo,Georgia,serif',
+  'Patrick Hand':"'Patrick Hand',Trebuchet MS,sans-serif",
+  'Mountains of Christmas':"'Mountains of Christmas',Georgia,serif",
+  'Creepster':'Creepster,Impact,sans-serif',
+  'Zen Maru Gothic':"'Zen Maru Gothic',Trebuchet MS,sans-serif",
+  'Almendra':'Almendra,Georgia,serif',
+  'Uncial Antiqua':"'Uncial Antiqua',Georgia,serif"
 }
 export type Font = keyof typeof fonts
+export type StopShape='ring'|'tick'|'disc'|'square'|'hex'|'cross'|'diamond'|'block'|'snow'|'petal'|'pumpkin'|'town'
+// A fixed style draws more than a preset: its own paper texture, line treatment,
+// badge shape, lettering and basemap colors. Its settings cannot be customized.
+export type Furniture='cartouche'|'dragons'|'ships'|'dimension'|'stamp'|'score'|'start'|'sideTitle'|'sunburst'|'tape'|'coffee'|'doodles'|'cobwebs'|'icicles'|'title'|'ranges'
+export type Bespoke={
+  paper:string, dark:boolean,
+  texture?:'grain'|'fine'|'neon'|'blueprint'|'pixels'|'stars'|'dots'|'snow'|'petals'|'fog',
+  vignette?:string,
+  line?:'glow'|'gold'|'wobble'|'pixel'|'frost'|'marker'|'mono',
+  badge?:'chip'|'shapes'|'pixel'|'outline',
+  caps?:boolean, tracking?:number, textScale?:number,
+  fill?:string, gold?:string,
+  water:string, park:string,
+  ornament?:'compass'|'titleblock'|'frame'|'rule',
+  // How vehicles look and move; the default is a plain colored disc.
+  vehicle?:'pulse'|'rider'|'ring'|'pixel'|'dimension'|'train'|'pencil'|'sled'|'bat'|'petals'|'shapes',
+  // Editor-only motion over the map, never exported.
+  ambient?:'snow'|'petals'|'fog'|'twinkle'|'candle'|'flicker',
+  // Decorations on the frame and the map.
+  furniture?:Furniture[],
+  // Lettering extras: leader lines to stops, or a large colored first letter.
+  leaders?:boolean, initials?:boolean,
+  // The glow on a hovered station, and the effect shown when the style is chosen.
+  hover?:string, transition?:'crt'|'scroll'|'ink',
+  // Months (1–12) when a seasonal style is suggested.
+  season?:number[],
+  // accent colors interchange labels and marks; forest draws parks as small trees; hatch rules still water.
+  accent?:string, forest?:boolean, hatch?:boolean,
+  // regions letters zone names in the accent color, widely spaced.
+  regions?:boolean,
+  // pencil draws the basemap as fine line work: outlined rivers, contoured shores, double-lined highways and hand-drawn mountains.
+  // grain sets how strong the paper's speckle is (default .5).
+  pencil?:boolean, grain?:number
+}
 export type Theme = {
   name:string, font:Font, ink:string, width:number, radius:number, badge:number,
-  stop:'ring'|'tick'|'disc'|'square', palette:string[], weight:number
+  stop:StopShape, palette:string[], weight:number, bespoke?:Bespoke
 }
 export const themes:Record<string,Theme>={
   harbor:{name:'Harbor',font:'DM Sans',ink:'#192236',width:9.5,radius:20,badge:8,stop:'ring',weight:630,palette},
@@ -28,7 +75,53 @@ export const themes:Record<string,Theme>={
   signal:{name:'Signal',font:'Mono',ink:'#212c3e',width:8,radius:0,badge:1,stop:'square',weight:700,
     palette:['#e3375c','#3f57e7','#12a171','#f8900a','#863ce7','#239cd0','#d848a5','#ff6138','#254878','#258e73','#ad6555','#252b3e']},
   fjord:{name:'Fjord',font:'Grotesque',ink:'#12384b',width:8.5,radius:29,badge:5,stop:'tick',weight:660,
-    palette:['#ce5262','#007393','#18a899','#e69638','#6868ac','#27acce','#bb74a4','#e76d4c','#235d91','#449d69','#907141','#14344e']}
+    palette:['#ce5262','#007393','#18a899','#e69638','#6868ac','#27acce','#bb74a4','#e76d4c','#235d91','#449d69','#907141','#14344e']},
+  parchment:{name:'Parchment',font:'IM Fell',ink:'#3b2a1a',width:7,radius:40,badge:3,stop:'ring',weight:400,
+    palette:['#9b2f24','#2f4f7a','#4f6b3a','#c08a2e','#6b3f5e','#3f7a78','#b5655a','#a5582a','#2b3a55','#5d7a4a','#7a4b2a','#4a3524'],
+    bespoke:{paper:'#f1e4c6',dark:false,texture:'grain',vignette:'#7a4a1e',line:'wobble',fill:'#f8efda',water:'#c3cfc0',park:'#d3cf9f',ornament:'compass',
+      vehicle:'rider',ambient:'candle',furniture:['cartouche','dragons','ships'],hover:'#4a2a10',transition:'scroll'}},
+  cyberpunk:{name:'Cyberpunk',font:'Orbitron',ink:'#e9f6ff',width:6,radius:16,badge:0,stop:'hex',weight:700,
+    palette:['#ff2a6d','#05d9e8','#39ff14','#ffe600','#b026ff','#00fff0','#ff6ec7','#ff8a00','#7a5cff','#00ff9c','#ff4d4d','#d1f7ff'],
+    bespoke:{paper:'#0b0717',dark:true,texture:'neon',line:'glow',badge:'chip',caps:true,tracking:.5,textScale:.84,water:'#10233f',park:'#122a1d',
+      vehicle:'pulse',ambient:'flicker',hover:'#05d9e8',transition:'crt'}},
+  blueprint:{name:'Blueprint',font:'Share Tech Mono',ink:'#eaf4ff',width:4.5,radius:24,badge:0,stop:'cross',weight:400,
+    palette:['#f4f9ff','#d6ecff','#bfe0ff','#fff4cc','#e6dcff','#c9f4ff','#ffe0ec','#ffe3c9','#aac8ec','#d2f5e3','#f0d9c8','#e9eef5'],
+    bespoke:{paper:'#123f73',dark:true,texture:'blueprint',line:'mono',badge:'outline',caps:true,tracking:1,water:'#1a4f8a',park:'#174878',ornament:'titleblock',
+      vehicle:'dimension',furniture:['dimension','stamp'],leaders:true,hover:'#ffffff',transition:'ink'}},
+  pixel:{name:'8-bit',font:'VT323',ink:'#fcfcfc',width:8,radius:0,badge:0,stop:'block',weight:400,
+    palette:['#e40058','#0058f8','#00a800','#f8b800','#6844fc','#3cbcfc','#f878f8','#f87858','#0000bc','#00a844','#ac7c00','#bcbcbc'],
+    bespoke:{paper:'#1b1a2e',dark:true,texture:'pixels',line:'pixel',badge:'pixel',textScale:1.4,water:'#1c2a6b',park:'#123d1c',
+      vehicle:'pixel',furniture:['score','start'],hover:'#f8b800',transition:'crt'}},
+  bauhaus:{name:'Bauhaus',font:'Jost',ink:'#1a1a1a',width:13,radius:0,badge:0,stop:'disc',weight:600,
+    palette:['#d62718','#1f4ea3','#f2b705','#1a1a1a','#e86a1f','#3d8f5f','#c23b7a','#7a8a99','#14317a','#a01c12','#b38b00','#4d4d4d'],
+    bespoke:{paper:'#f3ecdc',dark:false,texture:'fine',badge:'shapes',caps:true,tracking:.6,fill:'#fbf7ee',water:'#cdd6da',park:'#dcd5b2',
+      vehicle:'shapes',furniture:['sideTitle'],hover:'#d62718',transition:'ink'}},
+  deco:{name:'Midnight Express',font:'Federo',ink:'#f3e6c4',width:7,radius:30,badge:2,stop:'diamond',weight:400,
+    palette:['#c0392b','#2e86c1','#1e8449','#d4ac0d','#8e44ad','#17a589','#cb4f8a','#d35400','#5d6d7e','#7d9f2a','#a04000','#e8d9b0'],
+    bespoke:{paper:'#0d1a33',dark:true,texture:'stars',line:'gold',badge:'outline',caps:true,tracking:.8,gold:'#d4af37',water:'#122648',park:'#13302b',ornament:'frame',
+      vehicle:'train',ambient:'twinkle',furniture:['sunburst'],hover:'#d4af37',transition:'ink'}},
+  sketch:{name:'Sketchbook',font:'Patrick Hand',ink:'#2b2b33',width:8,radius:45,badge:7,stop:'ring',weight:400,
+    palette:['#e63946','#1d6fd6','#2a9d55','#f4a300','#8e44c9','#13a7c7','#ef5da8','#f2701d','#24427a','#1b8a7a','#9c5b3c','#3a3a44'],
+    bespoke:{paper:'#fbfaf5',dark:false,texture:'dots',line:'marker',textScale:1.15,fill:'#ffffff',water:'#d3e6f4',park:'#d9edd2',
+      vehicle:'pencil',furniture:['tape','coffee','doodles'],hover:'#2b2b33',transition:'ink'}},
+  winter:{name:'Winter',font:'Mountains of Christmas',ink:'#1d3557',width:8,radius:40,badge:9,stop:'snow',weight:700,
+    palette:['#c1121f','#1d6fb8','#2a8c6a','#d4a017','#6a4c93','#3aa6c9','#d6557d','#e07a3f','#22406a','#4d8f7a','#8c5a3c','#33415c'],
+    bespoke:{paper:'#eef5fb',dark:false,texture:'snow',vignette:'#9fc3e0',line:'frost',textScale:1.08,water:'#cfe4f2',park:'#dce9e3',
+      vehicle:'sled',ambient:'snow',furniture:['icicles'],hover:'#7fb6e0',transition:'ink',season:[12,1,2]}},
+  halloween:{name:'Halloween',font:'Creepster',ink:'#ffcf8a',width:7,radius:24,badge:6,stop:'pumpkin',weight:400,
+    palette:['#ff7518','#8f3fd6','#6bd425','#ffd23f','#c2185b','#29b6c6','#ff5ab4','#ff9a3c','#5b3fa8','#3fae6a','#b5651d','#e0d6eb'],
+    bespoke:{paper:'#120a18',dark:true,texture:'fog',vignette:'#000000',line:'glow',textScale:1.12,tracking:.6,water:'#1d1836',park:'#18240f',
+      vehicle:'bat',ambient:'fog',furniture:['cobwebs'],hover:'#ff7518',transition:'ink',season:[10]}},
+  blossom:{name:'Cherry Blossom',font:'Zen Maru Gothic',ink:'#5a3d4b',width:9,radius:60,badge:13,stop:'petal',weight:500,
+    palette:['#e8537a','#6d8fd6','#6fbf8f','#f2b84b','#b07ad9','#5fc0cf','#f48fb1','#f4a07a','#7b6b9e','#4fa58a','#b07b6a','#6b4b5b'],
+    bespoke:{paper:'#fff6f8',dark:false,texture:'petals',fill:'#ffffff',water:'#dcebf5',park:'#e5f1dc',
+      vehicle:'petals',ambient:'petals',hover:'#e8537a',transition:'ink',season:[3,4]}},
+  // Black ink and red uncial lettering on white, after the hand-drawn maps of Tolkien's books.
+  rohan:{name:'Rohan',font:'Uncial Antiqua',ink:'#1b1815',width:3.8,radius:35,badge:1,stop:'town',weight:400,
+    palette:['#b3261e','#1b1815','#2f5d3a','#7a5a1e','#28405e','#6b2a3a','#8a3a12','#2f4f4f','#4a3b2a','#5b6b2e','#5b4a6b','#6e6658'],
+    bespoke:{paper:'#fdfcf8',dark:false,line:'wobble',badge:'outline',textScale:1,fill:'#fdfcf8',
+      water:'#fdfcf8',park:'#fdfcf8',ornament:'rule',accent:'#b3261e',forest:true,hatch:true,pencil:true,regions:true,
+      vehicle:'ring',furniture:['title','ranges'],hover:'#b3261e',transition:'scroll'}}
 }
 export type StyleMods=Partial<Pick<Theme,'font'|'width'|'radius'|'stop'|'palette'>> & {paper?:string,ink?:string,nightPaper?:string,nightInk?:string}
 export function validMods(m:StyleMods){
@@ -66,13 +159,14 @@ export function parseRGB(channels:string[]){
 }
 export function preset(p:Project,key=p.style||'harbor'){
   const t=themes[key]
+  if(t.bespoke)return {...t,paper:t.bespoke.paper,dark:t.bespoke.dark}
   if(!p.dark)return {...t,paper:'#fbfcff',dark:false}
   return {...t,paper:'#131d30',ink:'#edf3ff',dark:true,palette:t.palette.map(c=>mix(c,'#ffffff',.18))}
 }
 export function themeFor(p:Project,key=p.style||'harbor'){
   const theme=preset(p,key)
   const mods=key===(p.style||'harbor')?p.mods:p.savedMods?.[key]
-  if(!mods)return theme
+  if(!mods||theme.bespoke)return theme
   const {ink,paper,nightInk,nightPaper,...rest}=mods
   return {...theme,...rest,ink:(p.dark?nightInk:ink)||theme.ink,paper:(p.dark?nightPaper:paper)||theme.paper}
 }
@@ -86,9 +180,21 @@ export function chooseStyle(p:Project,key:string){
   p.mods=saved[key];delete saved[key]
 }
 export const paper=(p:Project)=>themeFor(p).paper
+// The fill inside station markers and other hollow marks.
+export const fillOf=(t:{dark:boolean,paper:string,bespoke?:Bespoke})=>t.bespoke?.fill||(t.dark?t.paper:'white')
 export type MapTheme=ReturnType<typeof themeFor>
-export const lineColor=(p:Project,r:Route)=>
-  (!r.customColor&&themeFor(p).palette[palette.indexOf(r.color)])||r.color
+export function lineColor(p:Project,r:Route){
+  const t=themeFor(p),i=palette.indexOf(r.color)
+  if(!t.bespoke)return (!r.customColor&&t.palette[i])||r.color
+  // A fixed style keeps to its own palette: a custom color takes the nearest preset slot.
+  return t.palette[!r.customColor&&i>=0?i:nearestSlot(r.color)]
+}
+function nearestSlot(color:string){
+  const c=rgbValues(color)
+  let best=0,distance=Infinity
+  palette.forEach((q,i)=>{const d=rgbValues(q).reduce((sum,v,k)=>sum+(v-c[k])**2,0);if(d<distance){distance=d;best=i}})
+  return best
+}
 
 export type ModeStyle = {width:number,stop:number,pattern:'Solid'|'Dashed'|'Dotted'}
 export function modeStyle(p:Project,mode:string):ModeStyle{
@@ -116,3 +222,5 @@ export const gridSizes=[8,12,24,36,48]
 export const gridNames=['Fine','Small','Medium','Large','Wide']
 export const gridIndex=(n:number)=>gridSizes.reduce((best,g,i)=>Math.abs(g-n)<Math.abs(gridSizes[best]-n)?i:best,0)
 export const gridName=(n:number)=>gridNames[gridIndex(n)]
+// Seasonal styles are flagged during their months.
+export const inSeason=(t:{bespoke?:{season?:number[]}},date=new Date())=>!!t.bespoke?.season?.includes(date.getMonth()+1)

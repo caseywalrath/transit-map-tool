@@ -4,14 +4,16 @@ import {basePanel,featureForm,slider} from './baseUI.ts'
 import {SimplifyRun,presets as simplifyPresets,presetOf,runsOff,type SimplifySettings,type RunStats,type Lines} from './pipeline.ts'
 import {moving,traffic} from './vehicles.ts'
 import {type Font,type Landmark,type ModeStyle,themes,fonts,modeStyle,dashArray,gridName,gridNames,gridIndex,gridSizes,lineColor,themeFor,chooseStyle} from './styles.ts'
+import {paperArt,ornament,furniture,furnitureInfo} from './bespoke.ts'
+import {ambient,styleTransition,typeOut} from './ambient.ts'
 import {colors,installColorPicker} from './colorPicker.ts'
 import {straighten,rayPoint} from './straighten.ts'
 import {type Lettering,swapKey,dropTransfers,bounds,modes,runsOn,setServiceDay,type ServiceDay,setService,serves,pt,scale,plus,minus,uid,mean,length,unit,clamp,sample,corridorDemo,newRoute,blank,isProject,removeStop,removeRoute,stopAt,palette,anchorFor,textColor,codeFrom,countStops,
-  type Project,type Settings,type Route,type Note,type Zone,type XY,type Stop,type Inset,insetStyles,insetVisibility} from './model.ts'
-import {layout,rounded,nearest,snap,elbow,coord,badgeWidth,isLoop,type Drawing} from './geometry.ts'
+  type Project,type Settings,type Street,type Route,type Note,type Zone,type XY,type Stop,type Inset,insetStyles,insetVisibility} from './model.ts'
+import {layout,rounded,nearest,snap,elbow,coord,badgeWidth,isLoop,world,unworld,type Drawing} from './geometry.ts'
 import {resizeInset,resizeInsetSource,zoomInset} from './insets.ts'
-import {insetSourceHits,insetArt,artwork,grid,tileLayer,esc,fontFace,badgeOffset,drawZone,type Camera,type Selection} from './render.ts'
-import {serviceControls,modePanel,modePreview,vehicleIcon,styleCards,symbols,typeForm,icon,btn,item,sep,badge,header,side,tools,type Tool,toolRow,help,field,routeForm,zoneForm,toggle,inspectorForm,routeSample,action,codeLink,codeHint,options} from './ui.ts'
+import {insetSourceHits,insetArt,artwork,grid,tileLayer,esc,fontFaces,badgeOffset,drawZone,type Camera,type Selection} from './render.ts'
+import {serviceControls,modePanel,modePreview,styleCards,symbols,typeForm,icon,btn,item,sep,badge,header,side,tools,type Tool,toolRow,help,field,routeForm,zoneForm,toggle,inspectorForm,routeSample,action,codeLink,codeHint,options} from './ui.ts'
 import {exportMap} from './files.ts'
 import {readFeed} from './gtfs.ts'
 import {contextMenu,resolve,lanePartners,transferOptions,type Draft,type MenuTarget} from './contextMenu.ts'
@@ -28,7 +30,7 @@ type Editor={
   discard?:()=>void, guide?:()=>string
 }
 let editor:Editor|undefined,typing:HTMLElement|undefined
-document.head.appendChild(document.createElement('style')).textContent=fontFace
+document.head.appendChild(document.createElement("style")).textContent=fontFaces()
 const prefix='transit-map-v1:'
 const activeKey='transit-current-v1'
 let persistent=true
@@ -51,6 +53,7 @@ let multi=new Set<string>()
 let undo:Project[]=[],redo:Project[]=[]
 let camera:Camera={center:pt(504,312),w:0,h:0,scale:1},base=1
 let tipTimer=0,toastTimer=0,saveTimer=0,space=false
+let streetAdjust:StreetAdjust|undefined
 let modalSave:(data:FormData)=>void
 // An open context menu: its target, the map point and the screen point it was opened at.
 type Context={t?:Target,q:XY,x:number,y:number}
@@ -117,7 +120,7 @@ function historyChange(back:boolean){
   changed()
 }
 function openProject(next:Project,fit=true){
-  cancel();p=prepare(next);v=defaultView();undo=[];redo=[];active='';save()
+  cancel();p=prepare(next);v=defaultView();lastRouteView=undefined;undo=[];redo=[];active='';save()
   render()
   if(fit)fitMap()
   else home()
@@ -153,6 +156,8 @@ function barState():BarState{
     return {key:'single',label:'Route view',accent:r&&lineColor(p,r),
       body:(r?chip(badge({...r,color:lineColor(p,r)}),r.name,'Route view')+sep:'')+action('network','network','Back to network')}
   }
+  if(streetAdjust)return {key:'street',label:'Adjusting street map',body:chip(icon('map',16),'Street map','Adjusting')+sep+
+    action('street-revert','reset','Revert')+action('street-done','check','Done',{key:'Esc',cls:'outline'})}
   if(shape){
     const n=shape.points.length
     return {key:'shape',label:'Drawing '+shape.kind,body:chip(icon('layers',16),shape.name||shape.kind,plural(n,'point'))+sep+
@@ -295,6 +300,7 @@ function render(flash?:string){
   if(tool==='bend')guide='Click or drag a line to add a bend'
   if(tool==='landmark')guide='Click to place a landmark'
   if(tool==='erase')guide='Click an item to erase'
+  if(streetAdjust)guide='Drag to move the street map. Scroll or pinch to zoom it. Hold Space to move your view.'
   // Before a route or zone has its first point, the bar shows the tool pressed and the guide offers the exit.
   const drawing=tool==='line'&&!pending||tool==='zone'&&!!zoneDraft?.points.length||!!shape||tool==='bend'
   const custom=editor?.guide?.()
@@ -309,12 +315,23 @@ function updateZoom(){
 function draw(flash?:string){
   availableConnections.clear()
   d=layout(p,v)
+  if(streetAdjust&&(!p.street.on||single()))streetAdjust=undefined
+  svg.classList.toggle('adjustStreet',!!streetAdjust)
   svg.dataset.tool=space?'pan':tool
   const {center,w,h,scale:z}=camera
   const bg=single()||!p.street.on?'':tileLayer(p,camera)
-  const f=sel&&terrain(sel.id)
+  const f=sel&&terrain(sel.id),theme=themeFor(p)
+  // A fixed style's paper and frame ornament: the paper fills the view, the ornament keeps to the screen corner.
+  const paperLayer=theme.bespoke?paperArt(theme,{x:center.x-w/2/z,y:center.y-h/2/z,w:w/z,h:h/z},'paper',z):''
+  // Furniture keeps to the screen and clear of the floating controls at the bottom.
+  const info=furnitureInfo(p,false)
+  const room={x:0,y:0,w,h:Math.max(200,h-66)}
+  const under=theme.bespoke&&!single()?`<g transform="translate(${center.x-w/2/z} ${center.y-h/2/z}) scale(${1/z})" pointer-events="none">${furniture(theme,room,11,info,'under')}</g>`:''
+  const over=theme.bespoke&&!single()?furniture(theme,room,11,info,'over'):''
+  svg.dataset.style=theme.bespoke?p.style||'':''
+  if(theme.bespoke?.hover)svg.style.setProperty('--hover',theme.bespoke.hover);else svg.style.removeProperty('--hover')
   svg.innerHTML=`<g transform="translate(${w/2} ${h/2}) scale(${z}) translate(${-center.x} ${-center.y})">
-    ${bg}${!single()&&tool==='pointer'&&!simplifying?insetSourceHits(p):''}<g id="terrain">${single()?'':scenery(p,true,showVertices?sel?.id:undefined)}</g>${p.dots?grid(p,camera):''}<g id="art">${artwork(p,v,d,sel,flash,true,tool==='bend'||tool==='line',availableConnections)}</g><g id="multi" pointer-events="none">${single()?'':multiOverlay()}</g><g id="vehicles" pointer-events="none"></g><g id="insets">${!single()&&p.insets?.length?insetArt(p,v,d,scenery(p),true,z,editor?.inset??undefined,editor?.source):''}</g><g id="draft" pointer-events="none"></g><g id="handles">${f&&showVertices&&f.visible&&!f.locked&&canEdit(p,'base')?vertices(f,z,corner):''}</g></g>`
+    ${paperLayer}${bg}${under}${!single()&&tool==='pointer'&&!simplifying?insetSourceHits(p):''}<g id="terrain">${single()?'':scenery(p,true,showVertices?sel?.id:undefined)}</g>${p.dots?grid(p,camera):''}<g id="art">${artwork(p,v,d,sel,flash,true,tool==='bend'||tool==='line',availableConnections)}</g><g id="multi" pointer-events="none">${single()?'':multiOverlay()}</g><g id="vehicles" pointer-events="none"></g><g id="insets">${!single()&&p.insets?.length?insetArt(p,v,d,scenery(p),true,z,editor?.inset??undefined,editor?.source):''}</g><g id="draft" pointer-events="none"></g><g id="handles">${f&&showVertices&&f.visible&&!f.locked&&canEdit(p,'base')?vertices(f,z,corner):''}</g></g>${theme.bespoke?ornament(theme,{x:0,y:0,w,h},11,p.name):''}${over}`
   if(tool==='pointer'&&!single()){
     const selected=editor?.reopen===legendSettings?'legend':sel?.id
     if(selected||multi.size)for(const el of svg.querySelectorAll<SVGElement>('[data-kind][data-id],[data-hit]')){
@@ -323,6 +340,7 @@ function draw(flash?:string){
     }
   }
   traffic(p,d,z)
+  ambient(moving(p)&&!single()?theme.bespoke?.ambient:undefined)
   if(sel&&!f&&!single()&&tool==='pointer'&&canEdit(p,'labels'))labelHandle(sel.id)
   const picked=sel&&!single()&&tool==='pointer'&&canEdit(p,'transit')?resolve(p,{...sel,i:0}):undefined
   const handleKey=picked?.type==='route'?picked.obj.id:''
@@ -421,6 +439,7 @@ function preview(q?:XY,flip=false,alt=false){
 function cancel(){
   closeEditor()
   shape=undefined;corner=-1;showVertices=true;pending=undefined;deferredPoints=[]
+  streetAdjust=undefined
   zoneDraft=undefined;sel=undefined;nextBend=false;bendRoute='';tool='pointer';front=false;closeMenu();multi.clear()
   document.body.classList.remove('opened')
 }
@@ -662,7 +681,6 @@ function editRoute(exists?:Route){
         if(!exists&&!runsOn(r,v.serviceDay))v.serviceDay=undefined
       }
       syncCodeLink(r)
-      inspector.querySelector('.mode-label .vehicle-icon')!.outerHTML=vehicleIcon(r.mode,color)
       if(!exists)inspector.querySelector('.sample')!.outerHTML=routeSample(p,{...r,color})
       const tag=inspector.querySelector<HTMLElement>('.sample .badge')
       if(tag){
@@ -811,7 +829,7 @@ function remove(id:string){
   else{p.notes=p.notes.filter(n=>n.id!==id);p.zones=p.zones.filter(z=>z.id!==id)}
   sel=undefined
   if(r&&r.id===active&&tool==='line')cancel()
-  if(r&&single()){cancel();v=defaultView();home()}
+  if(r&&single()){cancel();lastRouteView=v;v=defaultView();home()}
   changed()
 }
 function duplicate(id:string){
@@ -861,14 +879,17 @@ function duplicate(id:string){
   }
   changed()
 }
+// The last route view, so the Route view tab returns to the same route and layout.
+let lastRouteView:Settings|undefined
 function changeView(id?:string){
   if(id&&!route(id))return
-  if(!id&&single()){v={...defaultView(),serviceDay:v.serviceDay};cancel();render();fitMap();return}
+  if(!id&&single()){lastRouteView=v;v={...defaultView(),serviceDay:v.serviceDay};cancel();render();fitMap();return}
   const routes=p.routes.filter(r=>runsOn(r,v.serviceDay))
-  const r=routes.find(r=>r.id===(id||active))||routes[0]
+  const r=routes.find(r=>r.id===(id||lastRouteView?.routeId||active))||routes.find(r=>r.id===active)||routes[0]
   if(!r){toast(v.serviceDay?'No routes scheduled for this day.':'Add a route first');return}
   cancel();active=r.id
-  v={...v,view:'route',routeId:r.id}
+  const last=lastRouteView&&{layout:lastRouteView.layout,sx:lastRouteView.sx,sy:lastRouteView.sy,flipped:lastRouteView.flipped,connections:lastRouteView.connections,connectionOptions:lastRouteView.connectionOptions}
+  v={...v,...last,view:'route',routeId:r.id}
   render();fitMap()
 }
 function setting(act:string,ic:string,name:string,enabled:boolean){
@@ -894,6 +915,10 @@ function modeSettings(){
 }
 function styleSettings(){
   inspect('Map options',styleCards(p,!single(),moving(p)),{reopen:styleSettings,live:true,apply:(fd,t)=>{
+    if(t.name==='stamp'){
+      if(t.value==='draft'||t.value==='approved')p.stamp=t.value;else delete p.stamp
+      return
+    }
     const m=p.mods??={}
     if(p.dark&&t.name==='paper')m.nightPaper=t.value
     else if(p.dark&&t.name==='ink')m.nightInk=t.value
@@ -905,15 +930,18 @@ function styleSettings(){
     else Object.assign(m,{[t.name]:t.value})
     const preview=document.createElement('div')
     preview.innerHTML=styleCards(p)
-    inspector.querySelector('.paletteStrip')!.innerHTML=preview.querySelector('.paletteStrip')!.innerHTML
+    const strip=inspector.querySelector('.paletteStrip'),fresh=preview.querySelector('.paletteStrip')
+    if(strip&&fresh)strip.innerHTML=fresh.innerHTML
     inspector.querySelector('.styles')!.replaceChildren(...preview.querySelector('.styles')!.children)
   }})
 }
 function baseSettings(){
-  cancel()
-  inspect('Layers',basePanel(p),{reopen:baseSettings,live:true,apply:(fd,t)=>{
+  // Opening the panel cancels any tool, but an adjustment of the street map carries on.
+  const adjusting=streetAdjust
+  inspect('Layers',basePanel(p,!!adjusting),{reopen:baseSettings,live:true,apply:(fd,t)=>{
     if(['lat','lon','z','opacity'].includes(t.name))p.street[t.name as 'lat']=Number(fd.get(t.name))
   }})
+  if(adjusting){streetAdjust=adjusting;render()}
 }
 function insetSettings(index:number,source=false){
   const inset=p.insets?.[index]
@@ -1278,6 +1306,87 @@ inspector.addEventListener('change',e=>{
 inspector.addEventListener('pointerdown',e=>{if((e.target as HTMLElement).closest('[data-compare]'))compare(true)})
 for(const type of ['pointerup','pointerleave','pointercancel'])inspector.addEventListener(type,e=>{if((e.target as HTMLElement).closest?.('[data-compare]'))compare(false)})
 // Dragging the compression center. These run before the map's own handlers.
+// Adjust street map: dragging and pinching move and zoom the street map instead of the view.
+// Space or the middle button still move the view.
+type StreetAdjust={from:Street,wheel:number,history:number,fingers:Map<number,XY>,drag?:{client:XY,world:XY,moved:boolean},pinch?:number}
+function startStreetAdjust(){
+  if(!p.street.on||single())return
+  if(tool!=='pointer'){const adjusting=editor?.reopen===baseSettings;cancel();if(adjusting)baseSettings()}
+  sel=undefined;multi.clear()
+  streetAdjust={from:{...p.street},wheel:0,history:-1,fingers:new Map()}
+  refreshStreetPanel();render()
+}
+function endStreetAdjust(){
+  if(!streetAdjust)return
+  streetAdjust=undefined
+  refreshStreetPanel();render()
+}
+function refreshStreetPanel(){
+  if(editor?.reopen===baseSettings)swapPanel(baseSettings)
+}
+function syncStreetFields(){
+  const round=(n:number,d:number)=>String(Math.round(n*10**d)/10**d)
+  for(const [name,digits] of [['lat',5],['lon',5],['z',2]] as const){
+    const field=inspector.querySelector<HTMLInputElement>(`.streetFields [name=${name}]`)
+    if(field&&document.activeElement!==field)field.value=round(p.street[name],digits)
+  }
+}
+function setStreet(q:XY,z:number){
+  Object.assign(p.street,unworld(q,z),{z})
+  syncStreetFields();draw()
+}
+function zoomStreet(factor:number,q:XY){
+  const {lat,lon,z}=p.street
+  const next=clamp(z+Math.log2(factor),1,19),f=2**(next-z)
+  const origin=minus(pt(504,312),world(lat,lon,z))
+  const moved=minus(q,scale(minus(q,origin),f))
+  setStreet(minus(pt(504,312),moved),next)
+  clearTimeout(saveTimer);saveTimer=window.setTimeout(save,230)
+}
+const streetFingerGap=(a:StreetAdjust)=>{const [m,n]=[...a.fingers.values()];return m&&n?length(minus(m,n)):0}
+svg.addEventListener('pointerdown',e=>{
+  const a=streetAdjust
+  if(!a||space||e.button!==0)return
+  e.stopImmediatePropagation();e.preventDefault()
+  closeMenu()
+  if(inspector.contains(document.activeElement))svg.focus({preventScroll:true})
+  svg.setPointerCapture(e.pointerId)
+  const client=pt(e.clientX,e.clientY)
+  a.fingers.set(e.pointerId,client)
+  if(a.fingers.size>=2){a.pinch=streetFingerGap(a);a.drag=undefined;checkpoint();return}
+  a.drag={client,world:world(p.street.lat,p.street.lon,p.street.z),moved:false}
+},{capture:true})
+svg.addEventListener('pointermove',e=>{
+  const a=streetAdjust
+  if(!a||!a.fingers.has(e.pointerId))return
+  e.stopImmediatePropagation()
+  const client=pt(e.clientX,e.clientY)
+  a.fingers.set(e.pointerId,client)
+  if(a.fingers.size>=2){
+    const gap=streetFingerGap(a),mid=mean([...a.fingers.values()])
+    if(gap&&a.pinch)zoomStreet(gap/a.pinch,place({clientX:mid.x,clientY:mid.y}))
+    a.pinch=gap;return
+  }
+  const drag=a.drag
+  if(!drag)return
+  const delta=minus(client,drag.client)
+  if(!drag.moved&&length(delta)<3)return
+  if(!drag.moved){checkpoint();drag.moved=true;svg.dataset.tool='drag'}
+  setStreet(minus(drag.world,scale(delta,1/camera.scale)),p.street.z)
+},{capture:true})
+function releaseStreet(e:PointerEvent){
+  const a=streetAdjust
+  if(!a||!a.fingers.has(e.pointerId))return
+  e.stopImmediatePropagation()
+  a.fingers.delete(e.pointerId)
+  const moved=a.drag?.moved||a.pinch!==undefined
+  if(a.fingers.size)return
+  a.drag=undefined;a.pinch=undefined
+  svg.dataset.tool=tool
+  if(moved)changed()
+}
+svg.addEventListener('pointerup',releaseStreet,{capture:true})
+svg.addEventListener('pointercancel',releaseStreet,{capture:true})
 svg.addEventListener('pointerdown',e=>{
   const st=simplifying
   if(!st||e.button!==0||!(e.target as Element).closest?.('[data-kind="simplifyCentre"]'))return
@@ -1390,7 +1499,7 @@ document.addEventListener('click',e=>{
     case 'simplify':simplifyPanel();break
     case 'simplify-centre':if(simplifying){simplifying.run.resetCentre();refreshSimplify(simplifying,true)}break
     case 'clear':modal('Clear map?','<p>Remove all routes, stops, zones, labels and basemap features from this project?</p>','Clear map',()=>{
-      checkpoint();cancel();v=defaultView();p={...blank(p.name),id:p.id,grid:p.grid,snap:p.snap,dots:p.dots,style:p.style,dark:p.dark,mods:p.mods,savedMods:p.savedMods,modeHierarchy:p.modeHierarchy,modeStyles:p.modeStyles,vehicles:p.vehicles};changed();home()
+      checkpoint();cancel();v=defaultView();lastRouteView=undefined;p={...blank(p.name),id:p.id,grid:p.grid,snap:p.snap,dots:p.dots,style:p.style,dark:p.dark,mods:p.mods,savedMods:p.savedMods,modeHierarchy:p.modeHierarchy,modeStyles:p.modeStyles,vehicles:p.vehicles};changed();home()
     });break
     case 'undo':historyChange(true);break
     case 'redo':historyChange(false);break
@@ -1500,6 +1609,9 @@ document.addEventListener('click',e=>{
         checkpoint();chooseStyle(p,key)
         swapPanel(styleSettings)
         changed()
+        const b=themeFor(p).bespoke
+        styleTransition(svg,b?.transition||'fade')
+        if(b?.texture==='pixels')typeOut(svg)
       }
       break
     }
@@ -1521,6 +1633,11 @@ document.addEventListener('click',e=>{
       }
       changed();break
     case 'street-home':home();break
+    case 'street-adjust':startStreetAdjust();break
+    case 'street-done':endStreetAdjust();break
+    case 'street-revert':
+      if(streetAdjust){checkpoint();Object.assign(p.street,streetAdjust.from);syncStreetFields();changed()}
+      break
     case 'help':modal('Keyboard shortcuts',help,'',()=>{});break
     case 'legend':toggleLegend();break
     case 'legend-home':if(p.legend){checkpoint();Object.assign(p.legend,legendHome());changed()}break
@@ -2287,7 +2404,12 @@ svg.addEventListener('pointerup',e=>{
   }
 })
 svg.addEventListener('dblclick',e=>{
+  const t=pick(e)
   if(tool==='line'||tool==='zone'||tool==='terrain')finish()
+  else if((tool==='pointer'||tool==='bend')&&t?.kind==='route'&&!single()&&!space&&editable('transit')){
+    // Double-clicking a route adds a bend where it was clicked.
+    if(insertBend(place(e),t))changed()
+  }
   else if(editor?.id&&tool==='pointer'&&!single()){
     const field=inspector.querySelector<HTMLInputElement>(terrain(editor.id)?'[name=text]':'[name=name]')
     field?.focus({preventScroll:true});field?.select();mirrorCaret()
@@ -2305,6 +2427,11 @@ svg.addEventListener('wheel',e=>{
   e.preventDefault();closeMenu()
   if(insetDrag)return
   const factor=Math.exp(-clamp(e.deltaY,-150,150)*.0019)
+  if(streetAdjust&&!space){
+    if(streetAdjust.history!==undo.length||e.timeStamp-streetAdjust.wheel>400)checkpoint()
+    streetAdjust.wheel=e.timeStamp;streetAdjust.history=undo.length
+    zoomStreet(factor,place(e));return
+  }
   const frame=(e.target as Element).closest<SVGElement>('[data-inset]')
   if(!frame||frame.hasAttribute('data-source')||editor?.source||editor?.inset!==Number(frame.dataset.inset)||space||simplifying){zoom(factor,place(e));return}
   const inset=p.insets![Number(frame.dataset.inset)]
@@ -2316,6 +2443,7 @@ svg.addEventListener('wheel',e=>{
 },{passive:false})
 window.addEventListener('keydown',e=>{
   if(menu.childElementCount&&e.key==='Escape'){e.preventDefault();dismissMenu();return}
+  if(streetAdjust&&e.key==='Escape'&&!dialog.open){e.preventDefault();endStreetAdjust();return}
   if(!viewPanel.hidden&&e.key==='Escape'){
     e.preventDefault();showViewPanel(false);viewButton.focus({preventScroll:true});return
   }
