@@ -495,7 +495,9 @@ p.caption{font-size:12.5px;font-weight:650;margin:0 0 2px}
 #inspector .row.badgeRow>label.codeField{flex:0 0 104px}
 .codeBox{position:relative;display:block}
 #inspector .codeBox input{padding-right:36px;padding-left:8px;text-align:left}
-.codeLink{position:absolute;right:4px;bottom:5px;width:30px;height:30px;border-radius:7px}
+.codeLink,.diceBtn{position:absolute;right:4px;bottom:5px;width:30px;height:30px;border-radius:7px}
+.diceBtn:active svg{transform:rotate(-40deg) scale(.9)}
+.diceBtn svg{transition:transform .18s ease-out}
 #inspector .badgeRow+p.hint{margin:6px 0 16px}
 .panelHead .ib[data-act=bar-more]{margin:0 -6px 0 0}
 .dark #bar.tinted{background:color-mix(in srgb,var(--accent) 14%,var(--surface));border-color:color-mix(in srgb,var(--accent) 32%,var(--surface))}

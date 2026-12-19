@@ -2,7 +2,8 @@ import {presets,prepare,canEdit,minimum,insertFeature,feature,harborScenery,type
 import {scenery,drawFeature,vertices} from './scenery.ts'
 import {basePanel,featureForm,slider} from './baseUI.ts'
 import {SimplifyRun,presets as simplifyPresets,presetOf,runsOff,type SimplifySettings,type RunStats,type Lines} from './pipeline.ts'
-import {moving,traffic} from './vehicles.ts'
+import {moving,traffic,poke} from './vehicles.ts'
+import {flourish} from './flourish.ts'
 import {type Font,type Landmark,type ModeStyle,themes,fonts,modeStyle,dashArray,gridName,gridNames,gridIndex,gridSizes,lineColor,themeFor,chooseStyle} from './styles.ts'
 import {paperArt,ornament,furniture,furnitureInfo} from './bespoke.ts'
 import {ambient,styleTransition,typeOut} from './ambient.ts'
@@ -13,8 +14,9 @@ import {type Lettering,swapKey,dropTransfers,bounds,modes,runsOn,setServiceDay,t
 import {layout,rounded,nearest,snap,elbow,coord,badgeWidth,isLoop,world,unworld,type Drawing} from './geometry.ts'
 import {resizeInset,resizeInsetSource,zoomInset} from './insets.ts'
 import {insetSourceHits,insetArt,artwork,grid,tileLayer,esc,fontFaces,badgeOffset,drawZone,type Camera,type Selection} from './render.ts'
-import {serviceControls,modePanel,modePreview,styleCards,symbols,typeForm,icon,btn,item,sep,badge,header,side,tools,type Tool,toolRow,help,field,routeForm,zoneForm,toggle,inspectorForm,routeSample,action,codeLink,codeHint,options} from './ui.ts'
+import {serviceControls,modePanel,modePreview,styleCards,symbols,typeForm,icon,btn,item,sep,badge,header,side,tools,type Tool,toolRow,help,field,nameField,routeForm,zoneForm,toggle,inspectorForm,routeSample,action,codeLink,codeHint,options} from './ui.ts'
 import {exportMap} from './files.ts'
+import {stopName,routeName,rerollRoute,recolorName,remodeName,delay} from './whimsy.ts'
 import {readFeed} from './gtfs.ts'
 import {contextMenu,resolve,lanePartners,transferOptions,type Draft,type MenuTarget} from './contextMenu.ts'
 
@@ -30,6 +32,8 @@ type Editor={
   discard?:()=>void, guide?:()=>string
 }
 let editor:Editor|undefined,typing:HTMLElement|undefined
+// Set while the dice change a name, so a badge that follows the name keeps its number.
+let rolling=false
 document.head.appendChild(document.createElement("style")).textContent=fontFaces()
 const prefix='transit-map-v1:'
 const activeKey='transit-current-v1'
@@ -339,6 +343,7 @@ function draw(flash?:string){
       if(id===selected||multi.has(id))el.classList.add('movable')
     }
   }
+  flourish(p,d)
   traffic(p,d,z)
   ambient(moving(p)&&!single()?theme.bespoke?.ambient:undefined)
   if(sel&&!f&&!single()&&tool==='pointer'&&canEdit(p,'labels'))labelHandle(sel.id)
@@ -521,7 +526,7 @@ function placeStop(q:XY,target:Selection|undefined,bend:boolean,reverse:boolean)
   }
   const anchor=tool==='line'&&r&&p.angles?endStop():undefined
   const point=old||(anchor?rayPoint(anchor,q,p.snap?p.grid:0):gridPoint(segment?.pos||q))
-  const s=old||stopAt(point,'Stop '+(1+p.stops.filter(s=>!s.bend).length))
+  const s=old||stopAt(point,stopName(p))
   if(!old&&bend&&tool==='line'){s.bend=true;s.name='Bend'}
   if(tool==='line'&&r){
     const a=endStop()
@@ -665,17 +670,23 @@ function editRoute(exists?:Route){
   let n=p.routes.length
   while(p.routes.some(r=>r.code===newRoute(n).code))n++
   const r=exists||newRoute(n)
+  if(!exists)r.name=routeName(p,lineColor(p,r))
   const display={...r,color:lineColor(p,r)}
   const body=(exists?'':routeSample(p,display))+routeForm(display,themeFor(p))+(exists?routeTools(r)+serviceList(r):'')
   inspect(exists?'Route settings':'New route',body,{
     id:exists?.id,
     apply:(fd,t)=>{
-      const color=val(fd,'color')
+      const color=val(fd,'color'),mode=val(fd,'mode')
       if(color!==lineColor(p,r)){r.customColor=true;r.color=color}
       if(t.name==='code')r.autoCode=false
-      const name=val(fd,'name'),code=t.name==='name'&&r.autoCode?codeFrom(name)||r.code:val(fd,'code')
+      let name=val(fd,'name')
+      const code=t.name==='name'&&r.autoCode&&!rolling?codeFrom(name)||r.code:val(fd,'code')
       if(code!==val(fd,'code'))inspector.querySelector<HTMLInputElement>('input[name=code]')!.value=code
-      Object.assign(r,{name,code,mode:val(fd,'mode'),frequency:val(fd,'frequency'),hideCode:!fd.has('show')})
+      // A name given by color follows a new color or mode; a name the user wrote stays.
+      if(t.name==='color')name=recolorName(p,name,color,mode,r.id)
+      if(t.name==='mode')name=remodeName(name,r.mode,mode)
+      if(name!==val(fd,'name'))inspector.querySelector<HTMLInputElement>('input[name=name]')!.value=name
+      Object.assign(r,{name,code,mode,frequency:val(fd,'frequency'),hideCode:!fd.has('show')})
       if(t.name==='days'){
         setServiceDay(r,t.value as ServiceDay,t.checked)
         if(!exists&&!runsOn(r,v.serviceDay))v.serviceDay=undefined
@@ -736,7 +747,7 @@ function editStop(s:Stop){
   const actions=links.length>1?'<hr>'+links.map(k=>item('from-stop','line','Extend '+k.name,`data-rid="${k.id}"`)).join(''):''
   const nearby=p.routes.filter(r=>r.stops.includes(s.id)||d.segments.get(r.id)?.some(seg=>length(minus(nearest(s,seg.a,seg.b),s))<.01))
   const service=nearby.length?'<label>Route service</label>'+nearby.map(r=>serviceRow(r,s,true)).join(''):''
-  inspect('Stop settings',field('Stop name','name',s.name)+service+`<hr><label class="checkline"><input type="checkbox" name="show" ${s.hidden?'':'checked'}>Show stop label</label>
+  inspect('Stop settings',nameField('Stop name',s.name)+service+`<hr><label class="checkline"><input type="checkbox" name="show" ${s.hidden?'':'checked'}>Show stop label</label>
   ${typeForm(s,(d.counts.get(s.id)||0)>1?15:14)}
   ${actions}
   ${p.routes.some(r=>r.stops.includes(s.id))?stopTransfers(s):''}`,{id:s.id,apply:fd=>{
@@ -859,8 +870,8 @@ function duplicate(id:string){
       p.stops.push(clone);stops.set(key,clone.id)
     }
     const baseName=r.name.slice(0,48)+' copy'
-    let name=baseName
-    for(let i=2;p.routes.some(k=>k.name===name);i++)name=baseName+' '+i
+    let name=recolorName(p,r.name,lineColor(p,copy),r.mode)
+    if(name===r.name){name=baseName;for(let i=2;p.routes.some(k=>k.name===name);i++)name=baseName+' '+i}
     // A copy keeps its distinct numeric badge even when renamed later.
     const added={...structuredClone(r),id:copy.id,code:copy.code,autoCode:false,color:copy.color,customColor:false,
       name,visible:true,stops:r.stops.map(key=>stops.get(key)!),
@@ -1082,7 +1093,7 @@ function saveCopy(){
     p.name=val(fd,'name')
     const ok=save()
     if(!ok)downloadProject()
-    render();toast(ok?'Saved a copy':'Storage is full. Copy downloaded.')
+    render();toast(ok?'Saved a copy':delay('the depot is full, so a copy was downloaded instead.'))
   })
 }
 function openList(){
@@ -1095,7 +1106,7 @@ function openList(){
       const record=JSON.parse(localStorage.getItem(key)!)
       if(isProject(record))projects.push(record)
     }
-  }catch{toast('Browser storage unavailable')}
+  }catch{toast(delay('browser storage is out of service.'))}
   modal('Open project','<div class="projectList">'+projects.map(q=>item('load','folder',q.name,`data-id="${q.id}"`)).join('')+'<hr>'+item('import','upload','Open a JSON file')+'</div>','',()=>{})
 }
 function filePrompt(gtfs:boolean){
@@ -1131,7 +1142,7 @@ function filePrompt(gtfs:boolean){
       }
       save();openProject(next)
       toast(gtfs?'Imported '+[next.routes.length?next.routes.length+' routes · representative patterns':'',next.zones.length?next.zones.length+' Flex zone'+(next.zones.length>1?'s':''):''].filter(Boolean).join(' and '):'Project imported')
-    }catch(e){if(e instanceof DOMException&&e.name==='AbortError')return;toast(gtfs&&e instanceof Error?e.message:'Could not open the project file')}
+    }catch(e){if(e instanceof DOMException&&e.name==='AbortError')return;toast(delay(gtfs&&e instanceof Error?e.message:'that project file could not be opened.'))}
   }
   input.click()
 }
@@ -1415,7 +1426,7 @@ function exportDialog(){
     <label>Image resolution<select name="resolution"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select></label>
     <label class="checkline"><input type="checkbox" name="transparent">Transparent background (SVG, PNG)</label>
     ${p.scenery&&p.features.length&&!single()?'<label class="checkline"><input type="checkbox" name="scenery" checked>Include basemap</label>':''}`,'Export',async fd=>{
-      try{await exportMap(p,v,d,camera,fd);toast('Map exported')}catch{toast('Export failed. Try a lower resolution.')}
+      try{await exportMap(p,v,d,camera,fd);toast('Map exported')}catch{toast(delay('the export never arrived. Try a lower resolution.'))}
     })
 }
 function hideTip(){clearTimeout(tipTimer);$('tip').textContent=''}
@@ -1463,6 +1474,15 @@ document.addEventListener('click',e=>{
       if(editor)backToList()
       else{sel=undefined;corner=-1;multi.clear();render()}
       break
+    case 'reroll':{
+      const field=inspector.querySelector<HTMLInputElement>('input[name=name]')
+      if(!field)break
+      const fd=new FormData(inspector),k=editor?.id?route(editor.id):pending
+      field.value=k?rerollRoute(p,val(fd,'color'),val(fd,'mode'),field.value,k.id):stopName(p)
+      rolling=true;field.dispatchEvent(new Event('input',{bubbles:true}));rolling=false
+      typing=undefined
+      break
+    }
     case 'code-link':{
       const k=route(id)||pending
       if(!k)break
@@ -1536,7 +1556,7 @@ document.addEventListener('click',e=>{
     case 'make-bend':case 'make-stop':{
       const s=stop(id)!
       checkpoint();s.bend=act==='make-bend'
-      if(!s.bend&&['Bend','_bend'].includes(s.name))s.name='Stop '+p.stops.filter(s=>!s.bend).length
+      if(!s.bend&&['Bend','_bend'].includes(s.name))s.name=stopName(p)
       editStop(s);changed();break
     }
     case 'add-inset':{
@@ -1761,7 +1781,7 @@ function insertBend(q:XY,t?:Target,dest?:XY){
   return s
 }
 type Target=Selection & {i:number}
-type Drag={inset?:number,source?:boolean,start:XY,client:XY,center:XY,moving:boolean,pan:boolean,target?:Target,original?:XY,stroke?:XY[],finishStroke?:boolean,marquee?:boolean,group?:[XY,XY][]}
+type Drag={inset?:number,source?:boolean,start:XY,client:XY,center:XY,moving:boolean,pan:boolean,target?:Target,original?:XY,stroke?:XY[],finishStroke?:boolean,marquee?:boolean,group?:[XY,XY][],dismiss?:boolean}
 let lastLabelClick:{id:string,time:number}|undefined
 let drag:Drag|undefined
 const fingers=new Map<number,XY>()
@@ -1895,7 +1915,7 @@ function addStopOnRoute(q:XY,id:string){
   if(seg.r.stops.some(k=>length(minus(stop(k)!,pos))<.01)){toast('Choose a point between stops');return}
   const old=p.stops.find(s=>!s.bend&&length(minus(s,pos))<.01)
   checkpoint()
-  const s=old||stopAt(pos,'Stop '+(1+p.stops.filter(s=>!s.bend).length))
+  const s=old||stopAt(pos,stopName(p))
   if(!old)p.stops.push(s)
   insertOnRoutes(s,seg.pos,seg)
   editStop(s);changed(s.id)
@@ -2211,7 +2231,18 @@ menu.addEventListener('keydown',e=>{
   else if(!['Shift','Control','Alt','Meta'].includes(e.key)){closeMenu();svg.focus({preventScroll:true})}
 })
 menu.addEventListener('contextmenu',e=>e.preventDefault())
+// On a narrow screen the sidebar, a menu or the view panel covers part of the map, and a tap
+// meant to put it away often lands on another object. The first press on the map only closes
+// what is open; it can still pan or pinch, but it selects, edits and places nothing.
+function drawerOpen(){
+  return matchMedia('(max-width:930px)').matches&&
+    (document.body.classList.contains('opened')||!!menu.childElementCount||!viewPanel.hidden)
+}
+let dismissedAt=-1e9
 svg.addEventListener('pointerdown',e=>{
+  const dismiss=!fingers.size&&drawerOpen()
+  // A tap on a moving vehicle makes it jump; the tap still does whatever it would have done.
+  if(!fingers.size&&e.button===0)poke(place(e))
   document.body.classList.remove('opened')
   if(inspector.contains(document.activeElement)||viewDock.contains(document.activeElement))svg.focus({preventScroll:true})
   clearTimeout(pressTimer)
@@ -2222,6 +2253,11 @@ svg.addEventListener('pointerdown',e=>{
   const client=pt(e.clientX,e.clientY)
   fingers.set(e.pointerId,client)
   if(fingers.size>=2){pinch=fingerGap();drag=undefined;return}
+  if(dismiss){
+    closeMenu();showViewPanel(false);dismissedAt=performance.now()
+    drag={start:place(e),client,center:camera.center,moving:false,pan:true,dismiss:true}
+    return
+  }
   const target=pick(e)
   // Decide at pointerdown. Only a completed click can select a new drag target.
   const frame=tool==='pointer'&&!editor?.submit&&(e.target as Element).closest<SVGElement>('[data-inset]')
@@ -2328,6 +2364,7 @@ svg.addEventListener('pointerup',e=>{
   if(!prev)return
   const t=prev.target
   svg.dataset.tool=space?'pan':tool
+  if(prev.dismiss)return
   if(prev.marquee){
     $('draft').innerHTML=''
     if(prev.moving)selectArea(prev.start,place(e),e.ctrlKey||e.metaKey)
@@ -2404,6 +2441,8 @@ svg.addEventListener('pointerup',e=>{
   }
 })
 svg.addEventListener('dblclick',e=>{
+  // A tap that only closed a drawer is not half of a double tap.
+  if(performance.now()-dismissedAt<800){e.preventDefault();return}
   const t=pick(e)
   if(tool==='line'||tool==='zone'||tool==='terrain')finish()
   else if((tool==='pointer'||tool==='bend')&&t?.kind==='route'&&!single()&&!space&&editable('transit')){
@@ -2419,7 +2458,7 @@ svg.addEventListener('dblclick',e=>{
 svg.addEventListener('contextmenu',e=>{
   e.preventDefault()
   // A key press or a long touch already opened the menu.
-  if(performance.now()-menuAt<600||drag?.moving)return
+  if(performance.now()-menuAt<600||drag?.moving||drag?.dismiss)return
   openContext(pick(e),e.clientX,e.clientY)
 })
 let lastInsetZoom:{inset:Inset,time:number,history:number}|undefined
@@ -2458,7 +2497,7 @@ window.addEventListener('keydown',e=>{
   if(inspector.contains(e.target as Node)&&(key===' '||key==='enter'))return
   if(ctrl){
     if(['s','z','y','d'].includes(key))e.preventDefault()
-    if(key==='s')toast(save()?'Saved on this device':'Storage is full. Download the project instead.')
+    if(key==='s')toast(save()?'Saved on this device':delay('the depot is full. Download the project instead.'))
     if(key==='z'||key==='y')historyChange(key==='z'&&!e.shiftKey)
     if(key==='d'&&sel&&!single()){
       if((stop(sel.id)&&!stop(sel.id)?.bend)||sel.kind==='zoneLabel')copyLabel(sel.id)
@@ -2491,7 +2530,7 @@ window.addEventListener('pagehide',save)
 let tileFailed=false
 svg.addEventListener('error',e=>{
   if(e.target instanceof SVGImageElement&&!tileFailed){
-    tileFailed=true;toast('Street tiles unavailable. Check internet access.')
+    tileFailed=true;toast(delay('the street map is not running. Check internet access.'))
   }
 },true)
 resize();save();render()

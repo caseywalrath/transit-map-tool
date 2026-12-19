@@ -7,7 +7,7 @@ import {
   Circle,MousePointerClick,FileImage,GitFork,MapPin,CornerDownLeft,Grid2X2,Pipette,
   ZoomIn,ZoomOut,BringToFront,SendToBack,SlidersHorizontal,Link2,Unlink2,MoveHorizontal,
   Ruler,TriangleRight,ArrowUpDown,Footprints,LayoutList,BoxSelect,AlignCenterHorizontal,AlignCenterVertical,
-  AlignHorizontalDistributeCenter,Merge,Move
+  AlignHorizontalDistributeCenter,Merge,Move,Dices
 } from 'lucide'
 import {esc,sign,stopSymbol} from './render.ts'
 import {slider,colorField} from './baseUI.ts'
@@ -26,7 +26,7 @@ const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,m
   'zoom-in':ZoomIn,'zoom-out':ZoomOut,'to-front':BringToFront,'to-back':SendToBack,sliders:SlidersHorizontal,
   link:Link2,unlink:Unlink2,extend:MoveHorizontal,straighten:Ruler,angles:TriangleRight,swap:ArrowUpDown,
   transfer:Footprints,legend:LayoutList,select:BoxSelect,'align-h':AlignCenterHorizontal,'align-v':AlignCenterVertical,
-  distribute:AlignHorizontalDistributeCenter,merge:Merge,move:Move}
+  distribute:AlignHorizontalDistributeCenter,merge:Merge,move:Move,dice:Dices}
 export function icon(name:string,size=18){
   if(name==='saved')return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 19a7 7 0 1 1 7.8-10.1A5.1 5.1 0 1 1 17 19H7.5Z"/><path d="m8.5 12.7 2.3 2.3 4.5-4.6"/></svg>`
   if(name==='strip')return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 12H9M15 12h3"/><circle cx="3.5" cy="12" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="20.5" cy="12" r="2.5"/></svg>`
@@ -117,6 +117,8 @@ export function side(p:Project,v:Settings,selected:string,available=new Set<stri
   </div>`
 }
 export const field=(title:string,name:string,value:string,max=60,attr='')=>`<label>${title}<input name="${name}" value="${esc(value)}" ${name==='frequency'?'':'required'} maxlength="${max}" autocomplete="off" ${attr}></label>`
+// A name field with dice that suggest another name.
+export const nameField=(title:string,value:string)=>`<label>${title}<span class="codeBox"><input name="name" value="${esc(value)}" required maxlength="60" autocomplete="off"><button type="button" class="ib diceBtn" data-act="reroll" aria-label="Suggest another name" data-tip="Suggest another name">${icon('dice',15)}</button></span></label>`
 export function serviceControls(routes:(Route|Zone)[]){
   return `<label>Days of service</label><div class="days">${serviceDays.map(day=>{
     const count=routes.filter(r=>runsOn(r,day)).length
@@ -124,7 +126,7 @@ export function serviceControls(routes:(Route|Zone)[]){
   }).join('')}</div>`
 }
 export function routeForm(r:Route,theme:MapTheme){
-  return `<div class="row badgeRow"><label class="codeField">Badge<span class="codeBox"><input name="code" value="${esc(r.code)}" required maxlength="5" autocomplete="off" aria-describedby="codeHint">${codeLink(!!r.autoCode)}</span></label>${field('Name','name',r.name)}</div>
+  return `<div class="row badgeRow"><label class="codeField">Badge<span class="codeBox"><input name="code" value="${esc(r.code)}" required maxlength="5" autocomplete="off" aria-describedby="codeHint">${codeLink(!!r.autoCode)}</span></label>${nameField('Name',r.name)}</div>
     <p class="hint" id="codeHint">${codeHint(!!r.autoCode)}</p>
     ${colors('Line color',r.color,theme)}
     <label class="checkline"><input type="checkbox" name="show" ${r.hideCode?'':'checked'}>Show route badges</label>
