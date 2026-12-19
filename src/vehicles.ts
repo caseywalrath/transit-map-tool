@@ -12,9 +12,10 @@ export const sprite=(mode:string,color:string)=>`<g stroke-linecap="round">${mov
 const VEHICLE=1.2
 type Kind=NonNullable<Bespoke['vehicle']>|'dot'
 // Themed vehicles carry more detail than a dot, so they are drawn larger.
-const GROW:Partial<Record<Kind,number>>={rider:1.5,ring:1.4,pixel:1.5,train:1.5,pencil:1.4,sled:1.5,bat:1.6,petals:1.4,shapes:1.1}
-type Part={path:SVGPathElement,len:number,trail?:SVGPathElement[]}
-type Ride={start:number,reverse:boolean,part:Part[],distance:number,node:SVGGElement,head:SVGGElement,frames:SVGGElement[],puffs:SVGCircleElement[],label?:SVGTextElement}
+const GROW:Partial<Record<Kind,number>>={pieces:1,rider:1.5,ring:1.4,pixel:1.5,train:1.5,pencil:1.4,sled:1.5,bat:1.6,petals:1.4,shapes:1.1}
+// Train-car spaces along a track part, as distances along it, and the layers that draw the pieces set in them.
+type Part={path:SVGPathElement,len:number,trail?:SVGPathElement[],cars?:[number,number][],laid?:SVGPathElement[],drop?:SVGPathElement[]}
+type Ride={start:number,reverse:boolean,part:Part[],distance:number,node:SVGGElement,head:SVGGElement,frames:SVGGElement[],puffs:SVGCircleElement[],label?:SVGTextElement,laid?:string}
 type Slot={route:Route,index:number,due:number,departure?:number,turns:number,ride?:Ride,stops:{id:string,at:XY}[]}
 let slots:Slot[]=[],project='',last=0,clock=0,frame=0,zoom=1,grid=12
 let host:SVGGElement,colors:Map<string,string>,kind:Kind='dot',theme:MapTheme
@@ -70,6 +71,12 @@ function heads(s:Slot,color:string,width:number):string[]{
         `<path d="M0 -1C-2 -1 -5 1 -8.5 5C-7 3 -5.6 2.6 -4.6 3C-3 2 -1.6 2 0 2.6C1.6 2 3 2 4.6 3C5.6 2.6 7 3 8.5 5C5 1 2 -1 0 -1Z" fill="${fill}" stroke="${edge}" stroke-width="1"/><circle cx="-1" cy="0" r=".5" fill="${edge}"/><circle cx="1" cy="0" r=".5" fill="${edge}"/>`]
     }
     case 'petals':return [[0,120,240].map(a=>`<ellipse class="petal" data-a="${a}" rx="2.4" ry="4" fill="${a?'#f9c9d6':'#f48fb1'}" stroke="#e8537a" stroke-width=".5"/>`).join('')]
+    case 'pieces':{
+      // The next car piece, carried above the track: a lifted body and its shadow on the board.
+      const l=width*1.4,h=width/2,body=mix(color,'#ffffff',.08),edge=mix(color,'#000000',.45)
+      return [`<g class="shade"><rect x="${-l}" y="${-h}" width="${l*2}" height="${h*2}" rx="1.5" fill="#1a120c" fill-opacity=".3"/></g>`+
+        `<g class="lift"><rect x="${-l}" y="${-h}" width="${l*2}" height="${h*2}" rx="1.5" fill="${body}" stroke="${edge}" stroke-width="1"/><path d="M${-l+2.5} ${-h+width*.2}H${l-2.5}" stroke="#ffffff" stroke-opacity=".55" stroke-width="${Math.max(1,width*.14)}" stroke-linecap="round"/></g>`]
+    }
     case 'shapes':{
       const n=s.index%3,edge=`stroke="${ink}" stroke-width="1.6"`
       return [n===0?`<circle r="6.4" fill="${color}" ${edge}/>`:n===1?`<rect x="-5.8" y="-5.8" width="11.6" height="11.6" fill="${color}" ${edge}/>`:`<path d="M0 -7.4L6.8 4.6H-6.8Z" fill="${color}" ${edge}/>`]
@@ -92,6 +99,7 @@ function depart(s:Slot,progress=0){
     (kind==='dimension'?`<text font-size="9" fill="#ffffff" text-anchor="middle" font-family="'Share Tech Mono',monospace"></text>`:'')
   const paths=[...node.querySelectorAll<SVGPathElement>(':scope > path')]
   part.forEach((p,i)=>{p.trail=paths.slice(i*strokes.length,(i+1)*strokes.length)})
+  if(kind==='pieces')layPieces(node,part,color,width)
   const head=node.querySelector<SVGGElement>('.vehicleHead')!
   node.dataset.vehicle=id;node.dataset.mode=s.route.mode
   node.setAttribute('opacity','0');host.appendChild(node)
@@ -102,6 +110,59 @@ function depart(s:Slot,progress=0){
     s.turns++
     s.departure=s.ride.start;s.due=s.departure+interval(s.route)
   }
+}
+// Each track part gets two sets of piece layers, shadow, edge, body and shine: one for the pieces
+// already set down and one for the piece dropping into place. Dash patterns show the cars.
+const pieceLayers=(color:string,width:number)=>[
+  `stroke="#1a120c" stroke-opacity=".28" stroke-width="${width+1}" transform="translate(1.4 2.2)"`,
+  `stroke="${mix(color,'#000000',.45)}" stroke-width="${width+1.6}" transform="translate(-.8 -2.2)"`,
+  `stroke="${mix(color,'#ffffff',.08)}" stroke-width="${width-.6}" transform="translate(-.8 -2.2)"`,
+  `stroke="#ffffff" stroke-opacity=".5" stroke-width="${Math.max(1,width*.14)}" transform="translate(-.8 ${-2.2-width*.28})"`]
+function layPieces(node:SVGGElement,part:Part[],color:string,width:number){
+  const layers=pieceLayers(color,width)
+  for(const p of part){
+    p.cars=(p.path.dataset.cars||'').split(' ').filter(Boolean).map(c=>c.split(',').map(Number) as [number,number])
+    const d=p.path.getAttribute('d')
+    const set=(cls:string)=>{
+      const g=document.createElementNS(SVG,'g') as SVGGElement
+      g.setAttribute('class',cls);g.setAttribute('fill','none');g.setAttribute('stroke-linecap','butt')
+      g.innerHTML=layers.map(l=>`<path d="${d}" ${l} stroke-dasharray="0 1000000"/>`).join('')
+      node.insertBefore(g,node.querySelector('.vehicleHead'))
+      return [...g.querySelectorAll('path')]
+    }
+    p.laid=set('laid');p.drop=set('drop')
+  }
+}
+// A dash pattern drawing the given stretches of a path; the edge layer reaches a little past each end.
+function stretches(list:[number,number][],ext=0){
+  if(!list.length)return '0 1000000'
+  let at=0,out='0'
+  for(const [a,b] of list){out+=` ${Math.max(0,a-ext-at)} ${b-a+ext*2}`;at=b+ext}
+  return out+' 1000000'
+}
+// Sets down every car piece the ride has passed. The newest one drops in with a small bounce.
+function pieces(r:Ride,x:number){
+  let start=0,count=0,last:{p:Part,car:[number,number],past:number}|undefined
+  const done=r.part.map(p=>{
+    const from=start;start+=p.len
+    const list=(p.cars||[]).filter(([a,b])=>r.reverse?from+a>=x:from+b<=x)
+    count+=list.length
+    for(const car of list){const past=r.reverse?from+car[0]-x:x-from-car[1];if(!last||past<last.past)last={p,car,past}}
+    return list
+  })
+  const drop=last&&last.past<24?last:undefined,key=count+(drop?'+':'')
+  if(r.laid!==key){
+    r.part.forEach((p,i)=>{
+      const settled=done[i].filter(c=>c!==drop?.car)
+      p.laid!.forEach((path,j)=>path.setAttribute('stroke-dasharray',stretches(settled,j===1?.8:0)))
+      p.drop!.forEach((path,j)=>path.setAttribute('stroke-dasharray',drop?.p===p?stretches([drop.car],j===1?.8:0):'0 1000000'))
+    })
+    r.laid=key
+  }
+  if(!drop)return
+  const k=Math.min(1,drop.past/24),c1=1.70158,ease=1+(c1+1)*(k-1)**3+c1*(k-1)**2,g=drop.p.drop![0].parentElement!
+  g.setAttribute('transform',`translate(0 ${(-10*(1-ease)).toFixed(2)})`)
+  g.setAttribute('opacity',Math.min(1,k*3).toFixed(2))
 }
 // The point and direction of travel at a distance along the ride.
 function locate(r:Ride,x:number){
@@ -178,6 +239,14 @@ function tick(now:number){
         break
       }
       case 'pencil':reveal(r,done0,done1);r.head.setAttribute('transform',`${at} rotate(${angle})`);break
+      case 'pieces':{
+        // Pieces are board-sized, so they keep to map units rather than the screen.
+        pieces(r,x)
+        const bob=Math.sin(clock*7+s.index)*1.2
+        r.head.querySelector('.shade')?.setAttribute('transform',`translate(${q.x+3} ${q.y+4}) rotate(${angle})`)
+        r.head.querySelector('.lift')?.setAttribute('transform',`translate(${q.x-1.5} ${q.y-9+bob}) rotate(${angle})`)
+        break
+      }
       case 'dimension':
         reveal(r,done0,done1)
         r.head.setAttribute('transform',`${at} rotate(${angle})`)

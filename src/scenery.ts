@@ -63,6 +63,13 @@ function fillPattern(f:Feature,t:MapTheme,color:string){
     const tree=(x:number,y:number,r:number)=>`<path d="M${x} ${y+r*.7}V${y+r*1.9}" stroke="${ink}" stroke-width=".9" stroke-linecap="round"/><path d="M${x-r} ${y}a${r} ${r*1.08} 0 1 1 ${r*2} 0q0 ${r*.95} ${-r} ${r*.95}t${-r} ${-r*.95}z" fill="${color}" stroke="${ink}" stroke-width=".9"/><path d="M${x+r*.35} ${y-r*.55}q${r*.45} ${r*.4} ${r*.25} ${r*1.05}" fill="none" stroke="${ink}" stroke-width=".6"/>`
     return `<defs><pattern id="${id}" width="30" height="26" patternUnits="userSpaceOnUse"><rect width="30" height="26" fill="${color}"/>${tree(5,6,4.2)}${tree(15.5,4.5,3.6)}${tree(24.5,7,4)}${tree(10,18.5,3.8)}${tree(21,19.5,4.3)}</pattern></defs>`
   }
+  if(b.stipple&&f.kind==='Park'){
+    // Stippled green, as printed on a game board.
+    const dot=mix(color,'#2f4a1c',.55)
+    return `<defs><pattern id="${id}" width="7" height="7" patternUnits="userSpaceOnUse"><rect width="7" height="7" fill="${color}"/><circle cx="1.5" cy="1.5" r=".8" fill="${dot}" fill-opacity=".55"/><circle cx="5" cy="4.8" r=".7" fill="${dot}" fill-opacity=".55"/></pattern></defs>`
+  }
+  if(b.hatch==='light'&&['Lake','Coast'].includes(f.kind))
+    return `<defs><pattern id="${id}" width="34" height="16" patternUnits="userSpaceOnUse"><rect width="34" height="16" fill="${color}"/><path d="M3 9q4 -3 8 0M19 3q4 -3 8 0" fill="none" stroke="${mix(color,'#ffffff',.6)}" stroke-width="1" stroke-linecap="round"/></pattern></defs>`
   if(b.hatch&&!b.pencil&&['Lake','Coast'].includes(f.kind))
     return `<defs><pattern id="${id}" width="22" height="9" patternUnits="userSpaceOnUse"><rect width="22" height="9" fill="${color}"/><path d="M2 4.5q2.5 -2 5 0t5 0" fill="none" stroke="${ink}" stroke-width=".7" stroke-linecap="round"/></pattern></defs>`
   return ''
@@ -150,8 +157,9 @@ export function drawFeature(f:Feature,t:MapTheme,edit=false,selected=false){
   }
   if(f.kind==='Mountains'){
     // Mountains are drawn as peaks; under a pencil style the area itself is left as bare paper.
-    if(pencil){mainFill='transparent';stroke='none'}
-    const style=pencil?{ink,paper:fillOf(t),shade:.92,line:.8}:{ink:mix(color,t.dark?'#ffffff':'#4d3d2a',.62),paper:color,shade:.4,line:.8}
+    const hills=t.bespoke?.hills
+    if(pencil||hills){mainFill='transparent';stroke='none'}
+    const style=hills?{ink,paper:mix(t.paper,'#b8955a',.3),shade:0,line:.9,form:'hill' as const}:pencil?{ink,paper:fillOf(t),shade:.92,line:.8}:{ink:mix(color,t.dark?'#ffffff':'#4d3d2a',.62),paper:color,shade:.4,line:.8}
     over+=peakField(f.points,style)
   }
   const labelColor=t.bespoke?mix(t.ink,t.paper,.3):t.dark?mix(f.labelColor,'#ffffff',.64):f.labelColor

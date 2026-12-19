@@ -397,3 +397,43 @@ test('mountains: drawn areas fill with peaks and Rohan raises ranges on open gro
   const m=feature('Mountains');m.points=square
   assert.ok(presets.Mountains.area&&isProject({...p,features:[m]}))
 })
+
+test('Grand Tour: track splits into whole car spaces clear of stations, with tunnels and ferries',async()=>{
+  const {carLayout,routePoints,tickets,furniture,furnitureInfo,furnitureMargin,hill}=await import('../src/bespoke.ts')
+  const a=pt(0,0),b=pt(200,0),c=pt(400,0)
+  const {cars}=carLayout([a,b,c],0,11,{stops:[{at:a,clear:12},{at:b,clear:12},{at:c,clear:12}]})
+  assert.ok(cars.length>=8)
+  for(const car of cars){
+    assert.ok(car.b>car.a)
+    for(const s of [0,200,400])assert.ok(car.b<=s-12+.01||car.a>=s+12-.01,'a car space reaches into a station')
+  }
+  // Each stretch between stations fills evenly, so its first and last spaces sit equally far from the stations.
+  const first=cars.filter(car=>car.b<200)
+  assert.ok(Math.abs((first[0].a-12)-(188-first.at(-1)!.b))<.01)
+  const marked=carLayout([a,c],0,11,{terrain:q=>q.x<150?'tunnel':q.x>300?'ferry':undefined}).cars
+  assert.ok(marked.some(car=>car.kind==='tunnel')&&marked.some(car=>car.kind==='ferry')&&marked.some(car=>!car.kind))
+  assert.deepEqual([1,2,3,4,5,6,7,8,9].map(routePoints),[1,2,4,7,10,15,18,21,24])
+  const p=sample();p.style='grandtour'
+  const list=tickets(p)
+  assert.equal(list.length,p.routes.filter(r=>r.stops.filter(id=>!p.stops.find(s=>s.id===id)?.bend).length>1).length)
+  for(const k of list)assert.ok(k.cars>=k.cities-1&&k.points>=k.cars&&themeFor(p).palette.includes(k.color))
+  const box={x:0,y:0,w:1200,h:800},editor=furniture(themeFor(p),box,10,furnitureInfo(p,false),'over')
+  const board=furniture(themeFor(p),box,10,furnitureInfo(p,true),'over')
+  assert.ok(editor.includes(`${list[0].from} — ${list[0].to}`)&&!editor.includes('Route scoring'))
+  assert.ok(board.includes('Route scoring')&&!board.includes('NaN'))
+  assert.ok(furnitureMargin(themeFor(p),{}).right>20)
+  // A short board lists what fits and counts the rest.
+  const crowded=furniture(themeFor(p),{x:0,y:0,w:800,h:300},10,furnitureInfo(p,true),'over')
+  assert.ok(/and \d+ more line/.test(crowded))
+  assert.ok(hill(0,0,10,10,1,{ink:'#000000',paper:'#ffffff',shade:0,line:1}).includes('<path'))
+})
+test('Grand Tour: stations sit on ribbons and the car track carries its spaces for vehicles',async()=>{
+  Object.assign(globalThis,{FONT_DATA:'',EXTRA_FONTS:{}})
+  const {artwork}=await import('../src/render.ts')
+  const p=sample();p.style='grandtour'
+  const art=artwork(p,settings,layout(p,settings))
+  const spaces=[...art.matchAll(/data-cars="([^"]*)"/g)].map(m=>m[1])
+  assert.ok(spaces.length>=p.routes.length&&spaces.every(s=>/^[\d.]+,[\d.]+( [\d.]+,[\d.]+)*$/.test(s)))
+  assert.ok((art.match(/<rect x="[^"]+" y="[^"]+" width="[^"]+" height="[^"]+" rx="1.5" fill="#f7eed6"/g)||[]).length>=p.stops.filter(s=>!s.bend&&!s.hidden).length*.8)
+  assert.ok(!art.includes('NaN'))
+})
