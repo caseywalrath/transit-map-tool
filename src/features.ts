@@ -6,7 +6,7 @@ export const presets={
   Lake:     {area:true, color:'#b9e3fd',width:0, curve:85,opacity:100},
   Coast:    {area:true, color:'#c5e7fc',width:0, curve:55,opacity:100},
   Park:     {area:true, color:'#dcf4e5',width:0, curve:25,opacity:100},
-  District: {area:true, color:'#bfa2ee',width:2, curve:0, opacity:60},
+  District: {area:true, color:'#bfa2ee',width:0, curve:0, opacity:60},
   Road:     {area:false,color:'#dce1ec',width:6, curve:25,opacity:100},
   Highway:  {area:false,color:'#eac684',width:10,curve:50,opacity:100},
   Boundary: {area:false,color:'#8a85a5',width:2, curve:0, opacity:95},

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {blank,pt,sample,corridorDemo,isProject,newRoute,codeFrom,stopAt,removeRoute,removeStop,setService,countStops} from '../src/model.ts'
+import {blank,pt,sample,corridorDemo,isProject,newRoute,codeFrom,stopAt,removeRoute,removeStop,setService,setServiceDay,countStops} from '../src/model.ts'
 import {feature,prepare,canEdit,insertFeature,presets,type Kind} from '../src/features.ts'
 import {lineColor,gridSizes,gridName,themeFor,themes,chooseStyle,modeStyle,additionalColors,parseHex,parseRGB,rgbValues} from '../src/styles.ts'
 import {elbow,snap,layout,nearest,world} from '../src/geometry.ts'
@@ -283,4 +283,25 @@ test('route badges follow the name until edited',()=>{
   assert.equal(codeFrom('Harbor Night Owl Express'),'HNO')
   assert.equal(codeFrom('Crosstown'),'C')
   assert.deepEqual(sample().routes.map(r=>r.code),sample().routes.map(r=>codeFrom(r.name)))
+})
+
+test('day filtering preserves partial weekdays, manual visibility and unscheduled routes',()=>{
+  const p=sample()
+  const [partial,saturday,sunday,hidden,unknown]=p.routes
+  partial.days=['Tue','Thu']
+  saturday.days=['Sat']
+  sunday.days=['Sun']
+  hidden.visible=false
+  unknown.days=[]
+  const visible=(serviceDay?:'Weekday'|'Saturday'|'Sunday')=>layout(p,{...settings,serviceDay}).routes.map(r=>r.id)
+  assert.deepEqual(visible('Weekday'),[partial.id])
+  assert.deepEqual(visible('Saturday'),[saturday.id])
+  assert.deepEqual(visible('Sunday'),[sunday.id])
+  assert.deepEqual(visible(),[partial.id,saturday.id,sunday.id,unknown.id])
+  setServiceDay(partial,'Saturday',true)
+  assert.deepEqual(partial.days,['Tue','Thu','Sat'])
+  setServiceDay(partial,'Weekday',false)
+  assert.deepEqual(partial.days,['Sat'])
+  setServiceDay(partial,'Weekday',true)
+  assert.deepEqual(partial.days,['Mon','Tue','Wed','Thu','Fri','Sat'])
 })

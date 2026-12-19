@@ -1,6 +1,6 @@
 import {corridors,pointKey,type Band,type Segment} from './corridors.ts'
 import {lineColor,modeStyle,themeFor} from './styles.ts'
-import {serves,pt,plus,minus,scale,unit,length,clamp,anchorFor,type XY,type Route,type Stop,type Project,type Settings} from './model.ts'
+import {runsOn,serves,pt,plus,minus,scale,unit,length,clamp,anchorFor,type XY,type Route,type Stop,type Project,type Settings} from './model.ts'
 export const coord=(p:XY)=>p.x+','+p.y
 export function snap(p:XY,g:number){return g?pt(Math.round(p.x/g)*g,Math.round(p.y/g)*g):p}
 export function elbow(a:XY,b:XY,reverse=false){
@@ -30,7 +30,7 @@ export const isLoop=(r:Route)=>!!r.loop&&r.stops.length>2&&r.stops[0]!==r.stops.
 export const path=(r:Route)=>isLoop(r)?[...r.stops,r.stops[0]]:r.stops
 export function layout(p:Project,v:Settings){
   const single=v.view==='route',straight=single&&v.layout!=='drawn'
-  let routes=p.routes.filter(r=>single?r.id===v.routeId:r.visible)
+  let routes=p.routes.filter(r=>single?r.id===v.routeId:r.visible&&runsOn(r,v.serviceDay))
   const all=new Map(p.stops.map(s=>[s.id,s]))
   // A circular line visits its first station twice in a linear diagram.
   if(straight)routes=routes.map(r=>{
@@ -55,7 +55,8 @@ export function layout(p:Project,v:Settings){
     ;(straight?r.stops:path(r)).forEach((id,index)=>{
       const s=all.get(id)!
       if(straight&&s.bend)return
-      const raw=straight?(v.layout==='vertical'?pt(0,n*70):pt(n*96,0)):s
+      const position=straight&&v.flipped?r.stops.length-1-n:n
+      const raw=straight?(v.layout==='vertical'?pt(0,position*70):pt(position*96,0)):s
       const q=project(raw)
       const stop={...s,...q}
       if(!s.bend&&!serves(r,s))passes.add(id)
@@ -92,7 +93,7 @@ export function layout(p:Project,v:Settings){
     const attached=new Set(p.routes.flatMap(r=>r.stops))
     for(const s of p.stops)if(!attached.has(s.id)&&!s.bend)stops.set(s.id,s)
   }
-  const badges=badgeLayout(stops,p.codes?routes:[],straight,bands)
+  const badges=badgeLayout(stops,p.codes?routes:[],straight,bands,(p.badgeScale??100)/100)
   for(const [id,s] of stops){
     const band=bands.get(pointKey(s))
     if(band&&band.ids.some(rid=>!service.get(id)?.has(rid)))passes.add(id)
@@ -103,7 +104,7 @@ export function layout(p:Project,v:Settings){
 }
 type Rect={x:number,y:number,w:number,h:number}
 export const badgeWidth=(r:Route)=>Math.max(26,12+r.code.length*9)
-function badgeLayout(stops:Map<string,Stop>,routes:Route[],straight:boolean,bands:Map<string,Band>){
+function badgeLayout(stops:Map<string,Stop>,routes:Route[],straight:boolean,bands:Map<string,Band>,size:number){
   type End={r:Route,end:number,a:XY,pos:XY}
   const boxes:Rect[]=[],offsets=new Map<string,XY[]>(),sizes=new Map<string,number>()
   const groups=new Map<string,End[]>()
@@ -115,7 +116,7 @@ function badgeLayout(stops:Map<string,Stop>,routes:Route[],straight:boolean,band
       const b=stops.get(end?r.stops.at(-2)!:r.stops[1])
       if(!a||end&&(a.id===r.stops[0]||isLoop(r)))continue
       const delta=r.badges[end]
-      const offset=!straight&&length(delta)?delta:b?scale(unit(minus(a,b)),36):pt(-34,0)
+      const offset=!straight&&length(delta)?delta:b?scale(unit(minus(a,b)),36*Math.max(1,size)):pt(-34,0)
       const pos=plus(a,offset),key=pointKey(a)+'/'+pointKey(pos)
       if(!groups.has(key))groups.set(key,[])
       groups.get(key)!.push({r,end,a,pos})
@@ -124,7 +125,7 @@ function badgeLayout(stops:Map<string,Stop>,routes:Route[],straight:boolean,band
   for(const group of groups.values()){
     const {a,pos}=group[0],band=bands.get(pointKey(a))
     const side=Math.abs(pos.x-a.x)>=Math.abs(pos.y-a.y)
-    const factor=group.length===1?1:group.length>3?.74:.86
+    const factor=size*(group.length===1?1:group.length>3?.74:.86)
     const width=Math.max(...group.map(k=>badgeWidth(k.r)))*factor+3,height=26*factor+3
     if(band)group.sort((u,v)=>(band.ids.indexOf(u.r.id)-band.ids.indexOf(v.r.id))*(side?1:-Math.sign(band.axis.y)))
     const rows=Math.min(6,group.length)

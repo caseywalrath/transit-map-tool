@@ -1,7 +1,9 @@
-import {Plane,Hospital,GraduationCap,Landmark,Trees,Trophy,Ship,SquareParking,ShoppingBag,Hotel,BookOpen,Star} from 'lucide'
-import {themeFor,fonts,mix,dashArray,modeStyle,type Landmark as SymbolName,type MapTheme as Theme} from './styles.ts'
+import {hiddenInSource,insetSource} from './insets.ts'
+import {connections} from './connections.ts'
+import {Plane,Hospital,GraduationCap,Landmark,Trees,Trophy,Ship,SquareParking,ShoppingBag,Hotel,BookOpen,Star,MapPin} from 'lucide'
+import {lineColor,themeFor,fonts,mix,dashArray,modeStyle,type Landmark as SymbolName,type MapTheme as Theme} from './styles.ts'
 import {normal,laneOffset,pointKey,type Band} from './corridors.ts'
-import {type Lettering,type Note,type Stop,type XY,type Project,type Settings,type Route,pt,plus,minus,mean,scale,length,unit,textColor,clamp,anchorFor} from './model.ts'
+import {runsOn,type Lettering,type Note,type Stop,type XY,type Project,type Settings,type Route,pt,plus,minus,mean,scale,length,unit,textColor,clamp,anchorFor} from './model.ts'
 import {type Drawing,badgeWidth,rounded,coord,world,isLoop} from './geometry.ts'
 declare const FONT_DATA:string
 export const fontFace=`@font-face{font-family:DM;src:url("data:font/woff2;base64,${FONT_DATA}") format("woff2");font-weight:100 1000;font-style:normal}`
@@ -31,7 +33,7 @@ export function drawZone(points:XY[],color:string){
 const at=(pos:XY)=>`translate(${coord(pos)})`
 const data=(kind:string,id:string,i=0)=>`data-kind="${kind}" data-id="${id}" data-i="${i}"`
 const halo=(r:number)=>`<circle r="${r}" fill="#8257ff" stroke="#7753f8" fill-opacity=".12" stroke-width="1.5" stroke-dasharray="4 3"/>`
-const signs={Airport:Plane,Hospital,University:GraduationCap,Museum:Landmark,Park:Trees,Stadium:Trophy,Ferry:Ship,Parking:SquareParking,Shopping:ShoppingBag,Hotel,Library:BookOpen,Star}
+const signs={Landmark:MapPin,Airport:Plane,Hospital,University:GraduationCap,Museum:Landmark,Park:Trees,Stadium:Trophy,Ferry:Ship,Parking:SquareParking,Shopping:ShoppingBag,Hotel,Library:BookOpen,Star}
 export function sign(symbol:SymbolName,size:number){
   const children=signs[symbol][2]!.map(([tag,attrs])=>'<'+tag+' '+Object.entries(attrs).map(([key,v])=>key+'="'+v+'"').join(' ')+'/>').join('')
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" x="${-size/2}" y="${-size/2}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${children}</svg>`
@@ -137,7 +139,7 @@ function station(d:Drawing,s:Stop,style:Theme,multi:boolean,band:Band|undefined,
     const edges=(band.widths.get(band.ids[0])!+band.widths.get(band.ids.at(-1)!)!)/2
     const height=Math.max(18,length(across)+edges+3)
     const rot=length(across)>.01?angle(across)-90:angle(a.axis)
-    return `<g transform="translate(${coord(centre)}) rotate(${rot})"><rect x="-7.5" y="${-height/2}" width="15" height="${height}" rx="${style.stop==='square'?2:7.5}" stroke="${ink}" stroke-width="3" fill="${style.dark?style.paper:'white'}"/><circle r="3.5" fill="${ink}"/></g>`
+    return `<g transform="translate(${coord(centre)}) rotate(${rot})"><rect x="-7.5" y="${-height/2}" width="15" height="${height}" rx="${style.stop==='square'?2:7.5}" stroke="${ink}" stroke-width="3" fill="${style.dark?style.paper:'white'}"/></g>`
   }
   if(!multi){
     // Sit on the drawn line and follow its direction, including round corners.
@@ -148,7 +150,7 @@ function station(d:Drawing,s:Stop,style:Theme,multi:boolean,band:Band|undefined,
   }
   if(style.stop==='disc')return `<circle r="10" fill="${style.dark?style.paper:'white'}" stroke="${ink}" stroke-width="3"/>`
   const shape=style.stop==='square'?'rect x="-10.5" y="-10.5" width="21" height="21" rx="2"':'circle r="10.5"'
-  return `<${shape} fill="${style.dark?style.paper:'white'}" stroke="${ink}" stroke-width="3.4"/><circle r="4.1" fill="${ink}"/>`
+  return `<${shape} fill="${style.dark?style.paper:'white'}" stroke="${ink}" stroke-width="3.4"/>`
 }
 export function stopSymbol(style:Theme,color:string,percent=100,turn=0){
   const shape=style.stop==='square'?'rect x="-6.8" y="-6.8" width="13.6" height="13.6" rx="2"':'circle r="6.8"'
@@ -157,18 +159,48 @@ export function stopSymbol(style:Theme,color:string,percent=100,turn=0){
     `<${shape} fill="${style.dark?style.paper:'white'}" stroke="${style.ink}" stroke-width="2.9"/>`
   return `<g transform="scale(${percent/100})${style.stop==='square'&&turn%90?` rotate(${turn})`:''}">${mark}</g>`
 }
-export function artwork(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:string,edit=false,bends=false){
-  let zones='',hits='',paths='',stops='',texts='',codes='',handles=''
+export function artwork(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:string,edit=false,bends=false,available?:Set<string>){
+  const layers=artworkLayers(p,v,d,sel,flash,edit,bends,available)
+  return layers.base+layers.labels+layers.service+layers.badges+layers.overlay
+}
+function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:string,edit=false,bends=false,available?:Set<string>){
+  let zones='',hits='',paths='',stops='',texts='',codes='',handles='',labels='',service=''
+  const hidden=hiddenInSource(d.single?undefined:p.insets)
   const theme=themeFor(p)
   const colors=d.colors
   const show=(g:'transit'|'labels'|'zones')=>d.single||!p.hidden?.includes(g)
   const layer=(g:'transit'|'labels'|'zones',body:string)=>!show(g)||!body?'':edit&&p.locked?.includes(g)?'<g pointer-events="none">'+body+'</g>':body
+  if(d.single&&v.connections){
+    const byId=new Map(p.routes.map(r=>[r.id,r]))
+    const labels=v.connectionOptions?.get(v.routeId)?.labels
+    const tagged=new Set<string>(),boxes:{x:number,y:number,w:number}[]=[]
+    for(const {a,b,id,parallel} of connections(p,v,d,available)){
+      const r=byId.get(id)!
+      paths+=`<path d="M${coord(a)} L${coord(b)}" stroke="${lineColor(p,r)}" stroke-width="6" opacity=".8" stroke-linecap="round"><title>${esc(r.code+' · '+r.name)}</title></path>`
+      if(!labels?.has(id)||tagged.has(id))continue
+      tagged.add(id)
+      const color=lineColor(p,r),w=badgeWidth(r),size=(p.badgeScale??100)*.008
+      const dir=unit(minus(b,a))
+      const outward=parallel?pt(-dir.y,dir.x):dir
+      const reverse=!parallel&&v.layout==='vertical'
+      const step=reverse?scale(outward,-1):outward
+      const start=parallel?mean([a,b]):reverse?a:b
+      const gap=Math.max(15,Math.abs(step.x)*w/2+5)*size
+      let pos=plus(start,scale(step,gap))
+      for(let attempt=0;attempt<boxes.length*3&&boxes.some(q=>Math.abs(q.x-pos.x)<(q.w+w+6)*size/2&&Math.abs(q.y-pos.y)<29*size);attempt++)
+        pos=plus(pos,scale(step,30*size))
+      boxes.push({...pos,w})
+      paths+=`<path d="M${coord(start)} L${coord(pos)}" stroke="${color}" stroke-width="2"/>`
+      codes+=`<g class="connectionLabel" transform="${at(pos)} scale(${size})"><rect x="${-w/2}" y="-13" width="${w}" height="26" rx="${theme.badge}" stroke="${theme.paper}" stroke-width="2" fill="${color}"/><text fill="${textColor(color)}" font-family="${fonts[theme.font]}" font-size="15" font-weight="850" text-anchor="middle" dy=".35em">${esc(r.code)}</text></g>`
+    }
+  }
+  const placed:XY[]=[]
   const peers=new Set<string>()
   if(edit&&sel&&colors.has(sel.id))for(const band of d.bands.values()){
     if(band.ids.includes(sel.id))for(const id of band.ids)if(id!==sel.id)peers.add(id)
   }
   if(!d.single){
-    for(const z of p.zones.filter(z=>z.visible)){
+    for(const z of p.zones.filter(z=>z.visible&&runsOn(z,v.serviceDay))){
       const mid=plus(mean(z.points),z.label)
       zones+=`<g ${data('zone',z.id)}>${drawZone(z.points,z.color)}</g>`
       if(p.labels&&show('zones'))texts+=`<text ${data('zoneLabel',z.id)} transform="${at(mid)}" text-anchor="middle" ${typeface(z,theme,14,750)} fill="${theme.dark?mix(z.color,'#ffffff',.38):z.color}">${esc(z.name)}</text>`
@@ -186,16 +218,39 @@ export function artwork(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:str
     let ink=''
     for(const run of d.runs.get(r.id)!){
       const line=rounded(run.points,theme.radius)
-      if(edit)hits+=`<path data-hit="${r.id}" fill="none" d="${line}" stroke="${selected?color:'transparent'}" stroke-opacity=".20" stroke-width="19"/>`
+      if(edit)hits+=`<path data-hit="${r.id}" ${selected&&!d.single?'class="moveRoute"':''} fill="none" d="${line}" stroke="${selected?color:'transparent'}" stroke-opacity=".20" stroke-width="19"/>`
       const dash=dashArray(d.styles.get(r.id)!.pattern,run.width)
       ink+=`<path d="${line}" stroke="${color}" stroke-width="${run.width}" stroke-dasharray="${dash}"/>`
     }
-    paths+=`<g ${data('route',r.id)} ${peers.has(r.id)?'opacity=".42"':''} stroke-linecap="round" stroke-linejoin="round" fill="none">${ink}</g>`
+    paths+=`<g ${data('route',r.id)} ${edit&&selected&&!d.single?'class="moveRoute"':''} ${peers.has(r.id)?'opacity=".42"':''} stroke-linecap="round" stroke-linejoin="round" fill="none">${ink}</g>`
     if(!p.codes||r.hideCode)continue
+    if(p.badgeDensity){
+      const size=(p.badgeScale??100)/100,w=badgeWidth(r),spacing=540/p.badgeDensity
+      let distance=spacing/2
+      for(const run of d.runs.get(r.id)!)for(let i=1;i<run.points.length;i++){
+        const a=run.points[i-1],b=run.points[i],span=length(minus(b,a))
+        const pieces=clamp(Math.round(span/spacing),1,100)
+        for(let piece=0;piece<pieces;piece++){
+        distance+=span/pieces
+        if(distance<spacing*.85||span<(w+20)*size)continue
+        const pos=plus(a,scale(minus(b,a),(piece+.5)/pieces))
+        if(placed.some(q=>length(minus(q,pos))<(w+8)*size))continue
+        let busy=false
+        for(const s of d.stops.values()){
+          if(!s.bend&&(length(minus(s,pos))<w*size/2+15||p.labels&&!s.hidden&&length(minus(plus(s,s.label),pos))<w*size/2+12)){busy=true;break}
+        }
+        if(busy)continue
+        distance=0;placed.push(pos)
+        if(hidden('badges',pos))continue
+        codes+=`<g pointer-events="none" transform="${at(pos)} scale(${size})"><rect x="${-w/2}" y="-13" width="${w}" height="26" rx="${theme.badge}" stroke="${theme.paper}" stroke-width="2" fill="${color}"/><text fill="${textColor(color)}" font-family="${fonts[theme.font]}" font-size="15" font-weight="850" text-anchor="middle" dy=".35em">${esc(r.code)}</text></g>`
+        }
+      }
+    }
     const ends=[r.stops[0],r.stops.at(-1)]
     ends.forEach((id,i)=>{
       if(!id||!d.stops.get(id)||(i===1&&(id===ends[0]||isLoop(r))))return
       const pos=plus(d.stops.get(id)!,badgeOffset(r,i,d))
+      if(hidden('badges',pos))return
       const w=badgeWidth(r)
       codes+=`<g ${data('badge',r.id,i)} transform="${at(pos)} scale(${d.sizes.get(r.id+':'+i)||1})">
         <rect x="${-w/2}" y="-13" rx="${theme.badge}" width="${w}" height="26" fill="${color}"/>
@@ -231,11 +286,16 @@ export function artwork(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:str
     const h=d.straight&&v.layout==='horizontal'
     const delta=d.straight?(h?pt(0,-17):pt(18,0)):s.label
     const anchor=d.straight?'start':s.anchor||anchorFor(delta)
-    texts+=`<text class="label" ${data('label',s.id)} transform="${at(plus(s,delta))}${h?' rotate(-42)':''}" dy=".34em" text-anchor="${anchor}" fill="${theme.ink}" ${typeface(s,theme,multi?15:14,multi?780:theme.weight)} stroke="${theme.paper}" stroke-opacity=".86" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${esc(s.name)}</text>`
-    if(!d.single&&p.codes&&d.passes.has(s.id))texts+=serviceCodes(s,d,served,plus(s,delta),anchor)
+    if(hidden('labels',s)||hidden('labels',plus(s,delta)))continue
+    labels+=`<text class="label" ${data('label',s.id)} transform="${at(plus(s,delta))}${h?' rotate(-42)':''}" dy=".34em" text-anchor="${anchor}" fill="${theme.ink}" ${typeface(s,theme,multi?15:14,multi?780:theme.weight)} stroke="${theme.paper}" stroke-opacity=".86" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${esc(s.name)}</text>`
+    if(!d.single&&p.codes&&d.passes.has(s.id)&&!hidden('badges',s)&&!hidden('badges',plus(s,delta)))service+=serviceCodes(s,d,served,plus(s,delta),anchor)
   }
-  const key=!d.single&&p.legend?.on?legend(p,d,theme,linked.size>0):''
-  return layer('zones',zones)+layer('transit',hits+paths+stops)+layer('labels',texts+codes+key)+handles
+  const key=!d.single&&p.legend?.on?legend(p,d,theme,linked.size>0,v):''
+  return {
+    base:layer('zones',zones)+layer('transit',hits+paths+stops)+layer('labels',texts),
+    labels:layer('labels',labels),service:layer('labels',service),badges:layer('labels',codes),
+    overlay:layer('labels',key)+handles
+  }
 }
 export function transferBar(a:XY,b:XY,style:Theme){
   const line=`M${coord(a)}L${coord(b)}`
@@ -245,7 +305,7 @@ export function transferBar(a:XY,b:XY,style:Theme){
 const textWidth=(text:string,size:number)=>text.length*size*.56
 // The legend lists what is drawn: routes (grouped by mode when there are
 // several), the station symbols in use and the visible zones.
-export function legend(p:Project,d:Drawing,style:Theme,transfers:boolean){
+export function legend(p:Project,d:Drawing,style:Theme,transfers:boolean,v:Settings){
   const l=p.legend!,font=fonts[style.font],ink=style.ink,muted=mix(ink,style.paper,.42)
   const fill=style.dark?style.paper:'white'
   const routes=d.routes.filter(r=>r.stops.length>1)
@@ -267,11 +327,11 @@ export function legend(p:Project,d:Drawing,style:Theme,transfers:boolean){
     const counts=[...d.counts.values()]
     const first=d.colors.get(routes[0].id)!,w=Math.min(style.width,9)
     row(`<path d="M6 0H50" stroke="${first}" stroke-width="${w}" stroke-linecap="round"/><g transform="translate(28 0)">${stopSymbol(style,first)}</g>`,'Stop')
-    if(counts.some(n=>n>1)||transfers)row(`<g transform="translate(28 0)"><circle r="8.5" fill="${fill}" stroke="${ink}" stroke-width="3"/><circle r="3.2" fill="${ink}"/></g>`,'Interchange')
+    if(counts.some(n=>n>1)||transfers)row(`<g transform="translate(28 0)"><circle r="8.5" fill="${fill}" stroke="${ink}" stroke-width="3"/></g>`,'Interchange')
     if(transfers)row(`<g transform="translate(0 0)">${transferBar(pt(14,0),pt(42,0),style)}<circle cx="11" r="6.5" fill="${fill}" stroke="${ink}" stroke-width="2.6"/><circle cx="45" r="6.5" fill="${fill}" stroke="${ink}" stroke-width="2.6"/></g>`,'Walking transfer')
     if(d.passes.size)row(`<path d="M6 0H50" stroke="${muted}" stroke-width="5" stroke-linecap="round"/><rect x="22.5" y="-8" width="11" height="16" rx="5.5" fill="${fill}" stroke="${ink}" stroke-width="2"/>`,'Some routes pass without stopping')
   }
-  const zones=l.zones===false||p.hidden?.includes('zones')?[]:p.zones.filter(z=>z.visible)
+  const zones=l.zones===false||p.hidden?.includes('zones')?[]:p.zones.filter(z=>z.visible&&runsOn(z,v.serviceDay))
   if(zones.length){
     heading('Service zones')
     for(const z of zones)row(`<rect x="6" y="-9" width="44" height="18" rx="3" fill="${z.color}" fill-opacity=".14" stroke="${z.color}" stroke-width="2" stroke-dasharray="5 4"/>`,z.name)
@@ -293,4 +353,73 @@ export function grid(p:Project,cam:Camera){
   return `<defs><pattern id="dots" x="0" y="0" width="${g}" height="${g}" patternUnits="userSpaceOnUse">
   <circle cx="${g/2}" cy="${g/2}" r="${clamp(cam.scale,.85,1.35)/cam.scale}" fill="${mix(themeFor(p).paper,themeFor(p).ink,.16)}"/></pattern></defs>
   <rect x="${x-g}" y="${y-g}" width="${cam.w/cam.scale+g*2}" height="${cam.h/cam.scale+g*2}" transform="translate(${-g/2} ${-g/2})" pointer-events="none" fill="url(#dots)"/>`
+}
+
+// A shared snapshot omits selection handles, editor tiles, vehicles and the legend.
+// Empty space inside a source selects it, while features above it still receive clicks.
+export function insetSourceHits(p:Project){
+  return p.insets?.map((i,n)=>{
+    if(!i.visible||!i.showSource)return ''
+    const {x,y,width,height}=insetSource(i)
+    return `<rect data-inset="${n}" data-source x="${x}" y="${y}" width="${width}" height="${height}" fill="transparent"/>`
+  }).join('')??''
+}
+export function insetArt(p:Project,v:Settings,d:Drawing,base:string,editing=false,viewScale=1,selected?:number,sourceSelected=false){
+  if(d.single||!p.insets?.some(i=>i.visible))return ''
+  const theme=themeFor(p),key=editing?'liveInset':'exportInset'
+  // Each inset reuses the same geometry and selects its own annotation layers.
+  const layers=artworkLayers({...p,insets:undefined,legend:undefined},v,d)
+  const clean=Object.entries(layers).map(([name,body])=>
+    `<g id="${key}-${name}">${name==='base'?base:''}${body}</g>`).join('').replaceAll('terrain-',key+'-').replace(/ data-(kind|id|i)="[^"]*"/g,'')
+  const shadow=p.insets.some(i=>i.visible&&i.style==='Lifted')?
+    `<filter id="${key}Shadow" x="-25%" y="-25%" width="150%" height="150%" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#080f20" flood-opacity="${theme.dark?.55:.23}"/></filter>`:''
+  let sourceHandles=''
+  const sources=p.insets.map((i,n)=>{
+    if(!i.visible||!i.showSource)return ''
+    const active=editing&&sourceSelected&&selected===n
+    const {x,y,width,height,lines}=insetSource(i)
+    if(active){
+      const pad=Math.min(9/viewScale,width/4,height/4),r=pad/2
+      sourceHandles=['nw','ne','sw','se'].map(corner=>{
+        const cx=corner.includes('w')?x:x+width,cy=corner.includes('n')?y:y+height
+        return `<g transform="translate(${cx} ${cy})">
+          <rect x="${-r}" y="${-r}" width="${2*r}" height="${2*r}" rx="${r*.35}" fill="white" stroke="#6745eb" stroke-width="${r*.44}" pointer-events="none"/>
+          <rect data-inset="${n}" data-source data-edge="${corner}" style="cursor:${corner}-resize" x="${-pad}" y="${-pad}" width="${2*pad}" height="${2*pad}" fill="transparent"/>
+        </g>`
+      }).join('')
+    }
+    const bounds=`x="${x}" y="${y}" width="${width}" height="${height}"`
+    return `<g class="insetSource" pointer-events="none" fill="none" stroke="${active?'#6745eb':theme.ink}" stroke-linejoin="round">
+      ${lines.map(([a,b])=>`<path d="M${coord(a)}L${coord(b)}" stroke-width="1.25" opacity=".42"/>`).join('')}
+      <rect ${bounds} stroke-width="${active?2.5/viewScale:1.8}" stroke-dasharray="6 4" opacity="${active?1:.68}"/>
+      ${editing?`<rect ${bounds} data-inset="${n}" data-source class="${active?'movable':''}" fill="${active?'#6745eb':'none'}" fill-opacity=".09" stroke="transparent" stroke-width="${12/viewScale}"/>`:''}
+    </g>`
+  }).join('')
+  return `<defs>${shadow}${clean}</defs>`+sources+p.insets.map((i,n)=>{
+    if(!i.visible)return ''
+    const {width:w,height:h,center:c,frame:f,zoom:z}=i
+    const box=`${c.x-w/2/z} ${c.y-h/2/z} ${w/z} ${h/z}`
+    const content=['base']
+    if(!i.hideStopLabels)content.push('labels')
+    if(!i.hideStopLabels&&!i.hideBadges)content.push('service')
+    if(!i.hideBadges)content.push('badges')
+    const lifted=i.style==='Lifted',double=i.style==='Double'
+    const active=editing&&!sourceSelected&&selected===n
+    const offset=3/viewScale
+    const pad=Math.min((active?9:6)/viewScale,w/6,h/6)
+    const radius=Math.min(4.5/viewScale,pad*.65)
+    const edges=active?['n','s','e','w','nw','ne','sw','se'].map(edge=>{
+      const x=edge.includes('w')?0:edge.includes('e')?w:null
+      const y=edge.includes('n')?0:edge.includes('s')?h:null
+      const grip=active?`<rect class="insetGrip" pointer-events="none" x="${f.x+(x??w/2)-radius}" y="${f.y+(y??h/2)-radius}" width="${2*radius}" height="${2*radius}" rx="${radius*.35}" fill="white" stroke="#6745eb" stroke-width="${radius*.44}"/>`:''
+      return `<rect data-edge="${edge}" style="cursor:${edge}-resize" x="${f.x+(x===null?0:x-pad)}" y="${f.y+(y===null?0:y-pad)}" width="${x===null?w:2*pad}" height="${y===null?h:2*pad}" fill="transparent"/>${grip}`
+    }).join(''):''
+    return `<g ${editing?'data-inset="'+n+'" class="'+(active?'movable':'')+'"':''}>
+      <rect x="${f.x}" y="${f.y}" width="${w}" height="${h}" fill="${theme.paper}" ${lifted?`filter="url(#${key}Shadow)"`:''}/>
+      <svg class="insetContent" x="${f.x}" y="${f.y}" width="${w}" height="${h}" viewBox="${box}" overflow="hidden" pointer-events="none">${content.map(name=>`<use href="#${key}-${name}"/>`).join('')}</svg>
+      <rect class="insetFrame" x="${f.x}" y="${f.y}" width="${w}" height="${h}" fill="transparent" stroke="${theme.ink}" stroke-width="${lifted?1:2}" stroke-opacity="${lifted?.32:1}" ${i.style==='Dashed'?'stroke-dasharray="8 5"':''}/>
+      ${double?`<rect x="${f.x+3}" y="${f.y+3}" width="${w-6}" height="${h-6}" fill="none" stroke="${theme.paper}" stroke-width="4"/><rect x="${f.x+5}" y="${f.y+5}" width="${w-10}" height="${h-10}" fill="none" stroke="${theme.ink}" stroke-width="1.25"/>`:''}
+      ${active?`<rect pointer-events="none" x="${f.x-offset}" y="${f.y-offset}" width="${w+2*offset}" height="${h+2*offset}" fill="none" stroke="#6745eb" stroke-width="${1.5/viewScale}"/>`:''}${edges}
+    </g>`
+  }).join('')+sourceHandles
 }

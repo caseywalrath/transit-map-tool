@@ -62,7 +62,7 @@ function mapMenu(p:Project,c:MenuContext){
   return sections(
     c.tool==='pointer'?[]:[entry('cancel','pointer','Exit tool',{hint:'Esc'})],
     [entry('ctx-route','line','Draw route here',{disabled:!transit}),entry('ctx-zone','zone','Draw zone here',{disabled:!zones}),
-      entry('ctx-stop','stop','Add stop here',{disabled:!transit}),
+      entry('ctx-stop','stop','Add stop',{disabled:!transit}),
       entry('ctx-label','text','Add label here',{disabled:!labels}),entry('ctx-landmark','landmark','Add landmark here',{disabled:!labels})],
     viewItems(),
     [entry('dots','grid','Show grid',{checked:p.dots}),entry('snap','magnet','Snap to grid',{checked:p.snap})],
@@ -78,14 +78,14 @@ function routeMenu(p:Project,d:Drawing,r:Route,t:MenuTarget){
   const n=r.stops.length,onLine=t.kind==='route'
   const partners=lanePartners(p,d,r).slice(0,6)
   return title(routeBadge(p,r),r.name,`${r.mode} · ${plural(countStops(p,r),'stop')}`)+sections(
-    onLine?[entry('ctx-add-stop','stop','Add stop here'),entry('ctx-add-bend','bend','Add bend here')]:[],
+    onLine?[entry('ctx-add-stop','stop','Add stop'),entry('ctx-add-bend','bend','Add bend')]:[],
     t.kind==='badge'?[entry('ctx-reset-badge','reset','Reset badge position',{data:`data-i="${t.i}"`,disabled:!length(r.badges[t.i]||{x:0,y:0})}),
       entry('ctx-hide-badge','hide','Hide route badges')]:[],
     [entry('prepend','backward','Extend start',{disabled:!n||!!r.loop}),entry('extend','forward',n?'Extend end':'Draw route',{disabled:!!r.loop})],
-    [entry('ctx-loop','loop','Loop route',{checked:!!r.loop,disabled:n<3}),entry('ctx-straighten','straighten','Straighten route',{disabled:n<2})],
+    [entry('ctx-straighten','straighten','Straighten route',{disabled:n<2})],
     partners.map(k=>entry('ctx-swap','swap','Swap lanes with '+k.name,{checked:!!p.laneSwaps?.includes(swapKey(r.id,k.id)),data:`data-with="${k.id}"`})),
     [entry('isolate','strip','Open in route view'),entry('duplicate','copy','Duplicate',{hint:mod('D')}),
-      entry('variant','branch','Add variant'),entry('route-eye','hide','Hide route')],
+      entry('route-eye','hide','Hide route')],
     [entry('remove','trash','Delete route',{hint:del(),danger:true})])
 }
 // Nearby stations a walking transfer could join, and the ones already joined.

@@ -4,7 +4,7 @@ import {clamp,type Project,type Route} from './model.ts'
 const motion=window.matchMedia('(prefers-reduced-motion: reduce)')
 export const moving=(p:Project)=>p.vehicles??!motion.matches
 const bus=(mode:string)=>mode==='Bus'||mode==='BRT'
-// Vehicles are signage roundels: an upright disc with a front-view pictogram.
+// Keep mode pictograms in the sidebar, where the icons stay still.
 const R=5.8,W='white'
 const pictograms:Record<string,(c:string)=>string>={
   Bus:c=>`<rect x="-2.7" y="-3.3" width="5.4" height="5.3" rx="1.1" fill="${W}"/><rect x="-1.95" y="-2.5" width="3.9" height="2.1" rx=".5" fill="${c}"/><circle cx="-1.45" cy=".9" r=".42" fill="${c}"/><circle cx="1.45" cy=".9" r=".42" fill="${c}"/><rect x="-2.4" y="1.9" width="1.1" height="1.3" rx=".4" fill="${W}"/><rect x="1.3" y="1.9" width="1.1" height="1.3" rx=".4" fill="${W}"/>`,
@@ -18,8 +18,9 @@ const pictograms:Record<string,(c:string)=>string>={
 }
 // The disc alone, centred on 0,0 within a radius of 7.2. Also used for list and editor icons.
 export const disc=(mode:string,color:string)=>`<circle r="${R+1.4}" fill="#15213b" fill-opacity=".2"/><circle r="${R}" fill="${color}" stroke="white" stroke-width="1.4"/>${(pictograms[mode]||pictograms.Other)(color)}`
-export const sprite=(mode:string,color:string)=>`<g stroke-linecap="round">${disc(mode,color)}</g>`
-// Map vehicles draw a little larger than list icons so the pictogram reads.
+const movingDisc=(_mode:string,color:string)=>`<circle r="${R+1.4}" fill="#15213b" fill-opacity=".2"/><circle r="${R}" fill="${color}" stroke="white" stroke-width="1.4"/>`
+export const sprite=(mode:string,color:string)=>`<g stroke-linecap="round">${movingDisc(mode,color)}</g>`
+// Map markers are slightly larger than list markers.
 const VEHICLE=1.2
 type Ride={start:number,reverse:boolean,part:{path:SVGPathElement,len:number}[],distance:number,node:SVGGElement}
 type Slot={route:Route,due:number,departure?:number,turns:number,ride?:Ride}
@@ -66,7 +67,7 @@ function tick(now:number){
       break
     }
   }
-  if(count<3){
+  if(count<8){
     const next=slots.filter(s=>!s.ride&&s.due<=clock).sort((a,b)=>a.due-b.due)[0]
     if(next)depart(next)
   }

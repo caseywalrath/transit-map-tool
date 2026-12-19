@@ -129,11 +129,32 @@ export function representative(patterns:{dir:string,seq:string[],trips:number}[]
 }
 
 // ── Reading a feed ──────────────────────────────────────────────────────────
-export async function readFeed(file:File){
-  if(file.size>60_000_000)throw Error('Choose a GTFS ZIP smaller than 60 MB.')
-  return feedProject(new Uint8Array(await file.arrayBuffer()),file.name.replace(/\.zip$/i,''))
+export async function readFeed(file:File,choose?:(rows:Row[])=>Promise<Set<string>|undefined>){
+  if(!choose)return loadFeed(file)
+  const zip=await feedBytes(file)
+  const rows:Row[]=[]
+  let size=0
+  const entries=unzipSync(zip,{filter:f=>{
+    if(f.name.split('/').pop()!=='routes.txt')return false
+    size+=f.originalSize
+    if(size>220_000_000)throw Error('Route list too large.')
+    return true
+  }})
+  const routes=Object.values(entries)[0]
+  if(!routes)throw Error('GTFS file missing routes.txt')
+  csv(strFromU8(routes),row=>rows.push(row))
+  const selected=rows.length>1?await choose(rows):new Set(rows.map(r=>r.route_id))
+  if(!selected)throw new DOMException('Canceled','AbortError')
+  return feedProject(zip,file.name.replace(/\.zip$/i,''),selected)
 }
-export function feedProject(zip:Uint8Array,name:string){
+async function feedBytes(file:File){
+  if(file.size>60_000_000)throw Error('Choose a GTFS ZIP smaller than 60 MB.')
+  return new Uint8Array(await file.arrayBuffer())
+}
+async function loadFeed(file:File){
+  return feedProject(await feedBytes(file),file.name.replace(/\.zip$/i,''))
+}
+export function feedProject(zip:Uint8Array,name:string,selected?:Set<string>){
   const wanted=['routes.txt','trips.txt','stop_times.txt','stops.txt','calendar.txt','frequencies.txt','locations.geojson']
   let size=0
   const entries=unzipSync(zip,{filter:f=>{
@@ -160,9 +181,10 @@ export function feedProject(zip:Uint8Array,name:string){
   const timed=new Set<number>()
   let hasTimepoints=false
   const areas=new Map<string,Set<string>>()
-  read('routes',r=>routes.push(r))
-  read('trips',r=>trips.set(r.trip_id,{route:r.route_id,dir:r.direction_id||'',service:r.service_id}))
+  read('routes',r=>{if(!selected||selected.has(r.route_id))routes.push(r)})
+  read('trips',r=>{if(!selected||selected.has(r.route_id))trips.set(r.trip_id,{route:r.route_id,dir:r.direction_id||'',service:r.service_id})})
   read('stop_times',r=>{
+    if(selected&&!trips.has(r.trip_id))return
     if(r.stop_id){
       let k=stopIndex.get(r.stop_id)
       if(k===undefined){k=stopIds.length;stopIds.push(r.stop_id);stopIndex.set(r.stop_id,k)}

@@ -35,8 +35,11 @@ export function basePanel(p:Project){
     ${action('feature-lock',f.locked?'locked':'unlocked',(f.locked?'Unlock ':'Lock ')+f.name,locked?'disabled':'')}
     ${action('feature-eye',f.visible?'eye':'hide',(f.visible?'Hide ':'Show ')+f.name)}</div>`
   return `<div class="terrainHeader">Draw features</div>
-    <div class="terrainGrid">${(Object.keys(presets) as Kind[]).map(k=>tool(k,locked)).join('')}</div>
+    <div class="terrainGrid">${(Object.keys(presets).filter(k=>k!=='Coast') as Kind[]).map(k=>tool(k,locked)).join('')}</div>
     ${locked?'<p>Unlock Basemap to draw or edit.</p>':''}
+    <hr><div class="terrainHeader">Insets</div>
+    ${(p.insets||[]).map((i,n)=>item('edit-inset','map','Inset '+(n+1)+(i.visible?'':' · Hidden'),`data-index="${n}"`)).join('')}
+    ${item('add-inset','add','Add inset')}
     <hr><div class="terrainHeader">Layers</div>
     ${layer('labels','text')}${layer('transit','line')}${layer('zones','zone')}${layer('base','layers')}
     <div class="baseList ${p.scenery?'':'off'}">${p.features.map(row).join('')}</div>
@@ -60,7 +63,7 @@ export function featureForm(f:Feature,p:Project){
   const i=p.features.indexOf(f),area=presets[f.kind].area
   return `<div class="quick">
     ${item('raise','up','Move up',i===0?'disabled':'')}${item('lower','down','Move down',i===p.features.length-1?'disabled':'')}
-    ${item('duplicate','copy','Duplicate')}${item('reverse','reverse','Reverse path')}</div>
+    ${item('reverse','reverse','Reverse path')}</div>
     <div class="setting vertexSwitch">${icon('waypoints',16)}Show vertices${toggle('show-vertices','Show vertices',true)}</div>
     ${field('Layer name','name',f.name,80)}
     <div class="row">${colorField(area?'Fill':'Color','color',f.color)}${area?colorField('Outline','outline',f.outline):''}</div>
