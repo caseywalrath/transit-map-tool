@@ -339,9 +339,9 @@ function render(flash?:string){
   if(tool==='landmark')guide='Click to place a landmark'
   if(tool==='erase')guide='Click an item to erase'
   if(streetAdjust)guide='Drag to move the street map. Scroll or pinch to zoom it. Hold Space to move your view.'
-  // Touch screens tap rather than click and have no Shift or Enter; phones also name the tool, as their bar shows icons alone.
+  // Touch screens tap rather than click and have no Shift or Enter. The guide names the tool, as the bar shows icons alone.
   if(guide&&matchMedia('(pointer:coarse)').matches)guide=forTouch(guide)
-  if(guide&&phone()&&tool!=='pointer'&&tool!=='terrain'&&!streetAdjust)guide=`<span><b>${tools[tool][0]}</b> ${guide}</span>`
+  if(guide&&tool!=='pointer'&&tool!=='terrain'&&!streetAdjust)guide=`<span><b>${tools[tool][0]}</b> ${guide}</span>`
   // Before a route or zone has its first point, the bar shows the tool pressed and the guide offers the exit.
   const drawing=tool==='line'&&!pending||tool==='zone'&&!!zoneDraft?.points.length||!!shape||tool==='bend'
   const custom=editor?.guide?.()
@@ -1553,15 +1553,33 @@ svg.addEventListener('pointerup',e=>{
   st.drag=undefined
   if(st.dragged){st.dragged=false;refreshSimplify(st,true)}
 },{capture:true})
+// Export opens with the choices made last time on this device. The first export starts with
+// PNG on a touch screen, which phones can share, and SVG elsewhere.
+type ExportChoice={format:string,area:string,resolution:string,transparent:boolean,scenery:boolean}
+function lastExport():ExportChoice{
+  const first={format:coarse()?'png':'svg',area:'full',resolution:'2',transparent:false,scenery:true}
+  try{return {...first,...JSON.parse(localStorage.getItem('exportChoice')||'{}')}}catch{return first}
+}
 function exportDialog(){
-  modal('Export map',`<label>File format<select name="format"><option value="svg">SVG · Vector</option><option value="png" ${coarse()?'selected':''}>PNG · Image</option><option value="jpeg">JPEG · Image</option></select></label>
-    <label>Area<select name="area"><option value="full">Entire ${single()?'route':'network'}</option><option value="screen">Current view</option></select></label>
-    <label>Image resolution<select name="resolution"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select></label>
-    <label class="checkline"><input type="checkbox" name="transparent">Transparent background (SVG, PNG)</label>
-    ${p.scenery&&p.features.length&&!single()?'<label class="checkline"><input type="checkbox" name="scenery" checked>Include basemap</label>':''}`,'Export',async fd=>{
+  const c=lastExport(),basemap=!!(p.scenery&&p.features.length&&!single())
+  const opt=(value:string,label:string,now:string)=>`<option value="${value}" ${now===value?'selected':''}>${label}</option>`
+  modal('Export map',`<label>File format<select name="format">${opt('svg','SVG · Vector',c.format)}${opt('png','PNG · Image',c.format)}${opt('jpeg','JPEG · Image',c.format)}</select></label>
+    <label>Area<select name="area">${opt('full','Entire '+(single()?'route':'network'),c.area)}${opt('screen','Current view',c.area)}</select></label>
+    <label>Image resolution<select name="resolution">${['1','2','4'].map(n=>opt(n,n+'×',c.resolution)).join('')}</select></label>
+    <label class="checkline"><input type="checkbox" name="transparent" ${c.transparent?'checked':''}>Transparent background (SVG, PNG)</label>
+    ${basemap?`<label class="checkline"><input type="checkbox" name="scenery" ${c.scenery?'checked':''}>Include basemap</label>`:''}`,'Export',async fd=>{
+      const choice:ExportChoice={format:String(fd.get('format')),area:String(fd.get('area')),resolution:String(fd.get('resolution')),transparent:fd.has('transparent'),scenery:basemap?fd.has('scenery'):c.scenery}
+      try{localStorage.setItem('exportChoice',JSON.stringify(choice))}catch{}
       try{const done=await exportMap(p,v,d,camera,fd);if(done!=='cancelled')toast(done==='shared'?'Map shared':'Map exported')}catch{toast(delay('the export never arrived. Try a lower resolution.'))}
     })
 }
+// A setting's whole row flips its switch, as in system settings, not only the small switch itself.
+document.addEventListener('click',e=>{
+  const at=e.target as HTMLElement
+  if(at.closest('button,a,input,select,textarea,label,summary'))return
+  const row=at.closest('.setting,.layerRow'),toggles=row?.querySelectorAll<HTMLButtonElement>('.switch')
+  if(toggles?.length===1)toggles[0].click()
+})
 // Touch screens get their gestures instead of keyboard shortcuts.
 const coarse=()=>matchMedia('(pointer:coarse)').matches
 function showHelp(){
@@ -1930,16 +1948,17 @@ let twoTap:{t:number,gap:number,mid:XY,moved:boolean}|undefined
 // The last moments of a pan, for the speed of a flick; and the last tap on empty map, for a double tap.
 let panTrail:{x:number,y:number,t:number}[]=[]
 let emptyTap:{x:number,y:number,t:number}|undefined
-// A fingertip is broad. On touch the snapping and closing distances grow, and a press that
-// misses (or lands only on a zone or basemap area) takes the nearest item within 22 px.
+// A press that misses (or lands only on a zone or basemap area) takes the nearest item within
+// 8 px for a mouse or 22 px for a fingertip, so a line stays easy to hit however far out the view
+// is zoomed. On touch the snapping and closing distances grow too.
 let touchInput=false
 for(const type of ['pointerdown','pointermove'] as const)svg.addEventListener(type,e=>{if(type==='pointerdown'||e.pointerType==='mouse')touchInput=e.pointerType!=='mouse'},{capture:true})
 const reach=(px:number)=>touchInput?Math.round(px*1.7):px
 const broad=new Set(['feature','zone'])
 function pick(e:MouseEvent){
   const direct=pickAt(e.target as Element)
-  if(!touchInput||direct&&!broad.has(direct.kind))return direct
-  for(const r of [8,15,22])for(let a=0;a<8;a++){
+  if(direct&&!broad.has(direct.kind))return direct
+  for(const r of touchInput?[8,15,22]:[4,8])for(let a=0;a<8;a++){
     const el=document.elementFromPoint(e.clientX+r*Math.cos(a*Math.PI/4),e.clientY+r*Math.sin(a*Math.PI/4))
     const t=el&&svg.contains(el)?pickAt(el):undefined
     if(t&&!broad.has(t.kind))return t
