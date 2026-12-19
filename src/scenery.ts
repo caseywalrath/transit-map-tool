@@ -41,11 +41,23 @@ function bespokeColor(f:Feature,t:MapTheme){
   if(f.kind==='Boundary')return mix(t.ink,t.paper,.45)
   return mix(t.ink,t.paper,.84)
 }
+const fixed=(n:number)=>Math.round(n*100)/100
 // Fixed styles can draw parks as many small trees and still water as ruled ripples.
 function fillPattern(f:Feature,t:MapTheme,color:string){
   const b=t.bespoke
   if(!b||!presets[f.kind].area||!f.filled)return ''
   const id=`terrain-fill-${f.id}`,ink=mix(t.ink,color,b.pencil?.45:.25)
+  if(b.forest&&b.pencil&&f.kind==='Park'){
+    // Seen from above: packed scalloped crowns, each shadowed on its lower right.
+    const dark=mix(t.ink,color,.12)
+    const crown=(x:number,y:number,r:number)=>{
+      const lobes=7,turn=(x*13+y*7)%10/10,at=(i:number)=>{const a=(i/lobes+turn/lobes)*Math.PI*2;return `${fixed(x+Math.cos(a)*r)} ${fixed(y+Math.sin(a)*r)}`}
+      let d=`M${at(0)}`
+      for(let i=1;i<=lobes;i++)d+=`A${fixed(r*.48)} ${fixed(r*.48)} 0 0 1 ${at(i)}`
+      return `<path d="${d}Z" fill="${color}" stroke="${dark}" stroke-width=".8"/><path d="M${fixed(x+r*.85)} ${fixed(y-r*.15)}A${r} ${r} 0 0 1 ${fixed(x-r*.15)} ${fixed(y+r*.85)}A${fixed(r*.78)} ${fixed(r*.78)} 0 0 0 ${fixed(x+r*.85)} ${fixed(y-r*.15)}Z" fill="${dark}"/>`
+    }
+    return `<defs><pattern id="${id}" width="32" height="28" patternUnits="userSpaceOnUse"><rect width="32" height="28" fill="${color}"/>${crown(6,6,4.6)}${crown(16.5,5,4)}${crown(26,7,4.6)}${crown(11,15,4.4)}${crown(21.5,15.5,4.8)}${crown(5.5,23,4)}${crown(16,23.5,3.8)}${crown(26.5,23,4.2)}</pattern></defs>`
+  }
   if(b.forest&&f.kind==='Park'){
     // A loose clump of round-topped trees, each with a short trunk and a shaded side.
     const tree=(x:number,y:number,r:number)=>`<path d="M${x} ${y+r*.7}V${y+r*1.9}" stroke="${ink}" stroke-width=".9" stroke-linecap="round"/><path d="M${x-r} ${y}a${r} ${r*1.08} 0 1 1 ${r*2} 0q0 ${r*.95} ${-r} ${r*.95}t${-r} ${-r*.95}z" fill="${color}" stroke="${ink}" stroke-width=".9"/><path d="M${x+r*.35} ${y-r*.55}q${r*.45} ${r*.4} ${r*.25} ${r*1.05}" fill="none" stroke="${ink}" stroke-width=".6"/>`
@@ -139,7 +151,7 @@ export function drawFeature(f:Feature,t:MapTheme,edit=false,selected=false){
   if(f.kind==='Mountains'){
     // Mountains are drawn as peaks; under a pencil style the area itself is left as bare paper.
     if(pencil){mainFill='transparent';stroke='none'}
-    const style=pencil?{ink,paper:fillOf(t),shade:.82,line:.85}:{ink:mix(color,t.dark?'#ffffff':'#4d3d2a',.62),paper:color,shade:.4,line:.8}
+    const style=pencil?{ink,paper:fillOf(t),shade:.92,line:.8}:{ink:mix(color,t.dark?'#ffffff':'#4d3d2a',.62),paper:color,shade:.4,line:.8}
     over+=peakField(f.points,style)
   }
   const labelColor=t.bespoke?mix(t.ink,t.paper,.3):t.dark?mix(f.labelColor,'#ffffff',.64):f.labelColor

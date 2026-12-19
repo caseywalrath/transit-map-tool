@@ -389,8 +389,11 @@ test('mountains: drawn areas fill with peaks and Rohan raises ranges on open gro
   const ranges=mountainRanges(p,themeFor(p))
   assert.ok(ranges.includes('<path')&&!ranges.includes('NaN'))
   // Peaks keep clear of stations.
-  const peaks=[...ranges.matchAll(/M(-?[\d.]+) (-?[\d.]+)L(-?[\d.]+) (-?[\d.]+)L/g)].map(m=>pt((+m[1]+ +m[3])/2,+m[2]))
-  for(const s of p.stops.filter(s=>!s.bend))assert.ok(peaks.every(q=>Math.hypot(q.x-s.x,q.y-s.y)>14),s.name)
+  // Every corner of every peak keeps clear of stations.
+  const paper=themeFor(p).bespoke!.fill!
+  const corners=[...ranges.matchAll(new RegExp(`<path d="([^"]+)" fill="${paper}"`,'g'))].flatMap(m=>[...m[1].matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(c=>pt(+c[1],+c[2])))
+  assert.ok(corners.length>20)
+  for(const s of p.stops.filter(s=>!s.bend))assert.ok(corners.every(q=>Math.hypot(q.x-s.x,q.y-s.y)>14),s.name)
   const m=feature('Mountains');m.points=square
   assert.ok(presets.Mountains.area&&isProject({...p,features:[m]}))
 })

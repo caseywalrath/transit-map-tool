@@ -226,7 +226,7 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
     for(const z of p.zones.filter(z=>z.visible&&runsOn(z,v.serviceDay))){
       const mid=plus(mean(z.points),z.label)
       zones+=`<g ${data('zone',z.id)}>${drawZone(z.points,z.color)}</g>`
-      if(p.labels&&show('zones'))texts+=`<text ${data('zoneLabel',z.id)} transform="${at(mid)}" text-anchor="middle" ${typeface(z,theme,14,750)} fill="${theme.dark?mix(z.color,'#ffffff',.38):z.color}">${esc(z.name)}</text>`
+      if(p.labels&&show('zones'))texts+=`<text ${data('zoneLabel',z.id)} transform="${at(mid)}" text-anchor="middle" ${typeface(z,theme,14,theme.bespoke?.regions?400:750)} fill="${theme.bespoke?.regions?theme.bespoke.accent||theme.ink:theme.dark?mix(z.color,'#ffffff',.38):z.color}"${theme.bespoke?.regions?' letter-spacing=".55em"':''}>${esc(z.name)}</text>`
       // Between corners, a + handle adds a corner there: click it, or drag it to place the new corner.
       if(edit&&sel?.id===z.id)handles+=z.points.map((q,i)=>{
         const next=z.points[(i+1)%z.points.length]

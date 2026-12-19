@@ -18,7 +18,8 @@ export const fonts = {
   'Mountains of Christmas':"'Mountains of Christmas',Georgia,serif",
   'Creepster':'Creepster,Impact,sans-serif',
   'Zen Maru Gothic':"'Zen Maru Gothic',Trebuchet MS,sans-serif",
-  'Almendra':'Almendra,Georgia,serif'
+  'Almendra':'Almendra,Georgia,serif',
+  'Uncial Antiqua':"'Uncial Antiqua',Georgia,serif"
 }
 export type Font = keyof typeof fonts
 export type StopShape='ring'|'tick'|'disc'|'square'|'hex'|'cross'|'diamond'|'block'|'snow'|'petal'|'pumpkin'|'town'
@@ -49,6 +50,8 @@ export type Bespoke={
   season?:number[],
   // accent colors interchange labels and marks; forest draws parks as small trees; hatch rules still water.
   accent?:string, forest?:boolean, hatch?:boolean,
+  // regions letters zone names in the accent color, widely spaced.
+  regions?:boolean,
   // pencil draws the basemap as fine line work: outlined rivers, contoured shores, double-lined highways and hand-drawn mountains.
   // grain sets how strong the paper's speckle is (default .5).
   pencil?:boolean, grain?:number
@@ -113,12 +116,12 @@ export const themes:Record<string,Theme>={
     palette:['#e8537a','#6d8fd6','#6fbf8f','#f2b84b','#b07ad9','#5fc0cf','#f48fb1','#f4a07a','#7b6b9e','#4fa58a','#b07b6a','#6b4b5b'],
     bespoke:{paper:'#fff6f8',dark:false,texture:'petals',fill:'#ffffff',water:'#dcebf5',park:'#e5f1dc',
       vehicle:'petals',ambient:'petals',hover:'#e8537a',transition:'ink',season:[3,4]}},
-  // Red and black ink on cream, after the hand-drawn maps of Tolkien's books.
-  rohan:{name:'Rohan',font:'Almendra',ink:'#1f1a14',width:4.5,radius:35,badge:1,stop:'town',weight:400,
-    palette:['#a8261d','#1f1a14','#3b5a2e','#7a5a1e','#28405e','#6b2a3a','#8a3a12','#2f4f4f','#4a3b2a','#5b6b2e','#5b4a6b','#6e6658'],
-    bespoke:{paper:'#f9f5ea',dark:false,texture:'grain',grain:.1,vignette:'#d8c4a0',line:'wobble',badge:'outline',textScale:1.1,fill:'#fdfaf2',
-      water:'#f1f2ea',park:'#f2ecd9',ornament:'rule',accent:'#a8261d',forest:true,hatch:true,pencil:true,
-      vehicle:'rider',ambient:'candle',furniture:['title','ships','ranges'],initials:true,hover:'#a8261d',transition:'scroll'}}
+  // Black ink and red uncial lettering on white, after the hand-drawn maps of Tolkien's books.
+  rohan:{name:'Rohan',font:'Uncial Antiqua',ink:'#1b1815',width:3.8,radius:35,badge:1,stop:'town',weight:400,
+    palette:['#b3261e','#1b1815','#2f5d3a','#7a5a1e','#28405e','#6b2a3a','#8a3a12','#2f4f4f','#4a3b2a','#5b6b2e','#5b4a6b','#6e6658'],
+    bespoke:{paper:'#fdfcf8',dark:false,line:'wobble',badge:'outline',textScale:1,fill:'#fdfcf8',
+      water:'#fdfcf8',park:'#fdfcf8',ornament:'rule',accent:'#b3261e',forest:true,hatch:true,pencil:true,regions:true,
+      vehicle:'rider',furniture:['title','ranges'],hover:'#b3261e',transition:'scroll'}}
 }
 export type StyleMods=Partial<Pick<Theme,'font'|'width'|'radius'|'stop'|'palette'>> & {paper?:string,ink?:string,nightPaper?:string,nightInk?:string}
 export function validMods(m:StyleMods){

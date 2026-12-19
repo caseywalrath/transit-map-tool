@@ -385,10 +385,8 @@ export function furniture(t:MapTheme,box:Box,u:number,info:FurnitureInfo,layer:'
       <path transform="translate(${fixed(ox-u*4)} ${fixed(oy-u*2.6)}) scale(${fixed(u/10)})" d="M-26 4q6-10 12 0t12 0t12 0q4-8 10-6l6-4l-2 6l5 2l-7 1q-4 6-10 2q-6 10-12 0t-12 0t-12 0Z" fill-opacity=".55"/></g>`
   }
   if(has('title')){
-    // An illuminated title: a large red capital, then the rest of the name.
-    const first=escape(info.title.slice(0,1)),rest=escape(info.title.slice(1,40))
-    out+=`<text pointer-events="none" x="${fixed(x+u*3)}" y="${fixed(y+u*5.4)}" ${font} fill="${b.accent||ink}" font-size="${fixed(u*2)}" letter-spacing="${fixed(u*.06)}"><tspan font-size="${fixed(u*3.6)}" stroke="${ink}" stroke-width="${fixed(u*.05)}">${first}</tspan>${rest}</text>
-      <path pointer-events="none" d="M${fixed(x+u*3)} ${fixed(y+u*6.3)}h${fixed(Math.min(w*.4,info.title.length*u*1.1+u*2))}" stroke="${ink}" stroke-width="${fixed(u*.08)}" stroke-dasharray="${fixed(u*.9)} ${fixed(u*.3)} ${fixed(u*.15)} ${fixed(u*.3)}"/>`
+    // A plain title in red, lettered large.
+    out+=`<text pointer-events="none" x="${fixed(x+u*3)}" y="${fixed(y+u*5.2)}" ${font} fill="${b.accent||ink}" font-size="${fixed(u*2.8)}" letter-spacing="${fixed(u*.04)}">${escape(info.title.slice(0,40))}</text>`
   }
   if(has('stamp')){
     // A revision mark beside the title block, and a rubber stamp when one is chosen.
@@ -489,23 +487,41 @@ export function decoFrame(t:MapTheme,w:number,h:number){
   return `<g pointer-events="none" fill="none" stroke="${gold}"><path d="${stepped(0)}" stroke-width="2"/><path d="${stepped(4)}" stroke-width=".8"/><path d="${fan}" stroke-width="1.2"/><circle cx="${w/2}" cy="0" r="3" fill="${gold}" stroke="none"/></g>`
 }
 
-// Hand-drawn mountains in the manner of old fantasy maps: each peak leans a little, has a
-// shoulder on its right slope, a shaded right face and a few pencil strokes on its lit face.
-// Peaks go inside peakGroup(), which carries the shared ink and line width.
+// Mountains seen from high above, in the manner of old fantasy maps: each peak shows its summit,
+// a lit left slope and a dark right face that runs down a ridge toward the viewer, so a crowd of
+// them reads as a range on the ground rather than a skyline. Peaks go inside peakGroup(), which
+// carries the shared ink and line width; the dark face is filled at the style's shade.
 type PeakStyle={ink:string,paper:string,shade:number,line:number}
 const r1=(n:number)=>Math.round(n*10)/10
-export function peak(x:number,y:number,h:number,w:number,seed:number,s:PeakStyle){
-  const lean=(hash(seed)-.5)*w*.7,tx=x+lean,ty=y-h
-  const shoulder=pt(tx+(x+w-tx)*.5+w*.12,ty+h*(.38+hash(seed+1)*.14))
-  const ridge=pt(tx+w*(.08+hash(seed+2)*.1),ty+h*.52),foot=x+lean*.35+w*.22
-  const P=(q:XY)=>`${r1(q.x)} ${r1(q.y)}`
-  let hatch=''
-  for(const k of [.3,.5,.7])hatch+=`M${P(pt(tx+(x-w-tx)*k,ty+h*k))}l${r1(w*.26)} ${r1(h*.1)}`
-  return `<path d="M${r1(x-w)} ${r1(y)}L${r1(tx)} ${r1(ty)}L${P(shoulder)}L${r1(x+w)} ${r1(y)}Z" fill="${s.paper}"/>`+
-    `<path d="M${r1(tx)} ${r1(ty)}L${P(shoulder)}L${r1(x+w)} ${r1(y)}L${r1(foot)} ${r1(y)}L${P(ridge)}Z" fill="${s.ink}" fill-opacity="${s.shade}" stroke="none"/>`+
-    `<path d="${hatch}M${r1(x-w*1.2)} ${r1(y+1.2)}h${r1(w*.5)}" fill="none" stroke-width="${r1(s.line*.55)}" stroke-opacity=".75"/>`
+const P=(q:XY)=>`${r1(q.x)} ${r1(q.y)}`
+const towards=(a:XY,b:XY,k:number)=>pt(a.x+(b.x-a.x)*k,a.y+(b.y-a.y)*k)
+const trace=(q:XY[])=>'M'+q.map(P).join('L')
+// The point a fraction k of the way along a polyline.
+function along(q:XY[],k:number){
+  const seg=q.slice(1).map((b,i)=>length(minus(b,q[i]))),total=seg.reduce((a,b)=>a+b,0)
+  let d=Math.max(0,Math.min(1,k))*total
+  for(let i=0;i<seg.length;i++){if(d<=seg[i]||i===seg.length-1)return towards(q[i],q[i+1],seg[i]?Math.min(1,d/seg[i]):0);d-=seg[i]}
+  return q[0]
 }
-export const peakGroup=(s:PeakStyle,body:string)=>body?`<g pointer-events="none" stroke="${s.ink}" stroke-width="${s.line}" stroke-linejoin="round" stroke-linecap="round">${body}</g>`:''
+// A peak standing at x,y with half-width w and height h. It reaches from y-h at the summit to
+// about y+w*.45 at the foot of its front ridge.
+export function peak(x:number,y:number,w:number,h:number,seed:number,s:PeakStyle){
+  let k=0
+  const R=()=>hash(seed*7+k++)
+  const lean=(R()-.5)*w*.5,S=pt(x+lean,y-h),L=pt(x-w,y+(R()-.5)*w*.15),E=pt(x+w,y+(R()-.5)*w*.15)
+  const F=pt(x+lean*.4+w*(R()-.3)*.3,y+w*(.32+R()*.12))
+  const jag=(a:XY,b:XY,n:number)=>Array.from({length:n-1},(_,i)=>{const q=towards(a,b,(i+1)/n);return pt(q.x+(R()-.5)*w*.12,q.y+(R()-.5)*w*.07)})
+  const left=jag(L,S,3),right=jag(S,E,3),ridge=jag(S,F,2)
+  const outline=[L,...left,S,...right,E],face=[S,...right,E,F,...ridge.slice().reverse()]
+  const shine=towards(along([S,...right,E],.3),along([S,...ridge,F],.45),.5)
+  let lit=''
+  for(const t of [.3,.6]){const a=towards(along([S,...left.slice().reverse(),L],t),F,.12);lit+=`M${P(a)}l${r1(w*.2)} ${r1(w*.1)}`}
+  return `<path d="${trace(outline)}L${P(F)}Z" fill="${s.paper}" stroke="none"/>`+
+    `<path d="${trace(face)}Z" fill="${s.ink}" fill-opacity="${s.shade}" stroke="none"/>`+
+    `<path d="M${P(towards(S,shine,.35))}L${P(towards(shine,F,.4))}" stroke="${s.paper}" stroke-width=".55"/>`+
+    `<path d="${trace(outline)}${trace([S,...ridge,F])}"/><path d="${lit}" stroke-width="${r1(s.line*.55)}"/>`
+}
+export const peakGroup=(s:PeakStyle,body:string)=>body?`<g pointer-events="none" fill="none" stroke="${s.ink}" stroke-width="${s.line}" stroke-linejoin="round" stroke-linecap="round">${body}</g>`:''
 const inside=(q:XY,ring:XY[])=>{
   let hit=false
   for(let i=0,j=ring.length-1;i<ring.length;j=i++){
@@ -514,29 +530,38 @@ const inside=(q:XY,ring:XY[])=>{
   }
   return hit
 }
-// Fills an outline with peaks in staggered rows, back to front, so nearer peaks overlap farther ones.
+const edgeDistance=(q:XY,ring:XY[])=>Math.min(...ring.map((a,i)=>{
+  const b=ring[(i+1)%ring.length],d=minus(b,a),l=d.x*d.x+d.y*d.y
+  const k=l?Math.max(0,Math.min(1,((q.x-a.x)*d.x+(q.y-a.y)*d.y)/l)):0
+  return length(minus(q,plus(a,scale(d,k))))
+}))
+type Placed={x:number,y:number,w:number,h:number,seed:number}
+const drawPeaks=(list:Placed[],s:PeakStyle)=>peakGroup(s,list.sort((a,b)=>a.y-b.y||a.x-b.x).map(q=>peak(q.x,q.y,q.w,q.h,q.seed,s)).join(''))
+// Fills an outline with a crowd of peaks, largest toward the middle, drawn back to front so nearer
+// peaks overlap farther ones.
 export function peakField(ring:XY[],s:PeakStyle,size=1){
   if(ring.length<3)return ''
   const xs=ring.map(q=>q.x),ys=ring.map(q=>q.y)
   const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys)
-  const row=14*size,step=17*size
-  let out='',n=0
-  for(let y=minY+18*size,r=0;y<=maxY&&n<300;y+=row,r++){
-    for(let x=minX+(r%2?step/2:0);x<=maxX&&n<300;x+=step){
-      const seed=Math.round(x*7.1+y*3.3),jx=x+(hash(seed)-.5)*step*.6,jy=y+(hash(seed+9)-.5)*5
-      const h=(14+hash(seed+5)*16)*size,w=h*(.5+hash(seed+6)*.2)
-      if(inside(pt(jx-w*.8,jy),ring)&&inside(pt(jx+w*.8,jy),ring)&&inside(pt(jx,jy-h*.6),ring)){out+=peak(jx,jy,h,w,seed,s);n++}
+  const sx=9*size,sy=7*size,list:Placed[]=[]
+  for(let y=minY+sy/2,r=0;y<=maxY+sy&&list.length<400;y+=sy,r++){
+    for(let x=minX+(r%2?sx/2:0);x<=maxX&&list.length<400;x+=sx){
+      const seed=Math.round(x*7.1+y*3.3),q=pt(x+(hash(seed)-.5)*sx*.9,y+(hash(seed+1)-.5)*sy*.9)
+      if(!inside(q,ring))continue
+      const core=Math.min(1,edgeDistance(q,ring)/(30*size))
+      const w=size*(5+9*core**.7)*(.75+hash(seed+2)*.45),h=w*(.85+hash(seed+3)*.4)
+      if([pt(q.x-w,q.y),pt(q.x+w,q.y),pt(q.x,q.y-h),pt(q.x,q.y+w*.45)].every(c=>inside(c,ring)))list.push({...q,w,h,seed})
     }
   }
-  return peakGroup(s,out)
+  return drawPeaks(list,s)
 }
 // Mountain ranges for open ground: a fine grid over the network marks cells taken by routes,
 // stations and their names, notes, the legend, zones and scenery, and massifs fill the widest
 // free stretches that have room above them.
 export function mountainRanges(p:Project,t:MapTheme){
-  const C=20,M=80,stops=p.stops.filter(q=>!q.bend)
+  const C=20,M=110,stops=p.stops.filter(q=>!q.bend)
   if(stops.length<2)return ''
-  const s:PeakStyle={ink:t.ink,paper:t.bespoke?.fill||t.paper,shade:.86,line:.85}
+  const s:PeakStyle={ink:t.ink,paper:t.bespoke?.fill||t.paper,shade:.92,line:.8}
   const sx=stops.map(q=>q.x),sy=stops.map(q=>q.y)
   const x0=Math.min(...sx)-M,y0=Math.min(...sy)-M,cols=Math.ceil((Math.max(...sx)+M-x0)/C),rows=Math.ceil((Math.max(...sy)+M-y0)/C)
   if(cols*rows>120000)return ''
@@ -574,9 +599,9 @@ export function mountainRanges(p:Project,t:MapTheme){
   }
   for(const f of p.features)if(f.visible&&['River','Stream','Road','Highway','Path','Boundary'].includes(f.kind))
     for(let i=1;i<f.points.length;i++)line(f.points[i-1],f.points[i],f.width/2+12)
-  // Free room above each cell, in cells, up to four.
+  // Free room above each cell, in cells, up to six.
   const room=new Uint8Array(cols*rows)
-  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)room[r*cols+c]=taken[r*cols+c]?0:Math.min(4,(r?room[(r-1)*cols+c]:0)+1)
+  for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)room[r*cols+c]=taken[r*cols+c]?0:Math.min(6,(r?room[(r-1)*cols+c]:0)+1)
   const runs:{r:number,c:number,n:number,depth:number}[]=[]
   for(let r=1;r<rows;r++){
     let c=0
@@ -586,15 +611,16 @@ export function mountainRanges(p:Project,t:MapTheme){
       while(c+n<cols&&room[r*cols+c+n]>=2)n++
       for(let k=0;k<n;k+=14){
         const len=Math.min(14,n-k)
-        if(len<4)continue
-        let depth=4
+        if(len<6)continue
+        let depth=6
         for(let i=0;i<len;i++)depth=Math.min(depth,room[r*cols+c+k+i])
         runs.push({r,c:c+k,n:len,depth})
       }
       c+=n
     }
   }
-  runs.sort((a,b)=>b.n*b.depth-a.n*a.depth||a.r-b.r||a.c-b.c)
+  // Deep stretches make broad ranges seen from above, so depth counts for more than length.
+  runs.sort((a,b)=>b.n*b.depth*b.depth-a.n*a.depth*a.depth||a.r-b.r||a.c-b.c)
   const used=new Uint8Array(cols*rows),chosen:typeof runs=[]
   const block=(run:typeof runs[number],f:(i:number)=>boolean|void)=>{
     for(let r=run.r-run.depth-1;r<=run.r+1;r++)for(let c=run.c-2;c<=run.c+run.n+1;c++)if(r>=0&&r<rows&&c>=0&&c<cols&&f(r*cols+c))return true
@@ -605,24 +631,23 @@ export function mountainRanges(p:Project,t:MapTheme){
     if(block(run,i=>!!used[i]))continue
     chosen.push(run);block(run,i=>{used[i]=1})
   }
-  // A massif: up to three rows of peaks, tallest in the middle and tapering to the ends.
-  let peaks=0
-  const body=chosen.sort((a,b)=>a.r-b.r).map(run=>{
-    const left=x0+run.c*C+6,right=x0+(run.c+run.n)*C-6,base=y0+(run.r+1)*C-4,span=right-left
-    const depth=Math.min(3,run.depth-1)
-    let g=''
-    for(let k=depth-1;k>=0;k--){
-      const rowBase=base-k*11,size=1-k*.16
-      let x=left+hash(run.c+k*13)*8
-      while(x<right&&peaks<320){
-        const seed=Math.round(x*5.3+rowBase*2.9),u=(x-left)/span,mid=Math.max(0,1-Math.abs(u-.5)*2)
-        const h=(11+hash(seed)*10+mid*mid*22)*size,w=h*(.48+hash(seed+3)*.2)
-        if(x-w>left-4&&x+w<right+4){g+=peak(x,rowBase+(hash(seed+8)-.5)*5,h,w,seed,s);peaks++}
-        x+=w*(1.05+hash(seed+4)*.5)
-      }
+  // Each range is a band of peaks along a gently bending spine through its free stretch: big peaks
+  // on the spine and toward the middle, smaller toward the flanks and ends, none leaving the stretch.
+  const list:Placed[]=[]
+  for(const run of chosen.sort((a,b)=>a.r-b.r||a.c-b.c)){
+    const left=x0+run.c*C+6,right=x0+(run.c+run.n)*C-6,bottom=y0+(run.r+1)*C-4,top=bottom-run.depth*C+10
+    const band=(bottom-top)/2,size=Math.min(15,band*.8),span=right-left
+    const mid=(top+bottom)/2+size*.4,bend=hash(run.r*31+run.c)*Math.PI*2,amp=Math.min(5,band*.25)
+    const n=Math.round(span/size*5.5*Math.min(2.4,Math.max(.7,band/18)))
+    for(let i=0;i<n&&list.length<700;i++){
+      const seed=run.r*977+run.c*131+i*7,t=hash(seed)
+      const side=(hash(seed+1)+hash(seed+2)+hash(seed+3)-1.5)/1.5
+      const end=Math.sin(Math.PI*t),core=1-Math.abs(side)
+      const w=size*(.4+.6*end**.7*core)*(.75+hash(seed+4)*.45),h=w*(.85+hash(seed+5)*.4)
+      const x=left+t*span,y=mid+Math.sin(bend+t*Math.PI*1.4)*amp+side*band*.7
+      if(x-w>=left&&x+w<=right&&y-h>=top-6&&y+w*.45<=bottom)list.push({x,y,w,h,seed})
     }
-    return g
-  }).join('')
-  return peakGroup(s,body)
+  }
+  return drawPeaks(list,s)
 }
 export type {PeakStyle}

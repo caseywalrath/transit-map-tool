@@ -38,6 +38,9 @@ importers:
       '@fontsource/share-tech-mono':
         specifier: 5.3.1
         version: 5.3.1
+      '@fontsource/uncial-antiqua':
+        specifier: 5.3.1
+        version: 5.3.1
       '@fontsource/vt323':
         specifier: 5.3.1
         version: 5.3.1
@@ -246,6 +249,9 @@ packages:
   '@fontsource/share-tech-mono@5.3.1':
     resolution: {integrity: sha512-QmsitwQJrPROoa7K+31Fik5fCMSI8guDcOQ10UBUIP/Eh9c7C4byol/182c9UvVCKDmIQ/uoTGHJE5TzHa82kQ==}
 
+  '@fontsource/uncial-antiqua@5.3.1':
+    resolution: {integrity: sha512-qEB8rox0diVqAHkH3wjWx13CHdXQiRlsCHnY0N4pYwuo9SyWhtPNzsLH3nz2gvt/gc+t/m60ivWxQQaVAaJtbg==}
+
   '@fontsource/vt323@5.3.1':
     resolution: {integrity: sha512-UM/neITYKqD6cuuc12as+f0EMMWmBSGkMJJKkqvdknrV/GMccu7fgb/2oxKJbK5N/HV9Euln7FM1X65dPeAH0Q==}
 
@@ -367,6 +373,8 @@ snapshots:
   '@fontsource/patrick-hand@5.3.1': {}
 
   '@fontsource/share-tech-mono@5.3.1': {}
+
+  '@fontsource/uncial-antiqua@5.3.1': {}
 
   '@fontsource/vt323@5.3.1': {}
 
