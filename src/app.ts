@@ -39,7 +39,7 @@ let deferredPoints:XY[]=[]
 const defaultView=():Settings=>({view:'network',routeId:'',layout:'drawn',sx:1,sy:1})
 let v=defaultView(),d:Drawing=layout(p,v)
 let tool:Tool='pointer',sel:Selection|undefined,active='',front=false,zoneDraft:Zone|undefined
-let bendRoute='',nextBend=false
+let bendRoute='',nextBend=false,batching=false
 let undo:Project[]=[],redo:Project[]=[]
 let camera:Camera={center:pt(504,312),w:0,h:0,scale:1},base=1
 let tipTimer=0,toastTimer=0,saveTimer=0,space=false
@@ -69,6 +69,7 @@ function save(){
   return persistent
 }
 function checkpoint(){
+  if(batching)return
   typing=undefined
   undo.push(structuredClone(p));if(undo.length>80)undo.shift()
   redo=[]
@@ -271,7 +272,7 @@ function render(flash?:string){
   resetPanel()
   syncGrid()
   let guide=''
-  if(tool==='line'&&route())guide=nextBend?'Click to place a bend':pending?'Click the map to place the first stop':front?'Click to extend the start':'Click to add stops. Shift flips the bend.'
+  if(tool==='line'&&route())guide=nextBend?'Click to place a bend':pending?'Click to place the first stop, or drag to draw':front?'Click or drag to extend the start':'Click to add stops, or drag to draw. Shift flips the bend.'
   if(tool==='zone')guide='Click to add corners. Click the first corner to close.'
   if(shape)guide=presets[shape.kind].area?'Click to add points. Click the first point to close.':'Click to add points. Press Enter to finish.'
   if(tool==='stop')guide='Click a line or the grid to place a stop'
@@ -464,6 +465,44 @@ function placeStop(q:XY,target:Selection|undefined,bend:boolean,reverse:boolean)
   }
   if(!old)p.stops.push(s)
   changed(s.id)
+}
+// Drag to draw: the stroke is a guide while held, then simplified into bends with a stop where it ends.
+function previewStroke(points:XY[]){
+  const g=$('draft'),r=route()
+  if(!g||!r)return
+  const a=endStop(),line=[...a?[a]:[],...points]
+  g.innerHTML=`<path d="M${line.map(coord).join('L')}" stroke="${lineColor(p,r)}" stroke-width="${3/camera.scale}" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/>`
+}
+function simplify(points:XY[],tolerance:number):XY[]{
+  if(points.length<3)return points
+  const a=points[0],b=points.at(-1)!
+  let worst=0,at=0
+  for(let i=1;i<points.length-1;i++){
+    const dist=length(minus(points[i],nearest(points[i],a,b)))
+    if(dist>worst){worst=dist;at=i}
+  }
+  if(worst<=tolerance)return [a,b]
+  return [...simplify(points.slice(0,at+1),tolerance).slice(0,-1),...simplify(points.slice(at),tolerance)]
+}
+function commitStroke(stroke:XY[]){
+  const r=route()
+  if(!r)return
+  // A stroke that starts at the first stop extends the start of the route.
+  const first=stop(r.stops[0]),last=stop(r.stops.at(-1)!),near=(s:Stop|undefined)=>!!s&&length(minus(s,stroke[0]))*camera.scale<16
+  if(r.stops.length>1&&near(first)&&!near(last))front=true
+  else if(near(last))front=false
+  const tolerance=Math.max(10/camera.scale,p.snap?p.grid/2:0)
+  const points=simplify(stroke,tolerance)
+  // Without a route to extend, where the stroke begins is the first stop.
+  const corners=endStop()?points.slice(1):points
+  checkpoint();batching=true
+  try{
+    corners.forEach((q,i)=>{
+      const end=i===corners.length-1||!endStop()&&i===0
+      placeStop(q,undefined,!end&&!nearStop(q),false)
+    })
+  }finally{batching=false}
+  nextBend=false
 }
 function modal(title:string,body:string,submit:string,fn:(fd:FormData)=>void){
   closeMenu()
@@ -1222,7 +1261,7 @@ function insertBend(q:XY,t?:Target,dest?:XY){
   return s
 }
 type Target=Selection & {i:number}
-type Drag={start:XY,client:XY,center:XY,moving:boolean,pan:boolean,target?:Target,original?:XY}
+type Drag={start:XY,client:XY,center:XY,moving:boolean,pan:boolean,target?:Target,original?:XY,stroke?:XY[]}
 let drag:Drag|undefined
 const fingers=new Map<number,XY>()
 let pinch=0
@@ -1480,7 +1519,12 @@ svg.addEventListener('pointermove',e=>{
         draw()
       }
     }
+    if(!drag.pan&&tool==='line'&&route())drag.stroke=[drag.start]
     drag.moving=true
+  }
+  if(drag.stroke){
+    if(length(minus(q,drag.stroke.at(-1)!))*camera.scale>=3)drag.stroke.push(q)
+    previewStroke(drag.stroke);return
   }
   if(drag.pan){
     camera.center=minus(drag.center,scale(delta,1/camera.scale));draw();svg.dataset.tool='drag'
@@ -1517,6 +1561,7 @@ svg.addEventListener('pointerup',e=>{
   const t=prev.target
   svg.dataset.tool=space?'pan':tool
   if(prev.moving&&prev.pan)return
+  if(prev.stroke){prev.stroke.push(place(e));commitStroke(prev.stroke);return}
   if(prev.moving&&(tool==='pointer'||tool==='bend')){changed(t?.kind==='stop'?t.id:undefined);return}
   if(space||e.button===1)return
   const q=place(e)
