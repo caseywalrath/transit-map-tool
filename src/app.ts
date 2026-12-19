@@ -366,9 +366,26 @@ function clearRoom(w:number,h:number){
   const foot=phone()&&floats.length?Math.min(h,Math.round(Math.max(...floats.map(r=>r.bottom))-box.top+10)):h
   return {room:{x:0,y:top,w,h:Math.max(160,above-top)},frame:{x:0,y:top,w,h:Math.max(160,foot-top)}}
 }
+// On a phone Fit shows only once it would help: when part of the network is out of view, or the map has
+// been zoomed well out from its fitted size. extent is the network's stops in map units.
+let extent:{x:number,y:number,w:number,h:number}|undefined,fitScale=0
+function syncFit(){
+  let away=false
+  if(extent){
+    const {center,w,h,scale:s}=camera,at=(x:number,y:number)=>pt((x-center.x)*s+w/2,(y-center.y)*s+h/2)
+    const a=at(extent.x,extent.y),b=at(extent.x+extent.w,extent.y+extent.h)
+    // Clear of the toolbar over the top of the map and the controls at its foot.
+    away=a.x<-4||b.x>w+4||a.y<56||b.y>h-86||!!fitScale&&s<fitScale*.6
+  }
+  $('zoom').classList.toggle('away',away)
+}
 function draw(flash?:string){
   availableConnections.clear()
   d=layout(p,v)
+  const spots=[...d.stops.values()]
+  extent=spots.length&&!single()?{x:Math.min(...spots.map(q=>q.x)),y:Math.min(...spots.map(q=>q.y)),w:0,h:0}:undefined
+  if(extent){extent.w=Math.max(...spots.map(q=>q.x))-extent.x;extent.h=Math.max(...spots.map(q=>q.y))-extent.y}
+  syncFit()
   if(streetAdjust&&(!p.street.on||single()))streetAdjust=undefined
   svg.classList.toggle('adjustStreet',!!streetAdjust)
   svg.dataset.tool=space?'pan':tool
@@ -437,6 +454,7 @@ function fitMap(smooth=false){
   const box={x,y,width:Math.max(...boxes.map(b=>b.x+b.width))-x,height:Math.max(...boxes.map(b=>b.y+b.height))-y}
   const center=pt(box.x+box.width/2,box.y+box.height/2)
   const fit=clamp(Math.min((camera.w-70)/(box.width+38),(camera.h-170)/(box.height+26)),.02,2.1)
+  fitScale=fit
   if(smooth){flyTo(center,fit,380);return}
   stopMotion();camera.center=center;camera.scale=fit
   draw()
@@ -464,6 +482,7 @@ function camTransform(){
 }
 function moved(){
   $('cam')?.setAttribute('transform',camTransform())
+  syncFit()
   clearTimeout(restTimer);restTimer=window.setTimeout(()=>draw(),160)
 }
 function stopMotion(){cancelAnimationFrame(motion);motion=0;tween=undefined}
@@ -952,7 +971,9 @@ function popup(body:string,target:HTMLElement,title=''){
 }
 function projectMenu(el:HTMLElement){
   popup(item('rename','edit','Rename project')+item('save-copy','copy','Save a copy')+'<hr>'+item('new','new','New project')+item('open','folder','Open project')+item('sample','reset','Open demo copy')+item('corridor','branch','Shared routes demo')+'<hr>'+
-    item('json','json','Download project')+item('import','upload','Import project')+item('gtfs','map','Import GTFS')+'<hr>'+item('clear','trash','Clear map','data-danger="true"'),el,p.name)
+    item('json','json','Download project')+item('import','upload','Import project')+item('gtfs','map','Import GTFS')+'<hr>'+
+    // On a phone the help button gives way to this.
+    (phone()?item('help','help','Gestures & tips')+'<hr>':'')+item('clear','trash','Clear map','data-danger="true"'),el,p.name)
 }
 function editable(group:Group){
   if(canEdit(p,group))return true
@@ -2920,6 +2941,24 @@ svg.addEventListener('error',e=>{
 resize();save();render()
 if(p.features.length||p.routes.length||p.notes.length||p.zones.length)document.fonts.ready.then(()=>fitMap())
 new ResizeObserver(resize).observe(svg)
+// iOS Safari ignores maximum-scale, so a pinch on the header, toolbar or sheet would zoom the page itself.
+// Its gesture events are stopped everywhere; the map's own pinch reads touch events, which still arrive.
+for(const type of ['gesturestart','gesturechange'])document.addEventListener(type,e=>e.preventDefault(),{passive:false})
+coachGestures()
+// The first time the editor opens on a touch screen, a card names the map gestures once.
+function coachGestures(){
+  try{if(!coarse()||localStorage.getItem('gestureHint'))return;localStorage.setItem('gestureHint','seen')}catch{return}
+  const card=document.createElement('div')
+  card.id='coach';card.setAttribute('role','status')
+  card.innerHTML=`<div><b>Pinch</b> to zoom and move · <b>double-tap</b> to zoom in · <b>two-finger tap</b> to zoom out${phone()?'<small>More in the project menu, under Gestures &amp; tips</small>':''}</div><button type="button" class="button">Got it</button>`
+  document.body.appendChild(card)
+  let timer=0
+  const close=()=>{clearTimeout(timer);svg.removeEventListener('pointerdown',close);card.classList.add('leaving');setTimeout(()=>card.remove(),200)}
+  card.querySelector('button')!.addEventListener('click',close)
+  // Using the map is as good as saying Got it, once there has been time to read the card.
+  setTimeout(()=>svg.addEventListener('pointerdown',close),1500)
+  timer=window.setTimeout(close,12000)
+}
 
 function focusProjectName(){
   const field=$<HTMLInputElement>('projectName')
