@@ -25,6 +25,9 @@ export function nearest(p:XY,a:XY,b:XY){
   const t=clamp((v.x*d.x+v.y*d.y)/(d.x*d.x+d.y*d.y||1),0,1)
   return plus(a,scale(d,t))
 }
+// A loop runs from its last stop back to the first. The closing edge inserts at the end.
+export const isLoop=(r:Route)=>!!r.loop&&r.stops.length>2&&r.stops[0]!==r.stops.at(-1)
+export const path=(r:Route)=>isLoop(r)?[...r.stops,r.stops[0]]:r.stops
 export function layout(p:Project,v:Settings){
   const single=v.view==='route',straight=single&&v.layout!=='drawn'
   let routes=p.routes.filter(r=>single?r.id===v.routeId:r.visible)
@@ -32,7 +35,7 @@ export function layout(p:Project,v:Settings){
   // A circular line visits its first station twice in a linear diagram.
   if(straight)routes=routes.map(r=>{
     const used=new Set<string>()
-    const ids=r.stops.filter(id=>serves(r,all.get(id)!)).map((id,i)=>{
+    const ids=path(r).filter(id=>serves(r,all.get(id)!)).map((id,i)=>{
       if(!used.has(id)){used.add(id);return id}
       const visit=id+'-visit-'+i
       all.set(visit,{...all.get(id)!,id:visit})
@@ -42,20 +45,21 @@ export function layout(p:Project,v:Settings){
   })
   const stops=new Map<string,Stop>(),counts=new Map<string,number>()
   const segments=new Map<string,Segment[]>(),groups=new Map<string,Segment[]>()
-  const service=new Map<string,Set<string>>(),passes=new Set<string>()
+  const service=new Map<string,Set<string>>(),passes=new Set<string>(),calls=new Map<string,Set<string>>()
   const project=(pos:XY)=>single?pt(pos.x*v.sx,pos.y*v.sy):pt(pos.x,pos.y)
   const dot=(a:XY,b:XY)=>a.x*b.x+a.y*b.y
   for(const r of routes){
     const edges:Segment[]=[]
     const visited=new Set<string>()
     let prev:XY|undefined,n=0
-    r.stops.forEach((id,index)=>{
+    ;(straight?r.stops:path(r)).forEach((id,index)=>{
       const s=all.get(id)!
       if(straight&&s.bend)return
       const raw=straight?(v.layout==='vertical'?pt(0,n*70):pt(n*96,0)):s
       const q=project(raw)
       const stop={...s,...q}
       if(!s.bend&&!serves(r,s))passes.add(id)
+      if(!s.bend&&serves(r,s))calls.set(r.id,(calls.get(r.id)||new Set()).add(pointKey(q)))
       stops.set(id,stop)
       if(!visited.has(id)&&serves(r,s)){
         counts.set(id,(counts.get(id)||0)+1)
@@ -83,7 +87,7 @@ export function layout(p:Project,v:Settings){
   const styles=new Map(routes.map(r=>[r.id,modeStyle(p,r.mode)]))
   const baseWidth=themeFor(p).width
   const weights=new Map(routes.map(r=>[r.id,baseWidth*styles.get(r.id)!.width/100]))
-  const {tracks,runs,bands}=corridors(segments,weights)
+  const {tracks,runs,bands}=corridors(segments,weights,calls,new Set(p.laneSwaps||[]))
   if(!single){
     const attached=new Set(p.routes.flatMap(r=>r.stops))
     for(const s of p.stops)if(!attached.has(s.id)&&!s.bend)stops.set(s.id,s)
@@ -109,7 +113,7 @@ function badgeLayout(stops:Map<string,Stop>,routes:Route[],straight:boolean,band
     for(const end of [0,1]){
       const a=stops.get(end?r.stops.at(-1)!:r.stops[0])
       const b=stops.get(end?r.stops.at(-2)!:r.stops[1])
-      if(!a||end&&a.id===r.stops[0])continue
+      if(!a||end&&(a.id===r.stops[0]||isLoop(r)))continue
       const delta=r.badges[end]
       const offset=!straight&&length(delta)?delta:b?scale(unit(minus(a,b)),36):pt(-34,0)
       const pos=plus(a,offset),key=pointKey(a)+'/'+pointKey(pos)

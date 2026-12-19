@@ -5,7 +5,9 @@ import {
   FilePlus2,FolderOpen,Upload,FileJson,Keyboard,PanelLeft,Waypoints,MoveRight,MoveLeft,
   ArrowRight,Layers,RotateCcw,Grip,SquareDashed,Network,ArrowLeft,Focus,LocateFixed,
   Circle,MousePointerClick,FileImage,GitFork,MapPin,CornerDownLeft,Grid2X2,Pipette,
-  ZoomIn,ZoomOut,BringToFront,SendToBack,SlidersHorizontal,Link2,Unlink2,MoveHorizontal
+  ZoomIn,ZoomOut,BringToFront,SendToBack,SlidersHorizontal,Link2,Unlink2,MoveHorizontal,
+  Repeat,Ruler,TriangleRight,ArrowUpDown,Footprints,LayoutList,BoxSelect,AlignCenterHorizontal,AlignCenterVertical,
+  AlignHorizontalDistributeCenter,Merge
 } from 'lucide'
 import {esc,sign,stopSymbol} from './render.ts'
 import {disc} from './vehicles.ts'
@@ -22,7 +24,9 @@ const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,m
   back:ArrowLeft,focus:Focus,locate:LocateFixed,ring:Circle,click:MousePointerClick,image:FileImage,branch:GitFork,
   pin:MapPin,enter:CornerDownLeft,squares:Grid2X2,pipette:Pipette,
   'zoom-in':ZoomIn,'zoom-out':ZoomOut,'to-front':BringToFront,'to-back':SendToBack,sliders:SlidersHorizontal,
-  link:Link2,unlink:Unlink2,extend:MoveHorizontal}
+  link:Link2,unlink:Unlink2,extend:MoveHorizontal,loop:Repeat,straighten:Ruler,angles:TriangleRight,swap:ArrowUpDown,
+  transfer:Footprints,legend:LayoutList,select:BoxSelect,'align-h':AlignCenterHorizontal,'align-v':AlignCenterVertical,
+  distribute:AlignHorizontalDistributeCenter,merge:Merge}
 export function icon(name:string,size=18){
   if(name==='saved')return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 19a7 7 0 1 1 7.8-10.1A5.1 5.1 0 1 1 17 19H7.5Z"/><path d="m8.5 12.7 2.3 2.3 4.5-4.6"/></svg>`
   if(name==='strip')return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 12H9M15 12h3"/><circle cx="3.5" cy="12" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="20.5" cy="12" r="2.5"/></svg>`
@@ -44,38 +48,46 @@ export const header=(p:Project,undo:boolean,redo:boolean,saved:boolean,bar:strin
  ${bar}
  <div class="hRight">${btn('undo','undo','Undo  Ctrl Z','',undo?'':'disabled',18)}${btn('redo','redo','Redo  Ctrl Shift Z','',redo?'':'disabled',18)}
  ${sep}<button data-act="export" class="button primary">${icon('download',17)}<span>Export</span></button></div>`
-// Map tools shown in the bar when nothing is selected. Routes and zones start from + in the sidebar, or L and P.
-export const barTools:Exclude<Tool,'terrain'>[]=['pointer','stop','text','landmark','erase']
+// Map tools shown in the bar when nothing is selected: select, then lines and areas, then points, then the eraser.
+export const barTools:Exclude<Tool,'terrain'>[]=['pointer','line','zone','stop','text','landmark','erase']
+const groupStarts=new Set<Tool>(['line','stop','erase'])
 // One labeled bar action. The label hides on narrow screens, where the tooltip carries it.
 export const action=(act:string,ic:string,label:string,o:{key?:string,cls?:string,extra?:string}={})=>
   `<button type="button" class="tb ${o.cls||''}" data-act="${act}" data-tip="${esc(label+(o.key?'  '+o.key:''))}" aria-label="${esc(label)}" ${o.extra||''}>${icon(ic,17)}<span class="lbl">${esc(label)}</span>${o.key?`<kbd>${esc(o.key)}</kbd>`:''}</button>`
 export const badge=(r:Route)=>`<span class="badge" style="background:${r.color};color:${textColor(r.color)};font-size:${r.code.length>2?12:17}px">${esc(r.code)}</span>`
 export const toggle=(act:string,label:string,checked:boolean)=>`<button type="button" class="switch" role="switch" aria-label="${esc(label)}" aria-checked="${checked}" data-act="${act}"></button>`
 export const options=(choices:string[],current:string)=>choices.map(c=>`<option ${c===current?'selected':''}>${esc(c)}</option>`).join('')
-export const toolRow=(t:Tool)=>barTools.map(key=>{const [name,k]=tools[key];return (key==='erase'?sep:'')+btn('tool-'+key,key,name+'  '+k,t===key?'chosen':'',`aria-pressed="${t===key}"`,19)}).join('')
+export const toolRow=(t:Tool)=>barTools.map(key=>{const [name,k]=tools[key];return (groupStarts.has(key)?sep:'')+btn('tool-'+key,key,name+'  '+k,t===key?'chosen':'',`aria-pressed="${t===key}"`,19)}).join('')
+// Route view layout as a segmented control: each option is a tiny drawing of the route in that shape.
+const layoutShapes:[Settings['layout'],string,string][]=[
+  ['drawn','As drawn','<path d="M3 17H10Q13 17 13 14V9Q13 6 16 6H25"/><circle cx="3" cy="17" r="2"/><circle cx="13" cy="11.5" r="2"/><circle cx="25" cy="6" r="2"/>'],
+  ['horizontal','Horizontal','<path d="M3 11.5H25"/><circle cx="3" cy="11.5" r="2"/><circle cx="14" cy="11.5" r="2"/><circle cx="25" cy="11.5" r="2"/>'],
+  ['vertical','Vertical','<path d="M14 2V21"/><circle cx="14" cy="2.5" r="2"/><circle cx="14" cy="11.5" r="2"/><circle cx="14" cy="20.5" r="2"/>']]
+const layoutPicker=(layout:Settings['layout'],color:string)=>`<div class="segmented" role="radiogroup" aria-labelledby="layoutLabel">${layoutShapes.map(([value,name,art])=>
+  `<label class="${layout===value?'on':''}"><input type="radio" name="layout" value="${value}" ${layout===value?'checked':''}><svg width="28" height="23" viewBox="0 0 28 23" aria-hidden="true" fill="white" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${art}</svg>${name}</label>`).join('')}</div>`
 export function side(p:Project,v:Settings,selected:string){
   const single=v.view==='route'
   function row(source:Route|Zone){
     const r='code' in source?{...source,color:lineColor(p,source)}:source
     const route='code' in r
     const type=route?'route':'zone'
-    const count=route?countStops(p,r):0
     return `<div class="entry ${r.visible?'':'muted'} ${selected===r.id?'active':''}" data-id="${r.id}">
       <button data-act="${type}-edit" class="entryMain" aria-label="Edit ${esc(r.name)}">
       ${route?badge(r):`<span class="swatch" style="background:${r.color}20;border-color:${r.color}"></span>`}
-      <span class="entryText"><strong>${esc(r.name)}</strong><small>${route?`${vehicleIcon(r.mode,r.color,16)}${esc(r.mode)}<b>·</b>${count} stop${count===1?'':'s'}`:esc(r.type)}</small></span></button>
+      <span class="entryText"><strong>${esc(r.name)}</strong><small>${route?`${vehicleIcon(r.mode,r.color,16)}${esc(r.mode)}`:esc(r.type)}</small></span></button>
       ${btn(type+'-eye',r.visible?'eye':'hide',(r.visible?'Hide ':'Show ')+r.name,'tiny')}
       ${btn(type+'-more','right',r.name+' options','tiny','',17)}
     </div>`
   }
   const original=p.routes.find(r=>r.id===v.routeId)
   const r=original&&{...original,color:lineColor(p,original)}
-  const net=`<div class="section"><h2>Routes <span class="count">${p.routes.length}</span>${btn('add-route','add','Add route','add','',19)}</h2>
-  ${p.routes.map(row).join('')||'<button class="empty" data-act="add-route">Draw your first route</button>'}</div>
-  <div class="section"><h2>Service zones <span class="count">${p.zones.length}</span>${btn('add-zone','add','Add service zone','add','',19)}</h2>
-  ${p.zones.map(row).join('')}</div>`
+  // Routes and zones are drawn from the bar's tools. An empty list starts the same tool.
+  const net=`<div class="section"><h2>Routes</h2>
+  ${p.routes.map(row).join('')||`<button class="empty" data-act="tool-line">${icon('line',17)}Draw your first route</button>`}</div>
+  <div class="section"><h2>Service zones</h2>
+  ${p.zones.map(row).join('')||`<button class="empty" data-act="tool-zone">${icon('zone',17)}Draw your first zone</button>`}</div>`
   const route=r?`<div class="section single"><h2>Route</h2><label class="pick">${badge(r)}<strong>${esc(r.name)}</strong>${icon('down')}<select aria-label="Choose route" id="pickRoute">${p.routes.map(k=>`<option value="${k.id}" ${k.id===r.id?'selected':''}>${esc(k.code)} · ${esc(k.name)}</option>`).join('')}</select></label>
-  <div class="layout"><label>Layout</label><select id="layout"><option value="drawn">As drawn</option><option value="horizontal" ${v.layout==='horizontal'?'selected':''}>Horizontal</option><option value="vertical" ${v.layout==='vertical'?'selected':''}>Vertical</option></select>
+  <div class="layout"><span class="fieldlabel" id="layoutLabel">Layout</span>${layoutPicker(v.layout,r.color)}
   ${(['sx','sy'] as const).map((axis,i)=>`<label>${i?'Height':'Width'}<output id="${axis}Out">${Math.round(v[axis]*100)}%</output></label><input type="range" min="20" max="200" step="5" value="${v[axis]*100}" id="${axis}">`).join('')}
   <button data-act="reset-scale" class="link">${icon('reset',15)} Reset scale</button></div></div>
   <div class="section"><h2>Stops <span class="count">${countStops(p,r)}</span></h2>${r.stops.map(id=>p.stops.find(s=>s.id===id)!).filter(s=>serves(r,s)).map(s=>`<button class="liststop" data-id="${s.id}" data-act="show-stop" style="--line:${r.color}"><i></i>${esc(s.name)}</button>`).join('')}</div>`:''
@@ -93,6 +105,7 @@ export function routeForm(r:Route,theme:MapTheme){
     <p class="hint" id="codeHint">${codeHint(!!r.autoCode)}</p>
     ${colors('Line color',r.color,theme)}
     <label class="checkline"><input type="checkbox" name="show" ${r.hideCode?'':'checked'}>Show route badges</label>
+    <label class="checkline"><input type="checkbox" name="loop" ${r.loop?'checked':''}>Loop: run from the last stop back to the first</label>
     <hr>
     <div class="row equal"><label><span class="mode-label">Mode${vehicleIcon(r.mode,r.color)}</span><select name="mode">${options(modes,r.mode)}</select></label>${field('Frequency (min)','frequency',r.frequency,9,'type="number" min="1" max="1440"')}</div>
     <label>Days of service</label><div class="days">${week.map(day=>`<label><input type="checkbox" name="days" value="${day}" ${r.days.includes(day)?'checked':''}><span>${day}</span></label>`).join('')}</div>`
@@ -119,7 +132,7 @@ export function inspectorForm(title:string,body:string,submit:string,id?:string,
       <button type="submit" class="button primary">${icon('check',17)}${esc(submit)}</button>
     </div>`
 }
-export const zoneForm=(z:Zone,theme:MapTheme)=>field('Zone name','name',z.name)+`<label>Service type<select name="type">${options(['On-demand','Microtransit','Paratransit','Fare zone','Other'],z.type)}</select></label>`+colors('Zone color',z.color,theme)
+export const zoneForm=(z:Zone,theme:MapTheme)=>field('Zone name','name',z.name)+`<label>Service type<select name="type">${options(['Microtransit','Paratransit','Fare zone','Other'],z.type)}</select></label>`+colors('Zone color',z.color,theme)
 export function typeForm(n:Lettering,size:number){
   return `<div class="row typeRow">${field('Size','size',String(n.size||size),3,'type="number" min="8" max="96"')}
   <label>Font<select name="font">${options(['Map default',...Object.keys(fonts)],n.font||'Map default')}</select></label></div>
@@ -158,11 +171,12 @@ export function modePanel(p:Project,active:string){
 }
 export function styleCards(p:Project){
   const style=themeFor(p)
-  const controls=`<div class="setting">${icon('moon')}Dark map${toggle('dark','Dark map',!!p.dark)}</div>
-   <p class="hint">${p.darkUI===undefined?'The editor follows the dark map. Change it under View, lower right.':'The editor theme is set separately under View, lower right.'}</p>
+  const controls=`<div class="setting">${icon('moon')}Dark mode${toggle('dark','Dark mode',!!p.dark)}</div>
+   <p class="hint">Applies to the map, its exports and the editor.</p>
    <div class="fieldlabel">Show on map</div>
    <div class="setting">${icon('text')}Stop and zone labels${toggle('labels','Stop and zone labels',p.labels)}</div>
    <div class="setting">${icon('line')}Route badges${toggle('codes','Route badges',p.codes)}</div>
+   <div class="setting">${icon('legend')}Legend${toggle('legend','Legend',!!p.legend?.on)}</div>
    <button type="button" class="mode-nav" data-act="mode-styles">${icon('layers',17)}Style by mode${icon('right',16)}</button>
    <details class="customize"><summary>${icon('settings',17)}Customize style</summary>
      <div class="row">${colorField('Paper','paper',style.paper)}${colorField('Text','ink',style.ink)}</div>
@@ -186,6 +200,7 @@ export function styleCards(p:Project){
 }
 export const help=`<div class="shortcuts">${Object.values(tools).map(([name,key])=>`<div>${name}<kbd>${key}</kbd></div>`).join('')}
 <div>Pan with any tool<kbd>Space + drag</kbd></div><div>Zoom<kbd>Scroll</kbd></div><div>Fit map<kbd>0</kbd></div><div>Finish drawing<kbd>Enter</kbd></div><div>Exit tool<kbd>Esc</kbd></div>
-<div>Draw a bend<kbd>Alt + click</kbd></div><div>Flip the bend<kbd>Shift</kbd></div><div>Undo / redo<kbd>Ctrl Z / Ctrl Y</kbd></div>
+<div>Draw a bend<kbd>${/Mac|iPhone|iPad/.test(navigator.platform)?'Cmd':'Ctrl'} or Alt + click</kbd></div><div>Flip the bend<kbd>Shift</kbd></div><div>Draw a route freehand<kbd>Drag</kbd></div><div>Undo / redo<kbd>Ctrl Z / Ctrl Y</kbd></div>
+<div>Select several items<kbd>Shift + click</kbd></div><div>Select an area<kbd>Shift + drag</kbd></div>
 <div>Item and map actions<kbd>Right-click</kbd></div><div>Actions for the selection<kbd>Shift F10</kbd></div><div>Save on this device<kbd>Ctrl S</kbd></div></div>
 <p>The bar at the top changes with the selection: select a route, stop, zone or label to see its actions there. Drag empty space to pan. Drag a segment with Bend route to shape it. Select a label and drag its corner to resize. Right-click, or press and hold on touch screens, for actions on an item or the map.</p>`

@@ -1,0 +1,74 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {blank,pt,corridorDemo,isProject,newRoute,stopAt,removeStop,swapKey} from '../src/model.ts'
+import {layout} from '../src/geometry.ts'
+import {pointKey} from '../src/corridors.ts'
+import {straighten,rayPoint} from '../src/straighten.ts'
+const settings={view:'network' as const,routeId:'',layout:'drawn' as const,sx:1,sy:1}
+function line(points:[number,number,boolean?][]){
+  const p=blank('Test'),r=newRoute(0)
+  p.stops=points.map(([x,y,bend])=>({...stopAt(pt(x,y),'S'),...bend?{bend:true}:{}}))
+  r.stops=p.stops.map(s=>s.id)
+  p.routes.push(r)
+  return {p,r}
+}
+test('45° lock snaps to the nearest ray on the grid',()=>{
+  assert.deepEqual(rayPoint(pt(0,0),pt(100,10),24),pt(96,0))
+  assert.deepEqual(rayPoint(pt(0,0),pt(70,80),24),pt(72,72))
+  assert.deepEqual(rayPoint(pt(24,24),pt(20,-55),24),pt(24,-48))
+  assert.deepEqual(rayPoint(pt(0,0),pt(-50,52),0),pt(-51,51))
+})
+test('straighten removes small jogs and keeps deliberate elbows',()=>{
+  const {p,r}=line([[0,0],[240,24],[480,24],[720,264]])
+  // Each stop aligns to the one before it, so the jog does not move down the line.
+  assert.equal(straighten(p,r,24),3)
+  assert.deepEqual(p.stops.map(s=>[s.x,s.y]),[[0,0],[240,0],[480,0],[744,264]])
+  assert.equal(straighten(p,r,24),0)
+  const wide=line([[0,0],[240,120]])
+  assert.equal(straighten(wide.p,wide.r,24),0)
+})
+test('straighten keeps shared stops and drops redundant bends',()=>{
+  const {p,r}=line([[0,0],[120,0,true],[240,0],[264,120]])
+  const other=newRoute(1);other.stops=[p.stops[3].id];p.routes.push(other)
+  straighten(p,r,24)
+  assert.equal(r.stops.length,3)
+  assert.equal(p.stops.length,3)
+  assert.deepEqual([p.stops[2].x,p.stops[2].y],[264,120])
+})
+test('a loop closes back to its first stop with one badge',()=>{
+  const {p,r}=line([[0,0],[240,0],[240,240]])
+  r.loop=true
+  const d=layout(p,settings)
+  const track=d.tracks.get(r.id)!
+  assert.ok(length({x:track[0].x-track.at(-1)!.x,y:track[0].y-track.at(-1)!.y})<1e-9)
+  assert.equal(d.segments.get(r.id)!.at(-1)!.index,3)
+  assert.equal(length(d.offsets.get(r.id)![1]),0)
+  assert.ok(isProject(JSON.parse(JSON.stringify(p))))
+  const strip=layout(p,{...settings,view:'route',routeId:r.id,layout:'horizontal'})
+  assert.equal(strip.stops.size,4)
+})
+const length=(q:{x:number,y:number})=>Math.hypot(q.x,q.y)
+test('a lane swap trades places consistently through the bundle',()=>{
+  const p=corridorDemo()
+  const union=p.stops.find(s=>s.name==='Union')!
+  const before=layout(p,settings).bands.get(pointKey(union))!
+  const [a,,c]=before.ids
+  p.laneSwaps=[swapKey(a,c)]
+  const after=layout(p,settings)
+  const band=after.bands.get(pointKey(union))!
+  assert.equal(band.ids.indexOf(a),before.ids.indexOf(c))
+  assert.equal(band.ids.indexOf(c),before.ids.indexOf(a))
+  // Every shared span orders the swapped pair the same way relative to each other.
+  const sides=new Set<number>()
+  for(const b of after.bands.values())if(b.ids.includes(a)&&b.ids.includes(c))sides.add(Math.sign(b.offsets.get(a)!-b.offsets.get(c)!)*Math.sign(b.axis.x+b.axis.y))
+  assert.equal(sides.size,1)
+})
+test('transfers are validated and follow deleted stops',()=>{
+  const {p}=line([[0,0],[240,0],[240,240]])
+  p.transfers=[[p.stops[0].id,p.stops[2].id]]
+  assert.ok(isProject(p))
+  removeStop(p,p.stops[2].id)
+  assert.deepEqual(p.transfers,[])
+  p.transfers=[[p.stops[0].id,'missing']]
+  assert.equal(isProject(p),false)
+})

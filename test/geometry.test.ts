@@ -116,6 +116,18 @@ test('shared lane order follows approaching branches regardless of creation orde
   assert.equal(one.runs.get(order[2])!.length,1)
   assert.equal(one.passes.has(market.id),false)
 })
+test('a route that skips a shared station takes an outer lane',()=>{
+  for(const middle of [1,2]){
+    const p=blank('Express')
+    p.stops=[0,96,192].map(x=>stopAt(pt(x),String(x)))
+    p.routes=[0,1,2,3].map(i=>({...newRoute(i),stops:p.stops.map(s=>s.id)}))
+    setService(p.routes[middle],p.stops[1].id,false)
+    const d=layout(p,settings)
+    const ids=d.bands.get('96000,0')!.ids
+    const at=ids.indexOf(p.routes[middle].id)
+    assert.ok(at===0||at===ids.length-1)
+  }
+})
 test('styles preserve explicit colors, accept old saves and validate fonts, icons and service',()=>{
   const p=sample(),r=p.routes[0]
   assert.ok(isProject(p))
