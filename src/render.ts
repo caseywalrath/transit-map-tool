@@ -63,24 +63,28 @@ function serviceCodes(s:Stop,d:Drawing,served:Set<string>,pos:XY,anchor:string){
   }).join('')
   return `<g ${data('label',s.id)} transform="${at(pos)}">${marks}</g>`
 }
-// On a rounded corner the center of each stripe is slightly inside its vertex.
+// On a rounded corner the center of each stripe is slightly inside its vertex,
+// and the stripe there runs along the corner's bisector.
 function lanePoint(d:Drawing,id:string,stop:XY,band:Band,radius:number){
   const expected=plus(stop,scale(normal(band.axis),laneOffset(band,id)))
-  let best=Infinity,at=expected,axis=band.axis
+  let best=Infinity,at=expected,axis=band.axis,sharp=false
   for(const {points} of d.runs.get(id)||[]){
     for(let i=0;i<points.length;i++){
       const v=points[i],dist=length(minus(expected,v))
       if(dist>=best)continue
-      best=dist;at=v;axis=band.axis
+      if(dist>20)continue
+      best=dist;at=v;axis=band.axis;sharp=false
       if(!i||i===points.length-1)continue
       const a=minus(points[i-1],v),b=minus(points[i+1],v)
       const r=Math.min(radius,length(a)/2,length(b)/2)
       at=plus(v,scale(plus(unit(a),unit(b)),r*.25))
       axis=minus(unit(b),unit(a))
+      sharp=r<.5&&Math.abs(cross(unit(a),unit(b)))>.01
     }
   }
-  return {at:minus(at,stop),axis:unit(axis)}
+  return {at:minus(at,stop),axis:unit(axis),sharp}
 }
+const cross=(a:XY,b:XY)=>a.x*b.y-a.y*b.x
 const angle=(q:XY)=>Math.atan2(q.y,q.x)*180/Math.PI
 // One capsule spans the serving lanes. Lanes outside it stay continuous, and a
 // lane inside it that skips the stop is drawn across the capsule, breaking its
@@ -116,20 +120,32 @@ function station(d:Drawing,s:Stop,style:Theme,multi:boolean,band:Band|undefined,
   if(partial&&band.ids.some(id=>served.has(id)))return partialStation(d,s,style,band,served)
 
   if(multi&&shared){
-    const height=Math.max(18,band.total+3)
-    return `<rect transform="rotate(${rotation(band)})" x="-7.5" y="${-height/2}" width="15" height="${height}" rx="${style.stop==='square'?2:7.5}" stroke="${ink}" stroke-width="3" fill="${style.dark?style.paper:'white'}"/><circle r="3.5" fill="${ink}"/>`
+    // Span the outer lanes where they are drawn, which on a rounded corner is
+    // inside the stop's vertex and wider than a straight band.
+    const a=lanePoint(d,band.ids[0],s,band,style.radius),b=lanePoint(d,band.ids.at(-1)!,s,band,style.radius)
+    const across=minus(b.at,a.at),centre=scale(plus(a.at,b.at),.5)
+    const edges=(band.widths.get(band.ids[0])!+band.widths.get(band.ids.at(-1)!)!)/2
+    const height=Math.max(18,length(across)+edges+3)
+    const rot=length(across)>.01?angle(across)-90:angle(a.axis)
+    return `<g transform="translate(${coord(centre)}) rotate(${rot})"><rect x="-7.5" y="${-height/2}" width="15" height="${height}" rx="${style.stop==='square'?2:7.5}" stroke="${ink}" stroke-width="3" fill="${style.dark?style.paper:'white'}"/><circle r="3.5" fill="${ink}"/></g>`
   }
-  if(!multi)return stopSymbol(style,color,d.styles.get([...served][0])?.stop,band)
+  if(!multi){
+    // Sit on the drawn line and follow its direction, including round corners.
+    const id=[...served][0]
+    const lane=band&&id&&band.ids.includes(id)?lanePoint(d,id,s,band,style.radius):undefined
+    const mark=stopSymbol(style,color,d.styles.get(id)?.stop,lane?lane.sharp&&style.stop==='square'?0:angle(lane.axis):rotation(band))
+    return lane&&length(lane.at)>.01?`<g transform="translate(${coord(lane.at)})">${mark}</g>`:mark
+  }
   if(style.stop==='disc')return `<circle r="10" fill="${style.dark?style.paper:'white'}" stroke="${ink}" stroke-width="3"/>`
   const shape=style.stop==='square'?'rect x="-10.5" y="-10.5" width="21" height="21" rx="2"':'circle r="10.5"'
   return `<${shape} fill="${style.dark?style.paper:'white'}" stroke="${ink}" stroke-width="3.4"/><circle r="4.1" fill="${ink}"/>`
 }
-export function stopSymbol(style:Theme,color:string,percent=100,band?:Band){
+export function stopSymbol(style:Theme,color:string,percent=100,turn=0){
   const shape=style.stop==='square'?'rect x="-6.8" y="-6.8" width="13.6" height="13.6" rx="2"':'circle r="6.8"'
-  const mark=style.stop==='tick'?`<path transform="rotate(${rotation(band)})" d="M0 -10V10" stroke="${color}" stroke-width="5"/>`:
+  const mark=style.stop==='tick'?`<path transform="rotate(${turn})" d="M0 -10V10" stroke="${color}" stroke-width="5"/>`:
     style.stop==='disc'?'<circle r="4.5" fill="white"/>':
     `<${shape} fill="${style.dark?style.paper:'white'}" stroke="${style.ink}" stroke-width="2.9"/>`
-  return `<g transform="scale(${percent/100})">${mark}</g>`
+  return `<g transform="scale(${percent/100})${style.stop==='square'&&turn%90?` rotate(${turn})`:''}">${mark}</g>`
 }
 export function artwork(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:string,edit=false,bends=false){
   let zones='',hits='',paths='',stops='',texts='',codes='',handles=''
