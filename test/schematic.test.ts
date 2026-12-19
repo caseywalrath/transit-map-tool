@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {blank,pt,newRoute,stopAt,isProject,sample,corridorDemo,length,minus,type Project} from '../src/model.ts'
-import {crosses,overlaps,compact,warp,straightenNetwork,dropStraightBends} from '../src/schematic.ts'
+import {crosses,overlaps,compact,warp,straightenNetwork,dropStraightBends,gridLayout,chains} from '../src/schematic.ts'
 
 const straight=(a:{x:number,y:number},b:{x:number,y:number})=>{const dx=Math.abs(a.x-b.x),dy=Math.abs(a.y-b.y);return dx<.01||dy<.01||Math.abs(dx-dy)<.01}
 function edges(p:Project){
@@ -78,5 +78,52 @@ test('the demos straighten without collisions or broken projects',()=>{
     if(zone)assert.equal(p.zones[0].points.length,zone)
     const crooked=edges(p).filter(([a,b])=>!straight(a,b)).length
     assert.ok(crooked<=2,`${p.name}: ${crooked} crooked edges`)
+  }
+})
+
+const stationsOf=(p:Project,i:number)=>p.routes[i].stops.filter(id=>!p.stops.find(s=>s.id===id)!.bend)
+test('gridLayout routes every chain straight or 45°, keeping stations and their order',()=>{
+  const p=jagged()
+  const before=p.routes.map((_,i)=>stationsOf(p,i))
+  const r=gridLayout(p)
+  assert.equal(r.failed,0)
+  for(const [a,b] of edges(p))assert.ok(straight(a,b),`edge ${a.x},${a.y} → ${b.x},${b.y}`)
+  assert.deepEqual(p.routes.map((_,i)=>stationsOf(p,i)),before)
+  assert.ok(!coincident(p))
+  assert.ok(isProject(p))
+})
+test('gridLayout spaces stations at least two grid steps apart where there is room',()=>{
+  const p=jagged()
+  gridLayout(p)
+  const all=new Map(p.stops.map(s=>[s.id,s]))
+  for(let i=0;i<2;i++){
+    const ids=stationsOf(p,i)
+    for(let j=1;j<ids.length;j++){
+      const a=all.get(ids[j-1])!,b=all.get(ids[j])!
+      assert.ok(Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))>=2*p.grid)
+    }
+  }
+})
+test('chains split a loop so every chain joins two different stops',()=>{
+  const p=blank('L'),r=newRoute(0)
+  p.stops=[[0,0],[100,0],[100,100],[0,100]].map(([x,y],i)=>stopAt(pt(x,y),'S'+i))
+  r.stops=p.stops.map(s=>s.id);r.loop=true;p.routes.push(r)
+  const {chains:list}=chains(p)
+  assert.ok(list.length>=2)
+  assert.ok(list.every(c=>c.from!==c.to))
+  const q=structuredClone(p)
+  assert.equal(gridLayout(q).failed,0)
+  assert.ok(edges(q).every(([a,b])=>straight(a,b)))
+})
+test('the demos lay out on the grid without failures',()=>{
+  for(const p of [sample(),corridorDemo()]){
+    const stations=p.stops.filter(s=>!s.bend).length,zone=p.zones[0]?.points.length
+    const r=gridLayout(p)
+    assert.equal(r.failed,0,p.name)
+    assert.ok(edges(p).every(([a,b])=>straight(a,b)),p.name)
+    assert.equal(p.stops.filter(s=>!s.bend).length,stations)
+    assert.ok(!coincident(p))
+    assert.ok(isProject(p))
+    if(zone)assert.equal(p.zones[0].points.length,zone)
   }
 })

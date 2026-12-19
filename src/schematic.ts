@@ -1,4 +1,4 @@
-import {type Project,type XY,type Stop,pt,plus,minus,scale,length,mean,removeStop} from './model.ts'
+import {type Project,type XY,type Stop,pt,plus,minus,scale,length,mean,removeStop,stopAt} from './model.ts'
 import {path,nearest} from './geometry.ts'
 import {network} from './simplify.ts'
 
@@ -283,3 +283,299 @@ export function straightenNetwork(p:Project,opts:StraightenOptions={}){
   const removed=dropStraightBends(p)
   return {moved,removed,refined}
 }
+
+// ── Schematic layout on an octilinear grid graph ─────────────────────────────
+// After Bast, Brosi and Storandt, "Metro maps on octilinear grid graphs" (2020).
+// The network is reduced to structural stops (terminals and junctions) and the
+// chains of stations between them. Each chain is routed, busiest first, as a
+// cheapest path through a coarse grid whose hops run in the eight directions:
+// every hop costs one, a bend costs by its angle (none sharper than 90°), and
+// moving a structural stop away from where it is costs by distance. Used grid
+// edges, path interiors, the exits used at each stop and crossing diagonals are
+// closed to later chains. Stations then spread evenly along their chain's path.
+
+type Chain={from:string,to:string,inner:string[],via?:string[]}
+// Chains between structural stops. A chain that would return to its own start
+// gets its middle station made structural, so every chain joins two stops.
+export function chains(p:Project){
+  const {adj,structural}=network(p)
+  const all=new Map(p.stops.map(s=>[s.id,s]))
+  for(;;){
+    const out:Chain[]=[],seen=new Set<string>()
+    let split=''
+    for(const u of structural){
+      if(!adj.has(u))continue
+      for(const first of adj.get(u)!){
+        if(seen.has(u+'>'+first))continue
+        const inner:string[]=[]
+        let prev=u,at=first
+        while(!structural.has(at)){
+          inner.push(at)
+          const next=[...adj.get(at)!].find(n=>n!==prev)!
+          prev=at;at=next
+        }
+        seen.add(u+'>'+first);seen.add(at+'>'+(inner.length?inner[inner.length-1]:u))
+        if(at===u){
+          const stations=inner.filter(id=>!all.get(id)!.bend)
+          split=(stations.length?stations:inner)[Math.floor((stations.length?stations:inner).length/2)]
+          break
+        }
+        out.push({from:u,to:at,inner})
+      }
+      if(split)break
+    }
+    if(!split)return {chains:out,structural}
+    structural.add(split)
+  }
+}
+
+export type GridOptions={compact?:boolean,spacing?:number,cell?:number,room?:number}
+export function gridLayout(p:Project,opts:GridOptions={}){
+  const grid=p.grid||12,spacing=(opts.spacing??6)*grid,D=(opts.cell??2)*grid
+  if(opts.compact!==false)compact(p,spacing)
+  const all=new Map(p.stops.map(s=>[s.id,s]))
+  const origin=new Map(p.stops.map(s=>[s.id,pt(s.x,s.y)]))
+  const {chains:list,structural}=chains(p)
+  if(!list.length)return {routed:0,failed:0}
+  // Shape points inside chains are dropped: the grid path gives the shape.
+  for(const c of list){c.via=c.inner;c.inner=c.inner.filter(id=>!all.get(id)!.bend)}
+  const weight=new Map<string,number>()
+  for(const r of p.routes){const ids=path(r);for(let i=0;i+1<ids.length;i++){const k=ids[i]+'>'+ids[i+1];weight.set(k,(weight.get(k)||0)+1)}}
+  const chainWeight=(c:Chain)=>{
+    const first=c.inner[0]??c.to
+    return (weight.get(c.from+'>'+first)||0)+(weight.get(first+'>'+c.from)||0)
+  }
+  // The grid covers the network with three cells to spare.
+  const pts=[...structural].map(id=>origin.get(id)!).concat(list.flatMap(c=>c.inner.map(id=>origin.get(id)!)))
+  const minX=Math.min(...pts.map(q=>q.x))-3*D,minY=Math.min(...pts.map(q=>q.y))-3*D
+  const ox=Math.floor(minX/grid)*grid,oy=Math.floor(minY/grid)*grid
+  const W=Math.ceil((Math.max(...pts.map(q=>q.x))+3*D-ox)/D)+1,H=Math.ceil((Math.max(...pts.map(q=>q.y))+3*D-oy)/D)+1
+  const at=(n:number)=>pt(ox+(n%W)*D,oy+Math.floor(n/W)*D)
+  const cellOf=(q:XY)=>clampCell(Math.round((q.x-ox)/D),W)+clampCell(Math.round((q.y-oy)/D),H)*W
+  const step=dirs.map(d=>d.x+d.y*W)
+  const blocked=new Uint8Array(W*H)          // 1: a path runs straight through, 3: a path turns here, 2: a stop sits here
+  const ports=new Uint8Array(W*H)            // directions already leaving each stop
+  const used=new Set<string>()
+  const edgeKey=(a:number,b:number)=>a<b?a+'-'+b:b+'-'+a
+  const placed=new Map<string,number>()
+  const hop=[1,1.15]
+  let turn=[0,1,2.5,Infinity,Infinity],radius=3
+  const candidates=(id:string)=>{
+    if(placed.has(id))return [{n:placed.get(id)!,cost:0}]
+    const q=origin.get(id)!,c=cellOf(q),cx=c%W,cy=Math.floor(c/W),out:{n:number,cost:number}[]=[]
+    for(let dx=-radius;dx<=radius;dx++)for(let dy=-radius;dy<=radius;dy++){
+      const x=cx+dx,y=cy+dy
+      if(x<0||y<0||x>=W||y>=H)continue
+      const n=x+y*W
+      // Keep a free ring around every stop, so each keeps exits for its lines.
+      if(blocked[n]||[-1,0,1].some(ax=>[-1,0,1].some(ay=>{const u=x+ax,v=y+ay;return u>=0&&v>=0&&u<W&&v<H&&blocked[u+v*W]===2})))continue
+      out.push({n,cost:1.5*length(minus(at(n),q))/D})
+    }
+    return out
+  }
+  const cellSteps=D/grid,room=opts.room??3
+  // Search buffers are shared by every chain; a stamp marks the entries this search wrote.
+  const size=W*H*9
+  const best=new Float64Array(size),prev=new Int32Array(size),hops=new Uint16Array(size)
+  const seen=new Uint32Array(size),closed=new Uint32Array(size)
+  let stamp=0
+  const route=(c:Chain)=>{
+    const starts=candidates(c.from),ends=new Map(candidates(c.to).map(e=>[e.n,e.cost]))
+    stamp++
+    const g=(k:number)=>seen[k]===stamp?best[k]:Infinity
+    // A*: every hop costs at least one, so the cell distance to the target area is a lower bound.
+    let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity
+    for(const n of ends.keys()){const x=n%W,y=Math.floor(n/W);x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+    const h=(n:number)=>{const x=n%W,y=Math.floor(n/W);return Math.max(x0-x,x-x1,y0-y,y-y1,0)}
+    // Search only a box around both ends, so a chain with no way through gives up quickly.
+    let bx0=x0,bx1=x1,by0=y0,by1=y1
+    for(const s of starts){const x=s.n%W,y=Math.floor(s.n/W);bx0=Math.min(bx0,x);bx1=Math.max(bx1,x);by0=Math.min(by0,y);by1=Math.max(by1,y)}
+    const pad=Math.max(10,Math.ceil(Math.max(bx1-bx0,by1-by0)/2))
+    bx0-=pad;bx1+=pad;by0-=pad;by1+=pad
+    let budget=300_000
+    // Hops the path needs for its stations to sit two grid steps apart; each one short costs 3.
+    const need=Math.ceil((c.inner.length+1)*2/cellSteps)
+    // States are a grid point and the direction of arrival (8 for "just started").
+    const heap:[number,number][]=[]
+    const push=(cost:number,s:number)=>{heap.push([cost,s]);let i=heap.length-1;while(i&&heap[(i-1)>>1][0]>heap[i][0]){[heap[i],heap[(i-1)>>1]]=[heap[(i-1)>>1],heap[i]];i=(i-1)>>1}}
+    const pop=()=>{const top=heap[0],last=heap.pop()!;if(heap.length){heap[0]=last;let i=0;for(;;){const l=2*i+1,r=l+1;let m=i;if(l<heap.length&&heap[l][0]<heap[m][0])m=l;if(r<heap.length&&heap[r][0]<heap[m][0])m=r;if(m===i)break;[heap[i],heap[m]]=[heap[m],heap[i]];i=m}}return top}
+    const reach=(k:number,cost:number,from:number,n:number)=>{
+      if(cost>=g(k))return
+      seen[k]=stamp;best[k]=cost;prev[k]=from;hops[k]=from<0?0:hops[from]+1
+      push(cost+h(n),k)
+    }
+    for(const s of starts)reach(s.n*9+8,s.cost,-1,s.n)
+    let goal=-1
+    while(heap.length){
+      const [,k]=pop()
+      if(closed[k]===stamp)continue
+      closed[k]=stamp
+      const cost=best[k]
+      const n=Math.floor(k/9),din=k%9
+      if(din!==8&&ends.has(n)){goal=k;break}
+      if(--budget<0)break
+      const x=n%W,y=Math.floor(n/W)
+      for(let d=0;d<8;d++){
+        // Lines may cross only where both run straight: a crossing never looks like a junction.
+        if(blocked[n]===1&&din!==8&&d!==din)continue
+        const nx=x+dirs[d].x,ny=y+dirs[d].y
+        if(nx<0||ny<0||nx>=W||ny>=H||nx<bx0||nx>bx1||ny<by0||ny>by1)continue
+        const m=n+step[d]
+        if(din===8&&ports[n]&(1<<d))continue
+        if(used.has(edgeKey(n,m)))continue
+        if(d%2&&used.has(edgeKey(x+dirs[d].x+y*W,x+(y+dirs[d].y)*W)))continue
+        const target=ends.has(m)
+        if(!target&&(blocked[m]===2||blocked[m]===3))continue
+        if(target&&placed.has(c.to)&&ports[m]&(1<<((d+4)%8)))continue
+        const t=din===8?0:turn[turnBetween(din,d)]
+        if(t===Infinity)continue
+        let next=cost+hop[d%2]+t+(!target&&blocked[m]===1?4:0)
+        if(target)next+=ends.get(m)!+room*Math.max(0,need-hops[k]-1)
+        reach(m*9+d,next,k,m)
+      }
+    }
+    if(goal<0)return
+    const cells:number[]=[]
+    for(let k=goal;k>=0;k=prev[k])cells.push(Math.floor(k/9))
+    cells.reverse()
+    return cells
+  }
+  const paths=new Map<Chain,number[]>(),visits=new Uint8Array(W*H)
+  let failed=0
+  // Grow the layout outward: close loops between placed stops first, while
+  // there is room, then extend from placed stops, busiest chains first.
+  const left=new Set(list)
+  const next=()=>{
+    let pick:Chain|undefined,rank=-1
+    for(const c of left){
+      const r=(placed.has(c.from)?1:0)+(placed.has(c.to)?1:0)
+      const better=r>rank||r===rank&&(chainWeight(c)>chainWeight(pick!)||chainWeight(c)===chainWeight(pick!)&&c.inner.length>pick!.inner.length)
+      if(better){pick=c;rank=r}
+    }
+    left.delete(pick!)
+    return pick!
+  }
+  while(left.size){
+    const c=next()
+    if(c.from===c.to){failed++;continue}
+    let cells=route(c)
+    if(!cells){
+      // Retry once with a wider search for unplaced stops and costly 135° turns.
+      turn=[0,1,2.5,8,Infinity];radius=5
+      cells=route(c)
+      turn=[0,1,2.5,Infinity,Infinity];radius=3
+    }
+    if(!cells){failed++;continue}
+    const first=cells[0],last=cells[cells.length-1]
+    placed.set(c.from,first);placed.set(c.to,last)
+    blocked[first]=blocked[last]=2
+    for(let i=1;i+1<cells.length;i++){
+      const n=cells[i]
+      if(cells[i]-cells[i-1]!==cells[i+1]-cells[i])blocked[n]=3
+      else if(!blocked[n])blocked[n]=1
+    }
+    for(let i=0;i+1<cells.length;i++){
+      const a=cells[i],b=cells[i+1],d=step.indexOf(b-a)
+      used.add(edgeKey(a,b))
+      if(i===0)ports[a]|=1<<d
+      if(i===cells.length-2)ports[b]|=1<<((d+4)%8)
+    }
+    for(const n of cells)visits[n]++
+    paths.set(c,cells)
+  }
+  // Stops the grid could not route keep their place, on the nearest free point.
+  for(const id of structural){
+    if(placed.has(id)||!origin.has(id))continue
+    const c=candidates(id).sort((a,b)=>a.cost-b.cost)[0]
+    const n=c?c.n:cellOf(origin.get(id)!)
+    placed.set(id,n);blocked[n]=2
+  }
+  for(const [id,n] of placed)Object.assign(all.get(id)!,at(n))
+  // Lay each chain's stations along its path, on whole grid steps where there is room.
+  const replace=new Map<string,string[]>()   // "from>firstInner" → new inner ids in that direction
+  const removeIds=new Set<string>()
+  for(const c of list){
+    const original=c.via!
+    const cells=paths.get(c)
+    let line:XY[]
+    if(cells){
+      // Merge straight runs into segments.
+      const corners=[at(cells[0])]
+      for(let i=1;i+1<cells.length;i++){
+        if(cells[i]-cells[i-1]!==cells[i+1]-cells[i])corners.push(at(cells[i]))
+      }
+      corners.push(at(cells[cells.length-1]))
+      line=corners
+    }else line=[pt(all.get(c.from)!.x,all.get(c.from)!.y),pt(all.get(c.to)!.x,all.get(c.to)!.y)]
+    // Steps along each segment (a diagonal step moves one grid cell on both axes).
+    const segSteps=line.slice(1).map((q,i)=>Math.max(Math.abs(q.x-line[i].x),Math.abs(q.y-line[i].y))/grid)
+    const total=segSteps.reduce((a,b)=>a+b,0)
+    const k=c.inner.length
+    const pointAt=(s:number)=>{
+      let rest=s
+      for(let i=0;i<segSteps.length;i++){
+        if(rest<=segSteps[i]||i===segSteps.length-1){
+          const f=segSteps[i]?rest/segSteps[i]:0
+          return pt(line[i].x+(line[i+1].x-line[i].x)*f,line[i].y+(line[i+1].y-line[i].y)*f)
+        }
+        rest-=segSteps[i]
+      }
+      return line[line.length-1]
+    }
+    const roomy=cells&&total>=k+1
+    const stepsAt=c.inner.map((_,j)=>roomy?Math.round((j+1)*total/(k+1)):(j+1)*total/(k+1))
+    if(roomy){
+      // A station on a grid point another line crosses would read as a transfer: step it aside.
+      const crossing=(st:number)=>{const q=pointAt(st),n=cellOf(q);return visits[n]>1&&same(at(n),q)}
+      for(let j=0;j<k;j++){
+        if(j&&stepsAt[j]<=stepsAt[j-1])stepsAt[j]=stepsAt[j-1]+1
+        if(crossing(stepsAt[j]))for(const d of [1,-1,2,-2]){
+          const st=stepsAt[j]+d
+          if(st>0&&st<total&&(!j||st>stepsAt[j-1])&&!crossing(st)){stepsAt[j]=st;break}
+        }
+      }
+    }
+    c.inner.forEach((id,j)=>Object.assign(all.get(id)!,pointAt(stepsAt[j])))
+    // Corners not under a station become shared shape points.
+    const seq:{s:number,id:string}[]=c.inner.map((id,j)=>({s:stepsAt[j],id}))
+    let acc=0
+    for(let i=0;i+1<segSteps.length;i++){
+      acc+=segSteps[i]
+      if(seq.some(e=>Math.abs(e.s-acc)<1e-6))continue
+      const b={...stopAt(line[i+1],''),bend:true}
+      p.stops.push(b);all.set(b.id,b)
+      seq.push({s:acc,id:b.id})
+    }
+    seq.sort((a,b)=>a.s-b.s)
+    const ids=seq.map(e=>e.id)
+    const firstOld=original[0]??c.to,lastOld=original[original.length-1]??c.from
+    replace.set(c.from+'>'+firstOld,ids)
+    replace.set(c.to+'>'+lastOld,[...ids].reverse())
+  }
+  // Rewrite each route through the new chains; old shape points inside chains go.
+  const kept=new Set(list.flatMap(c=>c.inner))
+  for(const r of p.routes){
+    const ids=path(r),out:string[]=[ids[0]]
+    for(let i=0;i+1<ids.length;){
+      const a=ids[i]
+      let j=i+1
+      // Skip to the next structural stop, remembering the first stop after a.
+      const first=ids[j]
+      while(j<ids.length-1&&!structural.has(ids[j]))j++
+      const swap=replace.get(a+'>'+(structural.has(first)&&first===ids[j]?ids[j]:first))
+      if(swap)out.push(...swap)
+      else out.push(...ids.slice(i+1,j).filter(id=>kept.has(id)))
+      out.push(ids[j])
+      i=j
+    }
+    if(path(r).length!==r.stops.length)out.pop()
+    for(const id of r.stops)if(!out.includes(id))removeIds.add(id)
+    r.stops=out
+  }
+  for(const id of removeIds)if(!p.routes.some(r=>r.stops.includes(id)))p.stops=p.stops.filter(s=>s.id!==id)
+  warp(p,origin)
+  let loopy=0
+  for(const [c,cells] of paths){const a=at(cells[0]),b=at(cells[cells.length-1]);if(cells.length-1>2*Math.max(1,Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))/D))loopy++}
+  return {routed:paths.size,failed,loopy}
+}
+const clampCell=(n:number,max:number)=>Math.max(0,Math.min(max-1,n))
