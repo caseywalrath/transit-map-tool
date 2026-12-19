@@ -126,7 +126,7 @@ function draftMenu(p:Project,x:Draft){
     const r=x.obj,n=r.stops.length
     return title(routeBadge(p,r),r.name,'Drawing · '+plural(n,'point'))+sections(
       [entry('finish','check','Done drawing',{hint:'Enter',disabled:!x.ready}),entry('undo','undo','Undo last point',{hint:mod('Z'),disabled:!x.undo})],
-      [entry('next-bend','bend','Next point is a bend',{checked:x.bend,hint:'Alt'})],
+      [entry('next-bend','bend','Next point is a bend',{checked:x.bend,hint:/Mac|iPhone|iPad/.test(navigator.platform)?'⌘ / Alt':'Ctrl / Alt'})],
       [entry('cancel','close','Exit drawing',{hint:'Esc'})])
   }
   const n=x.obj.points.length,zone=x.kind==='zone'

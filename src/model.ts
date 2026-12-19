@@ -95,7 +95,7 @@ export function sample():Project {
     [25,24,'Southport',below],[25,21,'Broad St',pt(16,12)],[25,18,'Stadium'],[29,14,'Broadway',pt(0,-26)],
     [34,14,'Expo Center',below],[37,11,'Academy',right],[37,9,'Eastgate'],[37,6,'College',left],[40,3,'Heights',pt(-17,-12)]
   ],pt(-34,0),pt(0,-34))
-  p.zones.push({id:uid(),name:'Eastside Flex',type:'On-demand',color:'#9060f1',visible:true,
+  p.zones.push({id:uid(),name:'Eastside Flex',type:'Microtransit',color:'#9060f1',visible:true,
     points:[[32,12],[34,12],[36,10],[40,10],[41,11],[41,16],[38,19],[32,19],[31,18],[31,13]].map(([x,y])=>pt(x*24,y*24)),label:pt(0,77)})
   return p
 }

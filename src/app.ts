@@ -48,6 +48,8 @@ let modalSave:(data:FormData)=>void
 type Context={t?:Target,q:XY,x:number,y:number}
 let ctx:Context|undefined,last:Context|undefined,menuAt=0,pressTimer=0
 const mac=/Mac|iPhone|iPad/.test(navigator.platform)
+// Alt, or Ctrl (Cmd on Mac, where Ctrl+click opens the context menu), makes the next click a bend.
+const bendKey=(e:MouseEvent)=>e.altKey||(mac?e.metaKey:e.ctrlKey)
 function toast(message:string){
   $('toast').textContent=message
   clearTimeout(toastTimer)
@@ -157,7 +159,7 @@ function barState():BarState{
     const status=pending?'New route':front?'Extending start':plural(n,'stop')
     return {key:'draw',label:'Drawing a route',accent:color,body:chip(dot(color),r.name,status)+sep+
       action('undo','undo','Undo point',{key:modKey(),extra:!pending&&undo.length?'':'disabled'})+
-      action('next-bend','bend','Bend next',{key:'Alt',cls:nextBend?'on':'',extra:`aria-pressed="${nextBend}"`})+sep+
+      action('next-bend','bend','Bend next',{key:mac?'⌘ / Alt':'Ctrl / Alt',cls:nextBend?'on':'',extra:`aria-pressed="${nextBend}"`})+sep+
       (pending?action('cancel','close','Cancel',{key:'Esc'}):action('finish','check','Done',{key:'↵',cls:'primary'}))}
   }
   if(tool==='bend'){
@@ -422,7 +424,7 @@ function use(t:Tool){
     tool='line';document.body.classList.remove('opened')
     svg.focus({preventScroll:true});render();return
   }
-  if(t==='zone')zoneDraft={id:uid(),color:palette[(4+p.zones.length)%palette.length],name:'Zone '+(p.zones.length+1),type:'On-demand',points:[],visible:true,label:pt()}
+  if(t==='zone')zoneDraft={id:uid(),color:palette[(4+p.zones.length)%palette.length],name:'Zone '+(p.zones.length+1),type:'Microtransit',points:[],visible:true,label:pt()}
   tool=t;render()
 }
 function segmentAt(q:XY,id?:string){
@@ -1451,7 +1453,7 @@ svg.addEventListener('pointermove',e=>{
     pinch=dist;return
   }
   const q=place(e)
-  if(!drag){preview(q,e.shiftKey,e.altKey);return}
+  if(!drag){preview(q,e.shiftKey,bendKey(e));return}
   const delta=minus(client,drag.client)
   if(!drag.moving&&length(delta)<4)return
   const t=drag.target
@@ -1499,7 +1501,7 @@ svg.addEventListener('pointermove',e=>{
     }
     else Object.assign(dragPoint(t)!,loc)
     draw()
-  }else preview(q,e.shiftKey,e.altKey)
+  }else preview(q,e.shiftKey,bendKey(e))
 })
 svg.addEventListener('pointercancel',e=>{clearTimeout(pressTimer);fingers.delete(e.pointerId);drag=undefined})
 svg.addEventListener('pointerleave',()=>{if(!drag)preview()})
@@ -1545,7 +1547,7 @@ svg.addEventListener('pointerup',e=>{
       else if(t?.kind==='badge'){checkpoint();route(t.id)!.hideCode=true;changed()}
       else if(t)remove(t.id)
       break
-    case 'line':case 'stop':placeStop(q,t,nextBend||e.altKey,e.shiftKey);break
+    case 'line':case 'stop':placeStop(q,t,nextBend||bendKey(e),e.shiftKey);break
     case 'terrain':{
       if(!shape)return
       const pts=shape.points,point=shape.snap?snap(q,p.grid):q

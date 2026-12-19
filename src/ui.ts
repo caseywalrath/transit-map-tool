@@ -59,18 +59,17 @@ export function side(p:Project,v:Settings,selected:string){
     const r='code' in source?{...source,color:lineColor(p,source)}:source
     const route='code' in r
     const type=route?'route':'zone'
-    const count=route?countStops(p,r):0
     return `<div class="entry ${r.visible?'':'muted'} ${selected===r.id?'active':''}" data-id="${r.id}">
       <button data-act="${type}-edit" class="entryMain" aria-label="Edit ${esc(r.name)}">
       ${route?badge(r):`<span class="swatch" style="background:${r.color}20;border-color:${r.color}"></span>`}
-      <span class="entryText"><strong>${esc(r.name)}</strong><small>${route?`${vehicleIcon(r.mode,r.color,16)}${esc(r.mode)}<b>·</b>${count} stop${count===1?'':'s'}`:esc(r.type)}</small></span></button>
+      <span class="entryText"><strong>${esc(r.name)}</strong><small>${route?`${vehicleIcon(r.mode,r.color,16)}${esc(r.mode)}`:esc(r.type)}</small></span></button>
       ${btn(type+'-eye',r.visible?'eye':'hide',(r.visible?'Hide ':'Show ')+r.name,'tiny')}
       ${btn(type+'-more','right',r.name+' options','tiny','',17)}
     </div>`
   }
   const original=p.routes.find(r=>r.id===v.routeId)
   const r=original&&{...original,color:lineColor(p,original)}
-  const net=`<div class="section"><h2>Routes <span class="count">${p.routes.length}</span>${btn('add-route','add','Add route','add','',19)}</h2>
+  const net=`<div class="section"><h2>Routes${btn('add-route','add','Add route','add','',19)}</h2>
   ${p.routes.map(row).join('')||'<button class="empty" data-act="add-route">Draw your first route</button>'}</div>
   <div class="section"><h2>Service zones <span class="count">${p.zones.length}</span>${btn('add-zone','add','Add service zone','add','',19)}</h2>
   ${p.zones.map(row).join('')}</div>`
@@ -119,7 +118,7 @@ export function inspectorForm(title:string,body:string,submit:string,id?:string,
       <button type="submit" class="button primary">${icon('check',17)}${esc(submit)}</button>
     </div>`
 }
-export const zoneForm=(z:Zone,theme:MapTheme)=>field('Zone name','name',z.name)+`<label>Service type<select name="type">${options(['On-demand','Microtransit','Paratransit','Fare zone','Other'],z.type)}</select></label>`+colors('Zone color',z.color,theme)
+export const zoneForm=(z:Zone,theme:MapTheme)=>field('Zone name','name',z.name)+`<label>Service type<select name="type">${options(['Microtransit','Paratransit','Fare zone','Other'],z.type)}</select></label>`+colors('Zone color',z.color,theme)
 export function typeForm(n:Lettering,size:number){
   return `<div class="row typeRow">${field('Size','size',String(n.size||size),3,'type="number" min="8" max="96"')}
   <label>Font<select name="font">${options(['Map default',...Object.keys(fonts)],n.font||'Map default')}</select></label></div>
@@ -186,6 +185,6 @@ export function styleCards(p:Project){
 }
 export const help=`<div class="shortcuts">${Object.values(tools).map(([name,key])=>`<div>${name}<kbd>${key}</kbd></div>`).join('')}
 <div>Pan with any tool<kbd>Space + drag</kbd></div><div>Zoom<kbd>Scroll</kbd></div><div>Fit map<kbd>0</kbd></div><div>Finish drawing<kbd>Enter</kbd></div><div>Exit tool<kbd>Esc</kbd></div>
-<div>Draw a bend<kbd>Alt + click</kbd></div><div>Flip the bend<kbd>Shift</kbd></div><div>Undo / redo<kbd>Ctrl Z / Ctrl Y</kbd></div>
+<div>Draw a bend<kbd>${/Mac|iPhone|iPad/.test(navigator.platform)?'Cmd':'Ctrl'} or Alt + click</kbd></div><div>Flip the bend<kbd>Shift</kbd></div><div>Undo / redo<kbd>Ctrl Z / Ctrl Y</kbd></div>
 <div>Item and map actions<kbd>Right-click</kbd></div><div>Actions for the selection<kbd>Shift F10</kbd></div><div>Save on this device<kbd>Ctrl S</kbd></div></div>
 <p>The bar at the top changes with the selection: select a route, stop, zone or label to see its actions there. Drag empty space to pan. Drag a segment with Bend route to shape it. Select a label and drag its corner to resize. Right-click, or press and hold on touch screens, for actions on an item or the map.</p>`
