@@ -2,6 +2,7 @@ import {presets,prepare,canEdit,minimum,insertFeature,feature,harborScenery,type
 import {scenery,drawFeature,vertices} from './scenery.ts'
 import {basePanel,featureForm,slider} from './baseUI.ts'
 import {planStops,simplifyStops} from './simplify.ts'
+import {straightenNetwork} from './schematic.ts'
 import {moving,traffic} from './vehicles.ts'
 import {type Font,type Landmark,type ModeStyle,fonts,modeStyle,dashArray,gridName,gridNames,gridIndex,gridSizes,lineColor,themeFor,chooseStyle} from './styles.ts'
 import {colors,installColorPicker} from './colorPicker.ts'
@@ -1033,12 +1034,16 @@ function simplifyDialog(){
   if(!editable('transit'))return
   modal('Simplify network',`<p>Terminals and junctions stay. Other stops are ranked by timepoints, trips, routes and names, and those below the cut become shape points.</p>
     ${slider('Stop detail','detail',25)}<p class="hint" id="simplifyCount"></p>
-    <label class="checkline"><input type="checkbox" name="thin" checked>Remove shape points that barely change the line</label>`,'Simplify',fd=>{
+    <label class="checkline"><input type="checkbox" name="thin" checked>Remove shape points that barely change the line</label>
+    <label>Lines<select name="lines"><option value="geo">Keep geographic positions</option><option value="straight" selected>Straighten to 45° angles</option></select></label>
+    <p class="hint">Straightening also scales the map to a compact size and moves zones, labels and basemap shapes with the stops. The street map turns off, as it no longer lines up.</p>`,'Simplify',fd=>{
     const before=p.stops.filter(s=>!s.bend).length
     checkpoint()
     const {stations,removed}=simplifyStops(p,Number(fd.get('detail'))/100,fd.has('thin'))
-    changed()
-    toast(before===stations&&!removed?'Nothing to simplify at this detail':`Kept ${stations} of ${before} stops`+(removed?` · removed ${removed} shape points`:''))
+    const lines=String(fd.get('lines'))
+    if(lines!=='geo'){straightenNetwork(p);p.street.on=false}
+    changed();fitMap()
+    toast(`Kept ${stations} of ${before} stops`+(removed?` · removed ${removed} shape points`:'')+(lines!=='geo'?' · lines straightened':''))
   })
   const range=dialog.querySelector<HTMLInputElement>('input[name="detail"]')!
   const update=()=>{

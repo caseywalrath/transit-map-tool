@@ -26,11 +26,13 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `src/app.ts` | Pointer, keyboard and touch handling, contextual header bar, extend handles, context menu actions, sidebar state, selection, history, dialogs and storage |
 | `src/files.ts` | SVG, PNG and JPEG output |
 | `src/simplify.ts` | Network graph, stop scoring and whole-network stop simplification |
+| `src/schematic.ts` | Whole-network straightening: compact scaling, greedy 45° placement, refinement and warping |
 | `src/gtfs.ts` | GTFS and GTFS-Flex ZIP import: stop merging, trip patterns and service areas |
 | `build.mjs` | esbuild browser bundle, licenses and standalone HTML generation |
 | `serve.mjs` | Optional local server for the separate files |
 | `test/geometry.test.ts` | Layout, transfer, validation, route badge and geometry tests |
 | `test/simplify.test.ts` | Stop scoring, detail levels and shape point thinning tests |
+| `test/schematic.test.ts` | Straightening, segment checks, scaling and warping tests |
 | `test/gtfs.test.ts` | GTFS import, stop merging, trip pattern and Flex zone tests |
 
 ## GitHub Pages
@@ -46,6 +48,8 @@ A route's badge follows its name until the badge is edited. The first number in 
 ## Simplify network
 
 Simplify network (project menu) reduces a whole network, typically after a GTFS import, in one undo step. The routes form a graph of stops. Terminals, junctions where routes join or split, and stops a route visits twice are structural and always stay. The other stations are scored: timepoint 2, a name such as Transit Center, Station, Hospital or College 1.5, 1 for each extra route, and up to 1.5 for trips on a log scale. The Stop detail slider keeps that share of them, highest score first, and skips a station closer than twice the typical stop spacing (scaled by the remaining detail) to one already kept. The dialog shows the resulting count as the slider moves. Dropped stations become shape points (bends). With thinning on, Douglas–Peucker then removes shape points from each stretch between stations or junctions; the tolerance is half a grid cell plus up to half the typical stop spacing at low detail. Every route on a shared stretch loses the same points, so shared track stays shared.
+
+Lines set to Straighten to 45° angles then redraws the network (`src/schematic.ts`). The map first scales about its middle so the typical stop spacing is four grid cells. Stops are then placed busiest corridor first: from a placed neighbor, each next stop goes a whole number of grid steps along one of the eight directions, at the spot nearest its real position plus a bend penalty against the line arriving there (0.3, 1 and 3 times the spacing for 45°, 90° and 135°). Spots on another stop, within half a cell of another stop's line, overlapping a drawn line or leaving a stop in the same direction as another of its lines are ruled out, and a crossing the real network does not have costs three spacings. Edges that close a loop in the network can stay crooked, so a refinement pass moves each stop with a crooked edge to the grid point within four cells that best straightens its edges, counting bends at its neighbors, for up to four passes. Zones, labels and basemap shapes then shift by the inverse-distance-weighted shift of their eight nearest stops, and shape points left on a straight run are removed. The street map turns off, as it no longer lines up. Routes that share a street but stop at different corners keep separate, alternating stations, which can zigzag.
 
 ## Header and contextual bar
 
