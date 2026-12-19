@@ -117,7 +117,7 @@ function historyChange(back:boolean){
   changed()
 }
 function openProject(next:Project,fit=true){
-  cancel();p=prepare(next);v=defaultView();undo=[];redo=[];active='';save()
+  cancel();p=prepare(next);v=defaultView();lastRouteView=undefined;undo=[];redo=[];active='';save()
   render()
   if(fit)fitMap()
   else home()
@@ -810,7 +810,7 @@ function remove(id:string){
   else{p.notes=p.notes.filter(n=>n.id!==id);p.zones=p.zones.filter(z=>z.id!==id)}
   sel=undefined
   if(r&&r.id===active&&tool==='line')cancel()
-  if(r&&single()){cancel();v=defaultView();home()}
+  if(r&&single()){cancel();lastRouteView=v;v=defaultView();home()}
   changed()
 }
 function duplicate(id:string){
@@ -860,14 +860,17 @@ function duplicate(id:string){
   }
   changed()
 }
+// The last route view, so the Route view tab returns to the same route and layout.
+let lastRouteView:Settings|undefined
 function changeView(id?:string){
   if(id&&!route(id))return
-  if(!id&&single()){v={...defaultView(),serviceDay:v.serviceDay};cancel();render();fitMap();return}
+  if(!id&&single()){lastRouteView=v;v={...defaultView(),serviceDay:v.serviceDay};cancel();render();fitMap();return}
   const routes=p.routes.filter(r=>runsOn(r,v.serviceDay))
-  const r=routes.find(r=>r.id===(id||active))||routes[0]
+  const r=routes.find(r=>r.id===(id||lastRouteView?.routeId||active))||routes.find(r=>r.id===active)||routes[0]
   if(!r){toast(v.serviceDay?'No routes scheduled for this day.':'Add a route first');return}
   cancel();active=r.id
-  v={...v,view:'route',routeId:r.id}
+  const last=lastRouteView&&{layout:lastRouteView.layout,sx:lastRouteView.sx,sy:lastRouteView.sy,flipped:lastRouteView.flipped,connections:lastRouteView.connections,connectionOptions:lastRouteView.connectionOptions}
+  v={...v,...last,view:'route',routeId:r.id}
   render();fitMap()
 }
 function setting(act:string,ic:string,name:string,enabled:boolean){
@@ -1389,7 +1392,7 @@ document.addEventListener('click',e=>{
     case 'simplify':simplifyPanel();break
     case 'simplify-centre':if(simplifying){simplifying.run.resetCentre();refreshSimplify(simplifying,true)}break
     case 'clear':modal('Clear map?','<p>Remove all routes, stops, zones, labels and basemap features from this project?</p>','Clear map',()=>{
-      checkpoint();cancel();v=defaultView();p={...blank(p.name),id:p.id,grid:p.grid,snap:p.snap,dots:p.dots,style:p.style,dark:p.dark,mods:p.mods,savedMods:p.savedMods,modeHierarchy:p.modeHierarchy,modeStyles:p.modeStyles,vehicles:p.vehicles};changed();home()
+      checkpoint();cancel();v=defaultView();lastRouteView=undefined;p={...blank(p.name),id:p.id,grid:p.grid,snap:p.snap,dots:p.dots,style:p.style,dark:p.dark,mods:p.mods,savedMods:p.savedMods,modeHierarchy:p.modeHierarchy,modeStyles:p.modeStyles,vehicles:p.vehicles};changed();home()
     });break
     case 'undo':historyChange(true);break
     case 'redo':historyChange(false);break
