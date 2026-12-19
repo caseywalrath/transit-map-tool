@@ -24,18 +24,24 @@ const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(
 const svg=document.querySelector<SVGSVGElement>('#canvas')!
 const dialog=$<HTMLDialogElement>('dialog'),menu=$('menu'),input=$<HTMLInputElement>('file')
 const inspector=$<HTMLFormElement>('inspector'),navigatorPanel=$('navigator')
-// Below 930px the sidebar is a drawer over the map, and below 740px a sheet that rises from the
-// bottom. There a tap on the map only selects: the bar shows the item's actions and the map stays
-// in view. Settings open from the bar's Settings button, the item's name in the bar, or a second tap.
+// Below 930px the sidebar is a drawer over the map, and below 740px a sheet at the bottom that
+// rests as a slim peek bar. There a tap on the map only selects: the bar shows the item's actions
+// and the map stays in view. Settings open from the bar's Settings button, the item's name in the
+// bar, a second tap, or the sheet itself. "opened" means the drawer is out, or the sheet is raised.
+const sheet=$('sidebar'),grab=$('grab'),peekLabel=$('peekTitle')
 const narrow=()=>matchMedia('(max-width:930px)').matches
 const phone=()=>matchMedia('(max-width:740px)').matches
 const drawn=()=>document.body.classList.contains('opened')
 let quiet=false,barStale=false
 function hushed(f:()=>void){quiet=narrow();try{f()}finally{quiet=false}}
+// The sheet reopens at the height last chosen, half or full.
+let tall=false
+try{tall=localStorage.getItem('sheetHeight')==='full'}catch{}
 function setDrawer(open:boolean){
   if(drawn()===open)return
   document.body.classList.toggle('opened',open)
-  if(!open)setSheet(false)
+  document.body.classList.toggle('sheetFull',open&&tall)
+  syncSheet()
   if(open)queueMicrotask(reveal)
   // The bar offers Settings only while they are out of sight; redraw it once the state settles.
   if(barStale)return
@@ -314,6 +320,7 @@ function extendHandles(r:Route,enter:boolean){
 function refreshBar(){
   const draft=shape||zoneDraft
   renderHeader(draft?!!draft.points.length:!!undo.length,draft?!!deferredPoints.length:!!redo.length)
+  peekTitle()
 }
 function render(flash?:string){
   document.documentElement.classList.toggle('dark',!!p.dark)
@@ -2257,37 +2264,126 @@ menu.addEventListener('keydown',e=>{
   else if(!['Shift','Control','Alt','Meta'].includes(e.key)){closeMenu();svg.focus({preventScroll:true})}
 })
 menu.addEventListener('contextmenu',e=>e.preventDefault())
-// On a phone the sidebar is a sheet. Its handle switches between half and full height when
-// tapped, resizes it when dragged, and closes it when dragged most of the way down.
-const sheet=$('sidebar'),grab=$('grab')
+// On a phone the sidebar is a sheet with three heights: a peek bar naming what it holds, half the
+// screen and nearly all of it. It moves by its handle, by the settings title, and by the content
+// when that is scrolled to the top (down) or the sheet is not yet full (up). A flick moves to the
+// next height in its direction; a slow drag settles on the nearest. Tapping the handle steps up.
 function setSheet(full:boolean){
+  tall=full
+  try{localStorage.setItem('sheetHeight',full?'full':'half')}catch{}
   document.body.classList.toggle('sheetFull',full)
-  grab.setAttribute('aria-label',full?'Shrink panel':'Expand panel')
+  syncSheet()
   if(!full)queueMicrotask(reveal)
 }
-grab.addEventListener('pointerdown',e=>{
-  if(!phone())return
+// While the sheet peeks its content can be neither focused nor read aloud.
+function syncSheet(){
+  const peeking=phone()&&!drawn()
+  navigatorPanel.inert=peeking;inspector.inert=peeking
+  grab.setAttribute('aria-label',peeking?'Open panel: '+peekLabel.textContent:document.body.classList.contains('sheetFull')?'Shrink panel':'Expand panel')
+}
+matchMedia('(max-width:740px)').addEventListener('change',syncSheet)
+function peekTitle(){
+  let text='Routes · '+p.routes.length
+  if(editor){
+    const head=inspector.querySelector('#editorTitle')?.textContent||''
+    const o=sel?resolve(p,{...sel,i:0}):undefined
+    const name=o?o.type==='note'?o.obj.text||'Label':o.obj.name:''
+    text=name&&name!==head?name+' · '+head:head
+  }
+  if(peekLabel.textContent!==text){peekLabel.textContent=text;syncSheet()}
+}
+function heights(){
+  const peek=grab.offsetHeight||56
+  return [peek,Math.min(innerHeight*.5,440),innerHeight-$('header').offsetHeight-64]
+}
+function settle(h:number,speed:number){
+  const [peek,half,full]=heights(),stops=[peek,half,full]
+  const target=Math.abs(speed)>.45
+    ?speed>0?stops.find(s=>s>h+8)??full:[...stops].reverse().find(s=>s<h-8)??peek
+    :stops.reduce((a,b)=>Math.abs(b-h)<Math.abs(a-h)?b:a)
+  if(target===peek)setDrawer(false)
+  else{setDrawer(true);setSheet(target===full)}
+  sheet.classList.remove('dragging');sheet.style.height=''
+}
+function stepUp(){
+  if(!drawn())setDrawer(true)
+  else setSheet(!document.body.classList.contains('sheetFull'))
+}
+// One drag of the sheet: follows the finger and remembers its last moments for the flick speed.
+function sheetDrag(y0:number){
+  const h0=sheet.offsetHeight,[peek,,full]=heights(),trail=[{y:y0,t:performance.now()}]
+  sheet.classList.add('dragging')
+  return {
+    move(y:number){
+      sheet.style.height=Math.max(peek,Math.min(full+24,h0-(y-y0)))+'px'
+      trail.push({y,t:performance.now()});while(trail.length>3&&trail[0].t<performance.now()-120)trail.shift()
+    },
+    end(){
+      const a=trail[0],b=trail.at(-1)!
+      settle(sheet.offsetHeight,b.t-a.t>0?(a.y-b.y)/(b.t-a.t):0)
+    }
+  }
+}
+// Touch: decide on the first clear movement whether the gesture moves the sheet or scrolls.
+let swallowClick=0
+function scroller(el:Element|null){
+  for(;el&&el!==sheet;el=el.parentElement){
+    const o=getComputedStyle(el).overflowY
+    if((o==='auto'||o==='scroll')&&el.scrollHeight>el.clientHeight+1)return el
+  }
+  return undefined
+}
+sheet.addEventListener('touchstart',e=>{
+  if(!phone()||e.touches.length!==1)return
+  const target=e.target as Element
+  if(target.closest('input[type=range],select,textarea,input[type=color]'))return
+  const t0=e.touches[0],handle=!!target.closest('#grab,.panelHead')
+  let drag:ReturnType<typeof sheetDrag>|undefined,decided=false
+  const move=(m:TouchEvent)=>{
+    const t=m.touches[0],dx=t.clientX-t0.clientX,dy=t.clientY-t0.clientY
+    if(!decided){
+      if(Math.hypot(dx,dy)<7)return
+      decided=true
+      if(Math.abs(dx)>Math.abs(dy))return stop()
+      const box=scroller(target),full=document.body.classList.contains('sheetFull')&&drawn()
+      const sheetMoves=handle||(dy>0?!box||box.scrollTop<=0:!full)
+      if(!sheetMoves)return stop()
+      drag=sheetDrag(t0.clientY)
+    }
+    if(drag){m.preventDefault();drag.move(t.clientY)}
+  }
+  const stop=()=>{sheet.removeEventListener('touchmove',move);sheet.removeEventListener('touchend',end);sheet.removeEventListener('touchcancel',end)}
+  const end=()=>{
+    stop()
+    if(drag){drag.end();swallowClick=performance.now()}
+  }
+  sheet.addEventListener('touchmove',move,{passive:false})
+  sheet.addEventListener('touchend',end);sheet.addEventListener('touchcancel',end)
+},{passive:true})
+// A drag that ends over a button is not a press of it.
+sheet.addEventListener('click',e=>{
+  if(performance.now()-swallowClick<350){e.stopPropagation();e.preventDefault()}
+},true)
+// A mouse or pen drags by the handle and the settings title.
+sheet.addEventListener('pointerdown',e=>{
+  if(!phone()||e.pointerType==='touch'||e.button!==0)return
+  const target=e.target as Element
+  if(!target.closest('#grab,.panelHead')||target.closest('.panelHead button'))return
   e.preventDefault()
-  grab.setPointerCapture(e.pointerId)
-  const y0=e.clientY,h0=sheet.offsetHeight
-  let moved=false
+  const y0=e.clientY
+  let drag:ReturnType<typeof sheetDrag>|undefined
   const move=(m:PointerEvent)=>{
-    if(Math.abs(m.clientY-y0)>6)moved=true
-    if(!moved)return
-    sheet.classList.add('dragging')
-    sheet.style.height=Math.max(56,Math.min(innerHeight-$('header').offsetHeight,h0-(m.clientY-y0)))+'px'
+    if(!drag&&Math.abs(m.clientY-y0)<6)return
+    drag??=sheetDrag(y0)
+    drag.move(m.clientY)
   }
   const up=()=>{
-    grab.removeEventListener('pointermove',move);grab.removeEventListener('pointerup',up);grab.removeEventListener('pointercancel',up)
-    const h=sheet.offsetHeight
-    sheet.classList.remove('dragging');sheet.style.height=''
-    if(!moved){setSheet(!document.body.classList.contains('sheetFull'));return}
-    const half=Math.min(innerHeight*.5,440),full=innerHeight-$('header').offsetHeight-64
-    if(h<half*.6)setDrawer(false)
-    else setSheet(h>(half+full)/2)
+    removeEventListener('pointermove',move);removeEventListener('pointerup',up)
+    if(drag){drag.end();swallowClick=performance.now()}
   }
-  grab.addEventListener('pointermove',move);grab.addEventListener('pointerup',up);grab.addEventListener('pointercancel',up)
+  addEventListener('pointermove',move);addEventListener('pointerup',up)
 })
+grab.addEventListener('click',()=>{if(phone())stepUp()})
 // Keeps the selected stop or label in sight between the bar and the sheet.
 function reveal(){
   if(!phone()||!drawn()||!sel)return
