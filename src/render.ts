@@ -5,7 +5,7 @@ import {lineColor,themeFor,fonts,mix,dashArray,modeStyle,fillOf,type Landmark as
 import {normal,laneOffset,pointKey,type Band} from './corridors.ts'
 import {runsOn,type Lettering,type Note,type Stop,type XY,type Project,type Settings,type Route,pt,plus,minus,mean,scale,length,unit,textColor,clamp,anchorFor} from './model.ts'
 import {type Drawing,badgeWidth,rounded,coord,world,isLoop} from './geometry.ts'
-import {routeInk,shapedStop,shapedInterchange,squareEnds,badgeShape} from './bespoke.ts'
+import {routeInk,shapedStop,shapedInterchange,squareEnds,badgeShape,dimensionLine,decoFrame} from './bespoke.ts'
 declare const FONT_DATA:string
 declare const EXTRA_FONTS:Record<string,string>
 // Each face covers every weight, so single-weight faces are never synthetically bolded.
@@ -307,15 +307,26 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
     const delta=d.straight?(h?pt(0,-17):pt(18,0)):s.label
     const anchor=d.straight?'start':s.anchor||anchorFor(delta)
     if(hidden('labels',s)||hidden('labels',plus(s,delta)))continue
-    labels+=`<text class="label" ${data('label',s.id)} transform="${at(plus(s,delta))}${h?' rotate(-42)':''}" dy=".34em" text-anchor="${anchor}" fill="${multi&&theme.bespoke?.accent||theme.ink}" ${typeface(s,theme,multi?15:14,multi?780:theme.weight)} stroke="${theme.paper}" stroke-opacity=".86" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${esc(s.name)}</text>`
+    // Blueprint labels hang from leader lines; Rohan labels open with an illuminated capital.
+    if(theme.bespoke?.leaders&&!d.straight&&length(delta)>16)labels+=leader(s,delta,theme)
+    const name=theme.bespoke?.initials&&s.name?`<tspan font-size="1.45em" fill="${theme.bespoke.accent||theme.ink}">${esc(s.name.slice(0,1))}</tspan>${esc(s.name.slice(1))}`:esc(s.name)
+    labels+=`<text class="label" ${data('label',s.id)} transform="${at(plus(s,delta))}${h?' rotate(-42)':''}" dy=".34em" text-anchor="${anchor}" fill="${multi&&theme.bespoke?.accent||theme.ink}" ${typeface(s,theme,multi?15:14,multi?780:theme.weight)} stroke="${theme.paper}" stroke-opacity=".86" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${name}</text>`
     if(!d.single&&p.codes&&d.passes.has(s.id)&&!hidden('badges',s)&&!hidden('badges',plus(s,delta)))service+=serviceCodes(s,d,served,plus(s,delta),anchor)
   }
   const key=!d.single&&p.legend?.on?legend(p,d,theme,linked.size>0,v):''
+  const ends=d.routes.flatMap(r=>{const at=r.stops.map(id=>d.stops.get(id)).filter(s=>s&&!s.bend);return at.length>1?[at[0]!,at.at(-1)!]:[]})
+  const dimension=!d.single&&show('transit')&&theme.bespoke?.furniture?.includes('dimension')?dimensionLine(theme,ends,p.grid,Math.min(...[...d.stops.values()].filter(s=>!s.bend&&d.counts.get(s.id)).map(s=>s.y-(p.labels?18:0)))):''
   return {
     base:layer('zones',zones)+layer('transit',hits+paths+stops)+layer('labels',texts),
     labels:layer('labels',labels),service:layer('labels',service),badges:layer('labels',codes),
-    overlay:layer('labels',key)+handles
+    overlay:layer('labels',dimension+key)+handles
   }
+}
+// A thin leader from the label back to its station, ending in an arrowhead.
+function leader(s:XY,delta:XY,theme:Theme){
+  const dir=unit(delta),tip=plus(s,scale(dir,9)),end=plus(s,scale(dir,length(delta)-5)),n=pt(dir.y,-dir.x)
+  const head=`M${coord(tip)}L${coord(plus(plus(tip,scale(dir,6)),scale(n,2.4)))}L${coord(plus(plus(tip,scale(dir,6)),scale(n,-2.4)))}Z`
+  return `<g pointer-events="none" stroke="${theme.ink}" stroke-opacity=".7"><path d="M${coord(tip)}L${coord(end)}" stroke-width=".9"/><path d="${head}" fill="${theme.ink}" stroke="none"/></g>`
 }
 export function transferBar(a:XY,b:XY,style:Theme){
   const line=`M${coord(a)}L${coord(b)}`
@@ -363,7 +374,7 @@ export function legend(p:Project,d:Drawing,style:Theme,transfers:boolean,v:Setti
   for(const r of rows){body+=r.draw(y);y+=r.h}
   const height=y+pad-4
   return `<g data-kind="legend" data-id="legend" transform="${at(l)}" font-family="${font}">
-    <rect width="${width}" height="${height}" rx="10" fill="${fill}" fill-opacity=".96" stroke="${mix(ink,style.paper,.75)}" stroke-width="1.5"/>
+    <rect width="${width}" height="${height}" rx="${style.bespoke?.gold?0:10}" fill="${fill}" fill-opacity=".96" stroke="${mix(ink,style.paper,.75)}" stroke-width="1.5"/>${style.bespoke?.gold?decoFrame(style,width,height):''}
     ${title?`<text x="${pad}" y="${pad+15}" font-size="16" font-weight="800" fill="${ink}">${esc(title)}</text>`:''}
     <g transform="translate(${pad} 0)">${body}</g></g>`
 }
@@ -389,7 +400,8 @@ export function insetArt(p:Project,v:Settings,d:Drawing,base:string,editing=fals
   const theme=themeFor(p),key=editing?'liveInset':'exportInset'
   // Each inset reuses the same geometry and selects its own annotation layers.
   const layers=artworkLayers({...p,insets:undefined,legend:undefined},v,d)
-  const clean=Object.entries(layers).map(([name,body])=>
+  // The overlay holds map-wide marks such as the legend and dimension line, which insets leave out.
+  const clean=Object.entries(layers).filter(([name])=>name!=='overlay').map(([name,body])=>
     `<g id="${key}-${name}">${name==='base'?base:''}${body}</g>`).join('').replaceAll('terrain-',key+'-').replace(/ data-(kind|id|i)="[^"]*"/g,'')
   const shadow=p.insets.some(i=>i.visible&&i.style==='Lifted')?
     `<filter id="${key}Shadow" x="-25%" y="-25%" width="150%" height="150%" color-interpolation-filters="sRGB"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#080f20" flood-opacity="${theme.dark?.55:.23}"/></filter>`:''

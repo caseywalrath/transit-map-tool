@@ -4,7 +4,8 @@ import {basePanel,featureForm,slider} from './baseUI.ts'
 import {SimplifyRun,presets as simplifyPresets,presetOf,runsOff,type SimplifySettings,type RunStats,type Lines} from './pipeline.ts'
 import {moving,traffic} from './vehicles.ts'
 import {type Font,type Landmark,type ModeStyle,themes,fonts,modeStyle,dashArray,gridName,gridNames,gridIndex,gridSizes,lineColor,themeFor,chooseStyle} from './styles.ts'
-import {paperArt,ornament} from './bespoke.ts'
+import {paperArt,ornament,furniture,furnitureInfo} from './bespoke.ts'
+import {ambient,styleTransition,typeOut} from './ambient.ts'
 import {colors,installColorPicker} from './colorPicker.ts'
 import {straighten,rayPoint} from './straighten.ts'
 import {type Lettering,swapKey,dropTransfers,bounds,modes,runsOn,setServiceDay,type ServiceDay,setService,serves,pt,scale,plus,minus,uid,mean,length,unit,clamp,sample,corridorDemo,newRoute,blank,isProject,removeStop,removeRoute,stopAt,palette,anchorFor,textColor,codeFrom,countStops,
@@ -322,8 +323,15 @@ function draw(flash?:string){
   const f=sel&&terrain(sel.id),theme=themeFor(p)
   // A fixed style's paper and frame ornament: the paper fills the view, the ornament keeps to the screen corner.
   const paperLayer=theme.bespoke?paperArt(theme,{x:center.x-w/2/z,y:center.y-h/2/z,w:w/z,h:h/z},'paper',z):''
+  // Furniture keeps to the screen and clear of the floating controls at the bottom.
+  const info=furnitureInfo(p,false)
+  const room={x:0,y:0,w,h:Math.max(200,h-66)}
+  const under=theme.bespoke&&!single()?`<g transform="translate(${center.x-w/2/z} ${center.y-h/2/z}) scale(${1/z})" pointer-events="none">${furniture(theme,room,11,info,'under')}</g>`:''
+  const over=theme.bespoke&&!single()?furniture(theme,room,11,info,'over'):''
+  svg.dataset.style=theme.bespoke?p.style||'':''
+  if(theme.bespoke?.hover)svg.style.setProperty('--hover',theme.bespoke.hover);else svg.style.removeProperty('--hover')
   svg.innerHTML=`<g transform="translate(${w/2} ${h/2}) scale(${z}) translate(${-center.x} ${-center.y})">
-    ${paperLayer}${bg}${!single()&&tool==='pointer'&&!simplifying?insetSourceHits(p):''}<g id="terrain">${single()?'':scenery(p,true,showVertices?sel?.id:undefined)}</g>${p.dots?grid(p,camera):''}<g id="art">${artwork(p,v,d,sel,flash,true,tool==='bend'||tool==='line',availableConnections)}</g><g id="multi" pointer-events="none">${single()?'':multiOverlay()}</g><g id="vehicles" pointer-events="none"></g><g id="insets">${!single()&&p.insets?.length?insetArt(p,v,d,scenery(p),true,z,editor?.inset??undefined,editor?.source):''}</g><g id="draft" pointer-events="none"></g><g id="handles">${f&&showVertices&&f.visible&&!f.locked&&canEdit(p,'base')?vertices(f,z,corner):''}</g></g>${theme.bespoke?ornament(theme,{x:0,y:0,w,h},11,p.name):''}`
+    ${paperLayer}${bg}${under}${!single()&&tool==='pointer'&&!simplifying?insetSourceHits(p):''}<g id="terrain">${single()?'':scenery(p,true,showVertices?sel?.id:undefined)}</g>${p.dots?grid(p,camera):''}<g id="art">${artwork(p,v,d,sel,flash,true,tool==='bend'||tool==='line',availableConnections)}</g><g id="multi" pointer-events="none">${single()?'':multiOverlay()}</g><g id="vehicles" pointer-events="none"></g><g id="insets">${!single()&&p.insets?.length?insetArt(p,v,d,scenery(p),true,z,editor?.inset??undefined,editor?.source):''}</g><g id="draft" pointer-events="none"></g><g id="handles">${f&&showVertices&&f.visible&&!f.locked&&canEdit(p,'base')?vertices(f,z,corner):''}</g></g>${theme.bespoke?ornament(theme,{x:0,y:0,w,h},11,p.name):''}${over}`
   if(tool==='pointer'&&!single()){
     const selected=editor?.reopen===legendSettings?'legend':sel?.id
     if(selected||multi.size)for(const el of svg.querySelectorAll<SVGElement>('[data-kind][data-id],[data-hit]')){
@@ -332,6 +340,7 @@ function draw(flash?:string){
     }
   }
   traffic(p,d,z)
+  ambient(moving(p)&&!single()?theme.bespoke?.ambient:undefined)
   if(sel&&!f&&!single()&&tool==='pointer'&&canEdit(p,'labels'))labelHandle(sel.id)
   const picked=sel&&!single()&&tool==='pointer'&&canEdit(p,'transit')?resolve(p,{...sel,i:0}):undefined
   const handleKey=picked?.type==='route'?picked.obj.id:''
@@ -906,6 +915,10 @@ function modeSettings(){
 }
 function styleSettings(){
   inspect('Map options',styleCards(p,!single(),moving(p)),{reopen:styleSettings,live:true,apply:(fd,t)=>{
+    if(t.name==='stamp'){
+      if(t.value==='draft'||t.value==='approved')p.stamp=t.value;else delete p.stamp
+      return
+    }
     const m=p.mods??={}
     if(p.dark&&t.name==='paper')m.nightPaper=t.value
     else if(p.dark&&t.name==='ink')m.nightInk=t.value
@@ -1596,6 +1609,9 @@ document.addEventListener('click',e=>{
         checkpoint();chooseStyle(p,key)
         swapPanel(styleSettings)
         changed()
+        const b=themeFor(p).bespoke
+        styleTransition(svg,b?.transition||'fade')
+        if(b?.texture==='pixels')typeOut(svg)
       }
       break
     }

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {blank,pt,sample,corridorDemo,isProject,newRoute,codeFrom,stopAt,removeRoute,removeStop,setService,setServiceDay,countStops,palette} from '../src/model.ts'
 import {feature,prepare,canEdit,insertFeature,presets,type Kind} from '../src/features.ts'
-import {lineColor,gridSizes,gridName,themeFor,themes,chooseStyle,modeStyle,additionalColors,parseHex,parseRGB,rgbValues} from '../src/styles.ts'
+import {lineColor,gridSizes,gridName,themeFor,themes,chooseStyle,modeStyle,additionalColors,parseHex,parseRGB,rgbValues,inSeason} from '../src/styles.ts'
 import {elbow,snap,layout,nearest,world,unworld} from '../src/geometry.ts'
 const settings={view:'network' as const,routeId:'',layout:'drawn' as const,sx:1,sy:1}
 test('grid, projection, octilinear path and reverse elbow',()=>{
@@ -345,4 +345,34 @@ test('fixed style line helpers keep the ends of each line in place',async()=>{
   const steps=staircase(line,10)
   assert.deepEqual(steps.at(-1),line.at(-1))
   for(let i=1;i<steps.length;i++)assert.ok(steps[i].x===steps[i-1].x||steps[i].y===steps[i-1].y)
+})
+
+test('seasonal fixed styles are in season during their months only',()=>{
+  const day=(m:number)=>new Date(2026,m-1,15)
+  assert.ok(inSeason(themes.winter,day(12))&&inSeason(themes.winter,day(1))&&!inSeason(themes.winter,day(6)))
+  assert.ok(inSeason(themes.halloween,day(10))&&!inSeason(themes.halloween,day(11)))
+  assert.ok(inSeason(themes.blossom,day(4))&&!inSeason(themes.blossom,day(5)))
+  assert.ok(!inSeason(themes.parchment,day(12))&&!inSeason(themes.harbor,day(12)))
+})
+
+test('fixed style furniture draws in its box and leaves room in full exports',async()=>{
+  const {furniture,furnitureMargin,furnitureInfo,dimensionLine}=await import('../src/bespoke.ts')
+  const p=sample(),box={x:0,y:0,w:800,h:500}
+  for(const key of Object.keys(themes)){
+    p.style=key
+    const t=themeFor(p),info=furnitureInfo(p,true)
+    const svg=furniture(t,box,10,info,'over')+furniture(t,box,10,info,'under')
+    if(!t.bespoke?.furniture)assert.equal(svg,'',key)
+    assert.ok(!svg.includes('NaN')&&!svg.includes('undefined'),key)
+  }
+  p.style='blueprint'
+  assert.equal(furnitureMargin(themeFor(p),{}).bottom,0)
+  assert.ok(furnitureMargin(themeFor(p),{stamp:'draft'}).bottom>0)
+  assert.ok(furniture(themeFor(p),box,10,{...furnitureInfo(p,false),stamp:'approved'},'over').includes('APPROVED'))
+  p.style='pixel'
+  assert.ok(furniture(themeFor(p),box,10,furnitureInfo(p,true),'over').includes('PRESS START'))
+  assert.ok(!furniture(themeFor(p),box,10,furnitureInfo(p,false),'over').includes('PRESS START'))
+  const dim=dimensionLine(themeFor(p),[pt(0,0),pt(240,0),pt(30,40)],24)
+  assert.ok(dim.includes('10.0 u'))
+  assert.equal(dimensionLine(themeFor(p),[pt(0,0),pt(20,0)],24),'')
 })

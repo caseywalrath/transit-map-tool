@@ -12,7 +12,7 @@ import {
 import {esc,sign,stopSymbol} from './render.ts'
 import {slider,colorField} from './baseUI.ts'
 import {routeInk,paperArt,shapedInterchange} from './bespoke.ts'
-import {fonts,landmarks,themes,themeFor,lineColor,modeStyle,fillOf,dashArray,type Landmark,type ModeStyle,type MapTheme} from './styles.ts'
+import {fonts,landmarks,themes,themeFor,lineColor,modeStyle,fillOf,dashArray,inSeason,type Landmark,type ModeStyle,type MapTheme} from './styles.ts'
 import {colors} from './colorPicker.ts'
 import {type Project,type Route,type Settings,type Zone,type Lettering,serves,countStops,textColor,modes,serviceDays,runsOn,pt} from './model.ts'
 const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,moon:Moon,pointer:MousePointer2,bend:Spline,styles:Palette,landmark:MapPin,line:Line,stop:CircleDot,text:Type,zone:Pentagon,erase:Eraser,undo:Undo2,redo:Redo2,
@@ -213,7 +213,8 @@ export function styleCards(p:Project,network=false,vehicles=false){
    <hr><div class="fieldlabel">Appearance</div>`
   const badges=slider('Badge size','badgeScale',p.badgeScale??100,150,60)+slider('Mid-route badge density','badgeDensity',p.badgeDensity??0,5,0,'')
   const modeButton=`<button type="button" class="mode-nav" data-act="mode-styles">${icon('layers',17)}Style by mode${icon('right',16)}</button>`
-  const controls=fixed?`<div class="fixedStyle"><p class="hint">${esc(style.name)} is a fixed style: its colors, fonts and line treatment can't be changed. Choose a preset above to customize.</p>${badges}</div>${modeButton}`:
+  const stamp=style.bespoke?.furniture?.includes('stamp')?`<label>Stamp<select name="stamp">${[['','None'],['draft','Draft'],['approved','Approved']].map(([v,n])=>`<option value="${v}" ${(p.stamp||'')===v?'selected':''}>${n}</option>`).join('')}</select></label>`:''
+  const controls=fixed?`<div class="fixedStyle"><p class="hint">${esc(style.name)} is a fixed style: its colors, fonts and line treatment can't be changed. Choose a preset above to customize.</p>${stamp}${badges}</div>${modeButton}`:
     `<details class="customize" name="appearance"><summary>${icon('settings',17)}Customize style</summary>
      <div class="row">${colorField('Paper','paper',style.paper)}${colorField('Text','ink',style.ink)}</div>
      <label>Route palette<select name="palettePreset"><option value="">Match map style</option>${p.mods?.palette&&!Object.values(themes).some(t=>t.palette.join()===style.palette.join())?'<option selected disabled>Custom</option>':''}${Object.entries(themes).filter(([,t])=>!t.bespoke).map(([key,t])=>`<option value="${key}" ${p.mods?.palette&&t.palette.join()===style.palette.join()?'selected':''}>${t.name}</option>`).join('')}</select></label>
@@ -229,7 +230,7 @@ export function styleCards(p:Project,network=false,vehicles=false){
     ${[false,true].map(bespoke=>`${bespoke?'<div class="fieldlabel styleGroup">Fixed styles</div>':''}<div class="styles">${Object.keys(themes).filter(key=>!!themes[key].bespoke===bespoke).map(key=>{
     const current=(p.style||'harbor')===key,t=themeFor(p,key)
     return `<button type="button" data-act="style" data-style="${key}" aria-pressed="${current}">${stylePreview(key,t)}
-      <span>${t.name}${!t.bespoke&&(current?p.mods:p.savedMods?.[key])?' · Custom':''}${icon('check',17)}</span></button>`
+      <span>${t.name}${!t.bespoke&&(current?p.mods:p.savedMods?.[key])?' · Custom':''}${inSeason(t)?'<em class="season">In season</em>':''}${icon('check',17)}</span></button>`
   }).join('')}</div>`).join('')}<p class="hint">Custom route colors are preserved. Fixed styles show them in the nearest color from their own palette.</p></details>`+controls
 }
 export const help=`<div class="shortcuts">${Object.values(tools).map(([name,key])=>`<div>${name}<kbd>${key}</kbd></div>`).join('')}

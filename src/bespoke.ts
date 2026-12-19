@@ -1,6 +1,6 @@
 // Drawing for the fixed map styles: paper textures, line treatments, stop and
 // badge shapes, and frame ornaments. Everything is plain SVG, so it exports as drawn.
-import {type XY,pt,plus,minus,scale,length,unit,textColor} from './model.ts'
+import {type XY,type Project,pt,plus,minus,scale,length,unit,textColor} from './model.ts'
 import {mix,fillOf,fonts,type MapTheme} from './styles.ts'
 import {rounded,coord} from './geometry.ts'
 
@@ -310,3 +310,181 @@ export function ornament(t:MapTheme,box:Box,u:number,title:string){
 }
 const escape=(v:string)=>v.replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]!))
 const fontStack=(t:MapTheme)=>fonts[t.font]
+
+// Map furniture: decorations a fixed style adds around the map. The under layer sits
+// beneath the routes, the over layer above them. Both are placed in the box, which is
+// the screen in the editor and the frame in an export.
+export type FurnitureInfo={title:string,stamp?:string,score:number,lines:number,exported:boolean}
+// The 8-bit score gives points for every station and line on the map.
+export const furnitureInfo=(p:Project,exported:boolean):FurnitureInfo=>
+  ({title:p.name,stamp:p.stamp,score:p.stops.filter(s=>!s.bend).length*100+p.routes.length*1000,lines:p.routes.length,exported})
+const ceil=(n:number)=>Math.ceil(n)
+export function furnitureMargin(t:MapTheme,info:{stamp?:string}){
+  const m={top:0,bottom:0,left:0,right:0},f=t.bespoke?.furniture||[]
+  const at=(side:keyof typeof m,n:number)=>{m[side]=Math.max(m[side],n)}
+  if(f.includes('cartouche'))at('bottom',7.5)
+  if(f.includes('dragons'))at('bottom',4)
+  if(f.includes('title'))at('top',6.5)
+  if(f.includes('stamp')&&info.stamp)at('bottom',8)
+  if(f.includes('score'))at('top',5)
+  if(f.includes('start')){at('top',12);at('bottom',5)}
+  if(f.includes('sideTitle'))at('left',11)
+  if(f.includes('sunburst'))at('top',12)
+  if(f.includes('icicles'))at('top',4.5)
+  if(f.includes('cobwebs'))at('top',3)
+  if(f.includes('tape'))at('top',6)
+  if(f.includes('doodles'))at('bottom',7.5)
+  return m
+}
+export function furniture(t:MapTheme,box:Box,u:number,info:FurnitureInfo,layer:'under'|'over'){
+  const f=t.bespoke?.furniture
+  if(!f?.length)return ''
+  const {x,y,w,h}=box,ink=t.ink,b=t.bespoke!,font=`font-family="${fontStack(t)}"`
+  const title=escape(info.title.slice(0,40)),cx=x+w/2
+  let out=''
+  const has=(k:typeof f[number])=>f.includes(k)
+  // In an export the margin keeps the side title clear of the map, so it can sit above water and parks.
+  if(has('sideTitle')&&(layer==='under')!==info.exported){
+      // A poster-size title running up the left edge.
+      const size=Math.min(u*8,h*.86/Math.max(4,info.title.length*.62))
+      out+=`<text transform="translate(${fixed(x+u*1.6+size*.78)} ${fixed(y+h-u*2.2)}) rotate(-90)" ${font} font-size="${fixed(size)}" font-weight="700" letter-spacing="${fixed(size*.04)}" fill="${t.palette[0]}" style="text-transform:uppercase">${title}</text>
+        <rect x="${fixed(x+u*1.6+size*.95)}" y="${fixed(y+u*2.2)}" width="${fixed(size*.12)}" height="${fixed(h*.3)}" fill="${ink}"/>
+`
+  }
+  if(layer==='under'){
+    if(has('sideTitle'))out+=`<circle cx="${fixed(x+w-u*4)}" cy="${fixed(y+h-u*4)}" r="${fixed(u*6)}" fill="${t.palette[2]||ink}" fill-opacity=".85"/>`
+    if(has('coffee')){
+      const ox=x+w-u*10,oy=y+h-u*9,r=u*5
+      out+=`<g fill="none" stroke="#8a5a2b" stroke-linecap="round"><circle cx="${fixed(ox)}" cy="${fixed(oy)}" r="${fixed(r)}" stroke-width="${fixed(u*.7)}" stroke-opacity=".16"/>
+        <path d="M${fixed(ox-r*.92)} ${fixed(oy+r*.3)}A${fixed(r*.96)} ${fixed(r*.96)} 0 0 1 ${fixed(ox+r*.4)} ${fixed(oy-r*.88)}" stroke-width="${fixed(u*.3)}" stroke-opacity=".2"/>
+        <circle cx="${fixed(ox+r*1.25)}" cy="${fixed(oy+r*.7)}" r="${fixed(u*.35)}" fill="#8a5a2b" fill-opacity=".14" stroke="none"/><circle cx="${fixed(ox+r*1.5)}" cy="${fixed(oy+r*.35)}" r="${fixed(u*.18)}" fill="#8a5a2b" fill-opacity=".14" stroke="none"/></g>`
+    }
+    if(has('doodles')){
+      const ox=x+u*4,oy=y+h-u*6,s=u/10
+      out+=`<g transform="translate(${fixed(ox)} ${fixed(oy)}) scale(${fixed(s)})" fill="none" stroke="#6b6b78" stroke-opacity=".55" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M0 -12L3.5 -3.5L12 -3L5 2.5L7.5 11L0 6L-7.5 11L-5 2.5L-12 -3L-3.5 -3.5Z"/>
+        <path d="M40 0c0-3 4-3 4 0s-8 5-8 0s10-8 12 0s-10 12-16 2s8-16 20-6"/>
+        <path d="M-2 34q20 -10 40 4M30 30l8 8l-10 3"/><text x="44" y="46" font-family="${fonts['Patrick Hand']}" font-size="14" fill="#6b6b78" fill-opacity=".7" stroke="none">this way!</text>
+        <circle cx="92" cy="2" r="10"/><path d="M87 5q5 5 10 0"/><circle cx="88.5" cy="-1" r=".8" fill="#6b6b78"/><circle cx="95.5" cy="-1" r=".8" fill="#6b6b78"/></g>`
+    }
+    return out
+  }
+  if(has('cartouche')){
+    // A scroll banner holding the title.
+    const bw=Math.max(u*16,Math.min(w*.5,info.title.length*u*1.05+u*6)),bh=u*4.6,bx=x+u*2.6,by=y+h-bh-u*2.4,r=u*1.1
+    const fill=b.fill||t.paper,line=`stroke="${ink}" stroke-width="${fixed(u*.12)}"`
+    out+=`<g pointer-events="none">
+      <path d="M${fixed(bx+r)} ${fixed(by)}H${fixed(bx+bw-r)}V${fixed(by+bh)}H${fixed(bx+r)}Z" fill="${fill}" ${line}/>
+      ${[bx+r,bx+bw-r].map((ex,i)=>`<ellipse cx="${fixed(ex)}" cy="${fixed(by+bh/2)}" rx="${fixed(r)}" ry="${fixed(bh/2+u*.5)}" fill="${mix(fill,ink,.12)}" ${line}/><path d="M${fixed(ex)} ${fixed(by+bh/2-u*.9)}q${fixed((i?-1:1)*r*.7)} ${fixed(u*.9)} 0 ${fixed(u*1.8)}" fill="none" ${line}/>`).join('')}
+      <text x="${fixed(bx+bw/2)}" y="${fixed(by+bh*.56)}" text-anchor="middle" ${font} font-size="${fixed(u*1.7)}" fill="${ink}">${title}</text>
+      <text x="${fixed(bx+bw/2)}" y="${fixed(by+bh*.86)}" text-anchor="middle" ${font} font-style="italic" font-size="${fixed(u*.75)}" fill="${ink}" fill-opacity=".75">~ the lines &amp; stations thereof ~</text></g>`
+  }
+  if(has('dragons')){
+    const ox=x+w-u*3,oy=y+h-u*2.6
+    out+=`<g pointer-events="none" fill="${ink}" fill-opacity=".72"><text x="${fixed(ox)}" y="${fixed(oy)}" text-anchor="end" ${font} font-style="italic" font-size="${fixed(u*1.25)}">Here be dragons</text>
+      <path transform="translate(${fixed(ox-u*4)} ${fixed(oy-u*2.6)}) scale(${fixed(u/10)})" d="M-26 4q6-10 12 0t12 0t12 0q4-8 10-6l6-4l-2 6l5 2l-7 1q-4 6-10 2q-6 10-12 0t-12 0t-12 0Z" fill-opacity=".55"/></g>`
+  }
+  if(has('title')){
+    // An illuminated title: a large red capital, then the rest of the name.
+    const first=escape(info.title.slice(0,1)),rest=escape(info.title.slice(1,40))
+    out+=`<text pointer-events="none" x="${fixed(x+u*3)}" y="${fixed(y+u*5.4)}" ${font} fill="${b.accent||ink}" font-size="${fixed(u*2)}" letter-spacing="${fixed(u*.06)}"><tspan font-size="${fixed(u*3.6)}" stroke="${ink}" stroke-width="${fixed(u*.05)}">${first}</tspan>${rest}</text>
+      <path pointer-events="none" d="M${fixed(x+u*3)} ${fixed(y+u*6.3)}h${fixed(Math.min(w*.4,info.title.length*u*1.1+u*2))}" stroke="${ink}" stroke-width="${fixed(u*.08)}" stroke-dasharray="${fixed(u*.9)} ${fixed(u*.3)} ${fixed(u*.15)} ${fixed(u*.3)}"/>`
+  }
+  if(has('stamp')){
+    // A revision mark beside the title block, and a rubber stamp when one is chosen.
+    const rx=x+w-u*1.6-u*17-u*3.2,ry=y+u*1.6+u*3.1
+    out+=`<g pointer-events="none" ${font} fill="#ffffff" text-anchor="middle" opacity=".85"><circle cx="${fixed(rx)}" cy="${fixed(ry)}" r="${fixed(u*2.3)}" fill="none" stroke="#ffffff" stroke-width="${fixed(u*.09)}"/>
+      <text x="${fixed(rx)}" y="${fixed(ry-u*.4)}" font-size="${fixed(u*.7)}">REV</text><text x="${fixed(rx)}" y="${fixed(ry+u*1.2)}" font-size="${fixed(u*1.5)}">A</text></g>`
+    if(info.stamp){
+      const word=info.stamp==='approved'?'APPROVED':'DRAFT',color=info.stamp==='approved'?'#7dffb0':'#ff6b6b'
+      const sw=word.length*u*1.5+u*3,sh=u*4.4,sx=x+w-sw/2-u*4,sy=y+h-sh/2-u*3.2
+      out+=`<g pointer-events="none" transform="translate(${fixed(sx)} ${fixed(sy)}) rotate(-9)" opacity=".85" ${font}>
+        <rect x="${fixed(-sw/2)}" y="${fixed(-sh/2)}" width="${fixed(sw)}" height="${fixed(sh)}" rx="${fixed(u*.5)}" fill="none" stroke="${color}" stroke-width="${fixed(u*.28)}"/>
+        <rect x="${fixed(-sw/2+u*.55)}" y="${fixed(-sh/2+u*.55)}" width="${fixed(sw-u*1.1)}" height="${fixed(sh-u*1.1)}" fill="none" stroke="${color}" stroke-width="${fixed(u*.1)}"/>
+        <text y="${fixed(u*.9)}" text-anchor="middle" font-size="${fixed(u*2.5)}" letter-spacing="${fixed(u*.3)}" fill="${color}">${word}</text></g>`
+    }
+  }
+  if(has('score')){
+    const s=String(info.score).padStart(6,'0'),size=u*2,row=y+u*2.6
+    out+=`<g pointer-events="none" ${font} font-size="${fixed(size)}" fill="#fcfcfc">
+      <text x="${fixed(x+u*2.4)}" y="${fixed(row)}" fill="#f83800">1UP</text><text x="${fixed(x+u*2.4)}" y="${fixed(row+size)}">${s}</text>
+      <text x="${fixed(cx)}" y="${fixed(row)}" text-anchor="middle" fill="#f83800">HI-SCORE</text><text x="${fixed(cx)}" y="${fixed(row+size)}" text-anchor="middle">${String(Math.max(info.score,50000)).padStart(6,'0')}</text>
+      <text x="${fixed(x+w-u*2.4)}" y="${fixed(row)}" text-anchor="end" fill="#f83800">WORLD</text><text x="${fixed(x+w-u*2.4)}" y="${fixed(row+size)}" text-anchor="end">1-${Math.max(1,info.lines)}</text></g>`
+  }
+  if(has('start')&&info.exported){
+    // An exported 8-bit map is a title screen.
+    const size=Math.min(u*3.4,w*.8/Math.max(4,info.title.length*.5))
+    out+=`<g pointer-events="none" ${font} text-anchor="middle" style="text-transform:uppercase">
+      <text x="${fixed(cx+u*.2)}" y="${fixed(y+u*9.6+u*.2)}" font-size="${fixed(size)}" fill="#f83800">${title}</text>
+      <text x="${fixed(cx)}" y="${fixed(y+u*9.6)}" font-size="${fixed(size)}" fill="#fcfcfc">${title}</text>
+      <text x="${fixed(cx)}" y="${fixed(y+h-u*2.2)}" font-size="${fixed(u*2)}" fill="#f8b800">▶ PRESS START</text></g>`
+  }
+  if(has('sunburst')){
+    // An Art Deco cartouche: gold rays fanning above a stepped plaque.
+    const gold=b.gold||ink,cy=y+u*9,pw=Math.max(u*14,info.title.length*u*1.25+u*5),ph=u*3.4
+    const rays=Array.from({length:17},(_,i)=>{
+      const a=Math.PI*(1+i/16),len=u*(i%2?4.6:6.4),wide=Math.PI/80
+      const p1=pt(cx+Math.cos(a-wide)*u*1.2,cy+Math.sin(a-wide)*u*1.2),p2=pt(cx+Math.cos(a)*len,cy+Math.sin(a)*len),p3=pt(cx+Math.cos(a+wide)*u*1.2,cy+Math.sin(a+wide)*u*1.2)
+      return `M${coord(p1)}L${coord(p2)}L${coord(p3)}Z`
+    }).join('')
+    const px=cx-pw/2,py=cy-u*.4,step=u*.7
+    out+=`<g pointer-events="none"><path d="${rays}" fill="${gold}" fill-opacity=".75"/>
+      <path d="M${fixed(px)} ${fixed(py+step)}h${fixed(step)}v${fixed(-step)}H${fixed(px+pw-step)}v${fixed(step)}h${fixed(step)}V${fixed(py+ph-step)}h${fixed(-step)}v${fixed(step)}H${fixed(px+step)}v${fixed(-step)}h${fixed(-step)}Z" fill="${t.paper}" stroke="${gold}" stroke-width="${fixed(u*.14)}"/>
+      <rect x="${fixed(px+u*.55)}" y="${fixed(py+u*.55)}" width="${fixed(pw-u*1.1)}" height="${fixed(ph-u*1.1)}" fill="none" stroke="${gold}" stroke-width="${fixed(u*.05)}"/>
+      <text x="${fixed(cx)}" y="${fixed(py+ph*.66)}" text-anchor="middle" ${font} font-size="${fixed(u*1.5)}" letter-spacing="${fixed(u*.3)}" fill="${gold}" style="text-transform:uppercase">${title}</text></g>`
+  }
+  if(has('tape')){
+    const strip=(px:number,py:number,turn:number)=>{
+      const l=u*11,hh=u*2.6,z=u*.45,teeth=5,points:XY[]=[]
+      for(let i=0;i<=teeth;i++)points.push(pt(l/2+(i%2?-z:0),-hh/2+hh*i/teeth))
+      for(let i=teeth;i>=0;i--)points.push(pt(-l/2+(i%2?z:0),-hh/2+hh*i/teeth))
+      return `<path transform="translate(${fixed(px)} ${fixed(py)}) rotate(${turn})" d="M${points.map(coord).join('L')}Z" fill="#f2e6a0" fill-opacity=".6" stroke="#c9b96a" stroke-opacity=".35" stroke-width="${fixed(u*.06)}"/>`
+    }
+    out+=`<g pointer-events="none">${strip(x+u*6,y+u*3.4,-28)}${strip(x+w-u*6,y+u*3.4,28)}</g>`
+  }
+  if(has('cobwebs')){
+    const web=(ox:number,oy:number,sx:number)=>{
+      const r=u*9,spokes=[0,22.5,45,67.5,90].map(a=>a*Math.PI/180)
+      const at=(a:number,d:number)=>pt(ox+sx*Math.cos(a)*d,oy+Math.sin(a)*d)
+      const lines=spokes.map(a=>`M${fixed(ox)} ${fixed(oy)}L${coord(at(a,r))}`).join('')
+      const rings=[.3,.52,.76,1].map(k=>spokes.map((a,i)=>{const p=at(a,r*k);if(!i)return `M${coord(p)}`;const m=at((a+spokes[i-1])/2,r*k*.82);return `Q${coord(m)} ${coord(p)}`}).join('')).join('')
+      return `<path d="${lines}${rings}"/>`
+    }
+    const sx=x+w-u*6.2,sy=y+u*7.5
+    out+=`<g pointer-events="none" fill="none" stroke="#d8cfe2" stroke-opacity=".5" stroke-width="${fixed(u*.08)}">${web(x,y,1)}${web(x+w,y,-1)}
+      <path d="M${fixed(sx)} ${fixed(y)}V${fixed(sy)}"/></g>
+      <g pointer-events="none" transform="translate(${fixed(sx)} ${fixed(sy+u*.8)}) scale(${fixed(u/10)})" fill="#1a0d22" stroke="#1a0d22" stroke-width="1.2" stroke-linecap="round"><ellipse rx="4" ry="5"/><circle cy="-6" r="3"/>${[-1,1].map(s=>`<path d="M${s*3} -2l${s*6} -5l${s*2} 4M${s*3} 0l${s*7} 0l${s*2} 5M${s*3} 2l${s*6} 4l${s*1} 5" fill="none"/>`).join('')}<circle cx="-1.2" cy="-6.6" r=".7" fill="#ff7518" stroke="none"/><circle cx="1.2" cy="-6.6" r=".7" fill="#ff7518" stroke="none"/></g>`
+  }
+  if(has('icicles')){
+    const step=u*1.5,n=ceil(w/step)
+    let d=`M${fixed(x)} ${fixed(y)}`
+    for(let i=0;i<n;i++){
+      const l=u*(.9+hash(i*3.7)*2.9*(i%3?.6:1)),x0=x+i*step
+      d+=`L${fixed(x0+step*.15)} ${fixed(y+u*.7)}L${fixed(x0+step*.5)} ${fixed(y+u*.7+l)}L${fixed(x0+step*.85)} ${fixed(y+u*.7)}`
+    }
+    d+=`L${fixed(x+w)} ${fixed(y)}Z`
+    out+=`<path pointer-events="none" d="${d}" fill="#ffffff" fill-opacity=".92" stroke="#a9cde8" stroke-width="${fixed(u*.07)}" stroke-linejoin="round"/>`
+  }
+  return out
+}
+// A blueprint dimension giving the overall width of the network, from the westernmost
+// terminal to the easternmost, drawn above the map.
+export function dimensionLine(t:MapTheme,ends:XY[],grid:number,top=Math.min(...ends.map(q=>q.y))){
+  if(ends.length<2)return ''
+  const a=ends.reduce((m,q)=>q.x<m.x?q:m),c=ends.reduce((m,q)=>q.x>m.x?q:m),far=c.x-a.x
+  if(far<60)return ''
+  const y=top-46,label=`${(far/grid).toFixed(1)} u`,mid=(a.x+c.x)/2,gap=label.length*4.2+8
+  const arrow=(x:number,s:number)=>`<path d="M${fixed(x)} ${fixed(y)}l${s*9} -3v6Z" fill="#ffffff" stroke="none"/>`
+  return `<g pointer-events="none" stroke="#ffffff" stroke-opacity=".7" stroke-width="1" fill="none" class="dimension">
+    <path d="M${fixed(a.x)} ${fixed(a.y-10)}V${fixed(y-6)}M${fixed(c.x)} ${fixed(c.y-10)}V${fixed(y-6)}" stroke-dasharray="4 3"/>
+    <path d="M${fixed(a.x)} ${fixed(y)}H${fixed(mid-gap)}M${fixed(mid+gap)} ${fixed(y)}H${fixed(c.x)}"/>
+    ${arrow(a.x,1)}${arrow(c.x,-1)}
+    <text x="${fixed(mid)}" y="${fixed(y)}" dy=".35em" text-anchor="middle" font-size="13" font-family="${fontStack(t)}" fill="#ffffff" fill-opacity=".85" stroke="none" letter-spacing="1">${label}</text></g>`
+}
+// An Art Deco frame for the legend: stepped corners and a small gold fan on top.
+export function decoFrame(t:MapTheme,w:number,h:number){
+  const gold=t.bespoke?.gold||t.ink,s=8
+  const stepped=(i:number)=>`M${s+i} ${i}H${w-s-i}V${s+i}H${w-i}V${h-s-i}H${w-s-i}V${h-i}H${s+i}V${h-s-i}H${i}V${s+i}H${s+i}Z`
+  const fan=Array.from({length:7},(_,i)=>{const a=Math.PI*(1+(i+1)/8);return `M${w/2} 0L${fixed(w/2+Math.cos(a)*14)} ${fixed(Math.sin(a)*14)}`}).join('')
+  return `<g pointer-events="none" fill="none" stroke="${gold}"><path d="${stepped(0)}" stroke-width="2"/><path d="${stepped(4)}" stroke-width=".8"/><path d="${fan}" stroke-width="1.2"/><circle cx="${w/2}" cy="0" r="3" fill="${gold}" stroke="none"/></g>`
+}

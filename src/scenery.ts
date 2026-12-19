@@ -54,7 +54,36 @@ function fillPattern(f:Feature,t:MapTheme,color:string){
     return `<defs><pattern id="${id}" width="22" height="9" patternUnits="userSpaceOnUse"><rect width="22" height="9" fill="${color}"/><path d="M2 4.5q2.5 -2 5 0t5 0" fill="none" stroke="${ink}" stroke-width=".7" stroke-linecap="round"/></pattern></defs>`
   return ''
 }
+// Old-map styles sail a ship on open water and set a sea serpent beside it.
+function seafaring(f:Feature,t:MapTheme){
+  const furniture=t.bespoke?.furniture
+  if(!furniture?.includes('ships')||f.points.length<2)return ''
+  let c:XY,k:number
+  if(f.kind==='River'){
+    // A ship sails a broad river about a third of the way along it.
+    if(f.width<24)return ''
+    // Ship and serpent keep to either side of the river's label, which sits at its middle.
+    c=plus(f.points[Math.floor((f.points.length-1)*.2)],f.markOffset||pt());k=Math.min(1.3,f.width/32)
+  }else{
+    if((f.kind!=='Lake'&&f.kind!=='Coast')||f.points.length<3)return ''
+    const xs=f.points.map(q=>q.x),ys=f.points.map(q=>q.y)
+    const size=Math.min(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))
+    if(size<70)return ''
+    c=plus(mean(f.points),f.markOffset||pt());k=Math.min(1.6,Math.max(.8,size/220))
+  }
+  const ink=t.ink
+  const ship=`<g transform="translate(${coord(c)}) scale(${k})" stroke="${ink}" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-16 4H16L11 11H-11Z" fill="${mix(t.paper,ink,.25)}"/><path d="M-1 4V-22M7 4V-14" fill="none"/>
+    <path d="M-1 -21Q-13 -12 -1 -3Z" fill="${t.paper}"/><path d="M0 -21Q11 -12 0 -3Z" fill="${t.paper}"/><path d="M7 -13Q15 -7 7 -1Z" fill="${t.paper}"/>
+    <path d="M-1 -22L6 -24L-1 -26" fill="${t.bespoke?.accent||ink}" stroke="none"/><path d="M-22 15q4 -3 8 0t8 0M8 15q4 -3 8 0t8 0" fill="none" stroke-width="1"/></g>`
+  const serpent=furniture.includes('dragons')||furniture.includes('title')?`<g transform="translate(${coord(f.kind==='River'?plus(f.points[Math.ceil((f.points.length-1)*.8)],f.markOffset||pt()):plus(c,pt(-60*k,34*k)))}) scale(${k})" fill="none" stroke="${ink}" stroke-width="1.4" stroke-linecap="round">
+    <path d="M-30 6q5 -14 10 0M-14 6q5 -16 10 0M2 6q5 -14 10 0" stroke-width="3.2"/><path d="M12 6q4 -16 12 -14q5 1 4 5l-6 1" stroke-width="3"/><circle cx="23" cy="-6" r=".9" fill="${ink}" stroke="none"/>
+    <path d="M-36 9q5 -3 10 0t10 0t10 0t10 0t10 0t10 0t10 0" stroke-width="1"/><path d="M-30 6l-6 -3l2 5" stroke-width="1.6"/></g>`:''
+  return `<g pointer-events="none" opacity=".8">${ship}${serpent}</g>`
+}
 function ornaments(f:Feature,t:MapTheme,base=f.color){
+  if(f.kind==='Lake'||f.kind==='Coast')return seafaring(f,t)
+  if(f.kind==='River'&&t.bespoke?.furniture?.includes('ships'))return seafaring(f,t)
   if(!f.decoration||t.bespoke?.forest&&f.kind==='Park')return ''
   const color=t.bespoke?mix(base,t.ink,.28):mix(f.color,t.dark?t.paper:f.kind==='Park'?'#13a468':'#389ddb',t.dark?.45:.36)
   const group=(q:XY,d:string,fill='none')=>`<path transform="translate(${coord(q)})" d="${d}" fill="${fill}" stroke="${color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`

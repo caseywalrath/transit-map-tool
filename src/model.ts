@@ -20,7 +20,7 @@ export type Inset=Partial<Record<typeof insetVisibility[number],boolean>>&{showS
 export type Project = {
   version:1, id:string, name:string, routes:Route[], stops:Stop[], zones:Zone[], notes:Note[],
   insets?:Inset[],badgeScale?:number,badgeDensity?:number,grid:number, dots:boolean, snap:boolean, labels:boolean, codes:boolean, scenery:boolean, street:Street, style?:string,
-  features:Feature[],locked?:Group[],hidden?:Group[],vehicles?:boolean,dark?:boolean,mods?:StyleMods,savedMods?:Record<string,StyleMods>
+  features:Feature[],stamp?:'draft'|'approved',locked?:Group[],hidden?:Group[],vehicles?:boolean,dark?:boolean,mods?:StyleMods,savedMods?:Record<string,StyleMods>
   modeHierarchy?:boolean,modeStyles?:Record<string,ModeStyle>
   legend?:Legend, transfers?:[string,string][], laneSwaps?:string[], angles?:boolean
 }
@@ -217,6 +217,7 @@ export function isProject(v:Project):boolean{
       (n.symbol===undefined||landmarks.includes(n.symbol)))&&
     (v.legend===undefined||!!v.legend&&pos(v.legend)&&typeof v.legend.on==='boolean'&&(v.legend.title===undefined||str(v.legend.title)))&&
     (v.transfers===undefined||Array.isArray(v.transfers)&&v.transfers.every(t=>Array.isArray(t)&&t.length===2&&t.every(i=>ids.has(i))))&&
+    (v.stamp===undefined||v.stamp==='draft'||v.stamp==='approved')&&
     (v.laneSwaps===undefined||Array.isArray(v.laneSwaps)&&v.laneSwaps.every(str))&&
     v.routes.every(r=>r.loop===undefined||typeof r.loop==='boolean')&&
     [v.street.lat,v.street.lon,v.street.z,v.street.opacity].every(Number.isFinite)

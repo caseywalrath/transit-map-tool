@@ -577,3 +577,16 @@ svg.adjustStreet #art,svg.adjustStreet #terrain,svg.adjustStreet #insets,svg.adj
 .setting small+.switch{margin-left:8px}
 .switch:disabled{opacity:.45;cursor:not-allowed}
 .fixedStyle .hint{margin:6px 0 4px}
+/* Fixed styles: ambient motion, station hover glow and the Cyberpunk label glitch. Editor only. */
+#ambient{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#canvas[data-style]:not([data-style=""])[data-tool=pointer] [data-kind=stop]:hover,#canvas[data-style]:not([data-style=""])[data-tool=stop] [data-kind=stop]:hover{filter:drop-shadow(0 0 3px var(--hover)) drop-shadow(0 0 7px var(--hover))}
+#canvas[data-style]:not([data-style=""])[data-tool=pointer] [data-kind=stop]:hover circle:not([fill=transparent]),#canvas[data-style]:not([data-style=""])[data-tool=stop] [data-kind=stop]:hover circle:not([fill=transparent]){stroke:var(--hover)}
+#canvas[data-style=cyberpunk] .label:hover{animation:glitch .42s steps(1) infinite}
+@keyframes glitch{
+  0%{filter:drop-shadow(2px 0 #ff2a6d) drop-shadow(-2px 0 #05d9e8)}
+  25%{filter:drop-shadow(-3px 1px #ff2a6d) drop-shadow(3px -1px #05d9e8);opacity:.85}
+  50%{filter:drop-shadow(1px -1px #ff2a6d) drop-shadow(-1px 1px #05d9e8)}
+  75%{filter:drop-shadow(-2px 0 #ff2a6d) drop-shadow(4px 0 #05d9e8);opacity:.7}
+}
+@media (prefers-reduced-motion:reduce){#canvas[data-style=cyberpunk] .label:hover{animation:none;filter:drop-shadow(2px 0 #ff2a6d) drop-shadow(-2px 0 #05d9e8)}}
+.styles .season{display:inline-block;margin-left:5px;padding:1px 6px;border-radius:8px;background:#e9f4ff;color:#2f6aa3;font-size:10.5px;font-weight:700;vertical-align:1px}
