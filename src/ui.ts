@@ -44,15 +44,16 @@ export const header=(p:Project,undo:boolean,redo:boolean,saved:boolean,bar:strin
  ${bar}
  <div class="hRight">${btn('undo','undo','Undo  Ctrl Z','',undo?'':'disabled',18)}${btn('redo','redo','Redo  Ctrl Shift Z','',redo?'':'disabled',18)}
  ${sep}<button data-act="export" class="button primary">${icon('download',17)}<span>Export</span></button></div>`
-// Map tools shown in the bar when nothing is selected. Routes and zones start from + in the sidebar, or L and P.
-export const barTools:Exclude<Tool,'terrain'>[]=['pointer','stop','text','landmark','erase']
+// Map tools shown in the bar when nothing is selected: select, then lines and areas, then points, then the eraser.
+export const barTools:Exclude<Tool,'terrain'>[]=['pointer','line','zone','stop','text','landmark','erase']
+const groupStarts=new Set<Tool>(['line','stop','erase'])
 // One labeled bar action. The label hides on narrow screens, where the tooltip carries it.
 export const action=(act:string,ic:string,label:string,o:{key?:string,cls?:string,extra?:string}={})=>
   `<button type="button" class="tb ${o.cls||''}" data-act="${act}" data-tip="${esc(label+(o.key?'  '+o.key:''))}" aria-label="${esc(label)}" ${o.extra||''}>${icon(ic,17)}<span class="lbl">${esc(label)}</span>${o.key?`<kbd>${esc(o.key)}</kbd>`:''}</button>`
 export const badge=(r:Route)=>`<span class="badge" style="background:${r.color};color:${textColor(r.color)};font-size:${r.code.length>2?12:17}px">${esc(r.code)}</span>`
 export const toggle=(act:string,label:string,checked:boolean)=>`<button type="button" class="switch" role="switch" aria-label="${esc(label)}" aria-checked="${checked}" data-act="${act}"></button>`
 export const options=(choices:string[],current:string)=>choices.map(c=>`<option ${c===current?'selected':''}>${esc(c)}</option>`).join('')
-export const toolRow=(t:Tool)=>barTools.map(key=>{const [name,k]=tools[key];return (key==='erase'?sep:'')+btn('tool-'+key,key,name+'  '+k,t===key?'chosen':'',`aria-pressed="${t===key}"`,19)}).join('')
+export const toolRow=(t:Tool)=>barTools.map(key=>{const [name,k]=tools[key];return (groupStarts.has(key)?sep:'')+btn('tool-'+key,key,name+'  '+k,t===key?'chosen':'',`aria-pressed="${t===key}"`,19)}).join('')
 // Route view layout as a segmented control: each option is a tiny drawing of the route in that shape.
 const layoutShapes:[Settings['layout'],string,string][]=[
   ['drawn','As drawn','<path d="M3 17H10Q13 17 13 14V9Q13 6 16 6H25"/><circle cx="3" cy="17" r="2"/><circle cx="13" cy="11.5" r="2"/><circle cx="25" cy="6" r="2"/>'],
@@ -76,10 +77,11 @@ export function side(p:Project,v:Settings,selected:string){
   }
   const original=p.routes.find(r=>r.id===v.routeId)
   const r=original&&{...original,color:lineColor(p,original)}
-  const net=`<div class="section"><h2>Routes${btn('add-route','add','Add route','add','',19)}</h2>
-  ${p.routes.map(row).join('')||'<button class="empty" data-act="add-route">Draw your first route</button>'}</div>
-  <div class="section"><h2>Service zones${btn('add-zone','add','Add service zone','add','',19)}</h2>
-  ${p.zones.map(row).join('')}</div>`
+  // Routes and zones are drawn from the bar's tools. An empty list starts the same tool.
+  const net=`<div class="section"><h2>Routes</h2>
+  ${p.routes.map(row).join('')||`<button class="empty" data-act="tool-line">${icon('line',17)}Draw your first route</button>`}</div>
+  <div class="section"><h2>Service zones</h2>
+  ${p.zones.map(row).join('')||`<button class="empty" data-act="tool-zone">${icon('zone',17)}Draw your first zone</button>`}</div>`
   const route=r?`<div class="section single"><h2>Route</h2><label class="pick">${badge(r)}<strong>${esc(r.name)}</strong>${icon('down')}<select aria-label="Choose route" id="pickRoute">${p.routes.map(k=>`<option value="${k.id}" ${k.id===r.id?'selected':''}>${esc(k.code)} · ${esc(k.name)}</option>`).join('')}</select></label>
   <div class="layout"><span class="fieldlabel" id="layoutLabel">Layout</span>${layoutPicker(v.layout,r.color)}
   ${(['sx','sy'] as const).map((axis,i)=>`<label>${i?'Height':'Width'}<output id="${axis}Out">${Math.round(v[axis]*100)}%</output></label><input type="range" min="20" max="200" step="5" value="${v[axis]*100}" id="${axis}">`).join('')}

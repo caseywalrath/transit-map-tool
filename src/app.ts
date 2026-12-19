@@ -149,19 +149,19 @@ function barState():BarState{
       action('terrain-snap','magnet','Snap',{cls:shape.snap?'on':'',extra:`aria-pressed="${shape.snap}"`})+sep+
       action('cancel','close','Discard',{key:'Esc'})+action('finish','check','Finish',{key:'↵',cls:'primary',extra:n<minimum(shape.kind)?'disabled':''})}
   }
-  if(tool==='zone'&&zoneDraft){
+  if(tool==='zone'&&zoneDraft?.points.length){
     const n=zoneDraft.points.length
     return {key:'zone-draft',label:'Drawing a zone',accent:zoneDraft.color,body:chip(swatch(zoneDraft.color),zoneDraft.name,plural(n,'corner'))+sep+
       action('undo','undo','Undo corner',{key:modKey(),extra:n?'':'disabled'})+sep+
       action('cancel','close','Discard',{key:'Esc'})+action('finish','check','Finish',{key:'↵',cls:'primary',extra:n<3?'disabled':''})}
   }
-  if(tool==='line'&&route()){
+  if(tool==='line'&&route()&&!pending){
     const r=route()!,color=lineColor(p,r),n=countStops(p,r)
-    const status=pending?'New route':front?'Extending start':plural(n,'stop')
+    const status=front?'Extending start':plural(n,'stop')
     return {key:'draw',label:'Drawing a route',accent:color,body:chip(dot(color),r.name,status)+sep+
-      action('undo','undo','Undo point',{key:modKey(),extra:!pending&&undo.length?'':'disabled'})+
+      action('undo','undo','Undo point',{key:modKey(),extra:undo.length?'':'disabled'})+
       action('next-bend','bend','Bend next',{key:mac?'⌘ / Alt':'Ctrl / Alt',cls:nextBend?'on':'',extra:`aria-pressed="${nextBend}"`})+sep+
-      (pending?action('cancel','close','Cancel',{key:'Esc'}):action('finish','check','Done',{key:'↵',cls:'primary'}))}
+      action('finish','check','Done',{key:'↵',cls:'primary'})}
   }
   if(tool==='bend'){
     const r=bendRoute?route(bendRoute):undefined
@@ -280,7 +280,8 @@ function render(flash?:string){
   if(tool==='bend')guide='Click or drag a line to add a bend'
   if(tool==='landmark')guide='Click to place a landmark'
   if(tool==='erase')guide='Click an item to erase'
-  const drawing=tool==='line'||tool==='zone'||!!shape||tool==='bend'
+  // Before a route or zone has its first point, the bar shows the tool pressed and the guide offers the exit.
+  const drawing=tool==='line'&&!pending||tool==='zone'&&!!zoneDraft?.points.length||!!shape||tool==='bend'
   $('guide').innerHTML=guide&&!drawing?guide+btn('cancel','close','Exit tool  Esc'):guide
   $('attribution').innerHTML=p.street.on&&!single()?'<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>':''
   draw(flash)
@@ -1169,8 +1170,6 @@ document.addEventListener('click',e=>{
       break
     }
     case 'remove':remove(id);break
-    case 'add-route':use('line');break
-    case 'add-zone':use('zone');break
     case 'cancel':cancel();render();break
     case 'finish':finish();break
     case 'in':zoom(1.2);break
@@ -1411,6 +1410,13 @@ function contextAction(act:string,el:HTMLElement,keyboard:boolean){
     case 'ctx-zone':
       use('zone')
       if(zoneDraft){zoneDraft.points.push(gridPoint(c.q));render()}
+      break
+    case 'ctx-stop':
+      // Place one stop as the Add stop tool would, on a nearby line or the grid, then return to selecting.
+      if(!editable('transit'))break
+      use('pointer');tool='stop'
+      placeStop(c.q,undefined,false,false)
+      tool='pointer';render()
       break
     case 'ctx-label':case 'ctx-landmark':
       if(editable('labels'))editNote(gridPoint(c.q),undefined,act==='ctx-landmark')

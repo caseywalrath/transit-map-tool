@@ -87,9 +87,6 @@ aside{width:var(--side);background:white;flex:none;border-right:1px solid var(--
 .section+.section{border-top:1px solid var(--rule);padding-top:19px}
 .section h2{font-size:16px;letter-spacing:-.48px;font-weight:770;gap:8px;height:29px;margin-bottom:10px}
 .count{font-size:12px;font-weight:700;letter-spacing:0;min-width:21px;text-align:center;line-height:21px;border-radius:7px;background:#eef1f7;color:#69748a;padding:0 5px}
-.ib.add{margin-left:auto;background:var(--soft);color:var(--violet);width:28px;height:28px;border-radius:8px}
-.ib.add:hover{background:#e5dfff;color:var(--violet)}
-.ib.add svg{stroke-width:2.3}
 .entry{height:64px;gap:1px;border-radius:11px;padding:0 5px 0 9px;margin:0 -9px}
 .entry:hover,.entry.active{background:#f6f7fb}
 .entry.active{background:#f2efff}
@@ -244,7 +241,7 @@ output{float:right;color:var(--violet);font-weight:700}
 .liststop:before{content:'';position:absolute;width:5px;top:0;bottom:0;left:13.5px;background:var(--line)}
 .liststop:first-of-type:before{top:50%}
 .liststop:last-child:before{bottom:50%}
-.empty{width:100%;height:49px;color:var(--violet);border:1px dashed #c1b4ff;border-radius:10px;font-size:13px}
+.empty{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;height:49px;color:var(--violet);border:1px dashed #c1b4ff;border-radius:10px;font-size:13px}
 .shortcuts>div{justify-content:space-between;line-height:28px;font-size:13px}
 kbd{font:inherit;font-size:12px;padding:4px 7px;background:#f2f4f8;line-height:15px;border-radius:5px}
 p{font-size:13.5px;line-height:1.55;color:#5c6980;margin:10px 0}
@@ -427,7 +424,7 @@ p.hint{font-size:12px;line-height:1.45;color:var(--muted);margin:2px 0 8px}
 .dark .primary:hover{background:#805ef0}
 .dark .switch[aria-checked=false]{background:#50607d}
 .dark .tabs .on,.dark .customize summary,.dark .quick .item svg,.dark .item[data-danger]{color:var(--violet)}
-.dark :is(#bar .chosen,.tb.on,#bottom .chosen,#guide .chosen,.ib.add,.entry.active,.symbols input:checked+span,.days input:checked+span,.service input:checked+b,.quick .item:enabled:hover){background:var(--soft);color:var(--violet)}
+.dark :is(#bar .chosen,.tb.on,#bottom .chosen,#guide .chosen,.entry.active,.symbols input:checked+span,.days input:checked+span,.service input:checked+b,.quick .item:enabled:hover){background:var(--soft);color:var(--violet)}
 .dark .styles button[aria-pressed=true]{border-color:var(--violet)}
 .dark #inspector .colors .picked{outline-color:#c1b3fb}
 .dark :is(#toast,#tip){background:#d9dffa;color:#161d36}

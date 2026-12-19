@@ -61,7 +61,8 @@ function mapMenu(p:Project,c:MenuContext){
   const transit=canEdit(p,'transit'),labels=canEdit(p,'labels'),zones=canEdit(p,'zones')
   return sections(
     c.tool==='pointer'?[]:[entry('cancel','pointer','Exit tool',{hint:'Esc'})],
-    [entry('ctx-route','line','Start route here',{disabled:!transit}),entry('ctx-zone','zone','Start zone here',{disabled:!zones}),
+    [entry('ctx-route','line','Draw route here',{disabled:!transit}),entry('ctx-zone','zone','Draw zone here',{disabled:!zones}),
+      entry('ctx-stop','stop','Add stop here',{disabled:!transit}),
       entry('ctx-label','text','Add label here',{disabled:!labels}),entry('ctx-landmark','landmark','Add landmark here',{disabled:!labels})],
     viewItems(),
     [entry('dots','grid','Show grid',{checked:p.dots}),entry('snap','magnet','Snap to grid',{checked:p.snap})],
