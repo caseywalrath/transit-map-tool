@@ -193,3 +193,32 @@ export function world(lat:number,lon:number,z:number){
   const m=256*2**z
   return pt(m*(lon+180)/360,m*(1-Math.asinh(Math.tan(clamp(lat,-85,85)*Math.PI/180))/Math.PI)/2)
 }
+// Douglas–Peucker for a closed ring. Raises the tolerance until the ring fits in max points.
+export function simplifyRing(ring:XY[],tol:number,max=240):XY[]{
+  const dist=(p:XY,a:XY,b:XY)=>{
+    const d=minus(b,a),l=d.x*d.x+d.y*d.y
+    const t=l?clamp(((p.x-a.x)*d.x+(p.y-a.y)*d.y)/l,0,1):0
+    return length(minus(p,plus(a,scale(d,t))))
+  }
+  const pts=ring.filter((q,i)=>i===0||length(minus(q,ring[i-1]))>0)
+  if(pts.length>1&&length(minus(pts[0],pts[pts.length-1]))===0)pts.pop()
+  if(pts.length<3)return []
+  // Split at the point farthest from the first so both halves are open polylines.
+  let far=1
+  pts.forEach((q,i)=>{if(length(minus(q,pts[0]))>length(minus(pts[far],pts[0])))far=i})
+  const run=(line:XY[],e:number)=>{
+    const keep=new Uint8Array(line.length);keep[0]=keep[line.length-1]=1
+    const stack:[number,number][]=[[0,line.length-1]]
+    while(stack.length){
+      const [s,t]=stack.pop()!;let best=0,at=-1
+      for(let i=s+1;i<t;i++){const v=dist(line[i],line[s],line[t]);if(v>best){best=v;at=i}}
+      if(at>=0&&best>e){keep[at]=1;stack.push([s,at],[at,t])}
+    }
+    return line.filter((_,i)=>keep[i])
+  }
+  for(let e=tol;;e*=1.5){
+    const a=run(pts.slice(0,far+1),e),b=run([...pts.slice(far),pts[0]],e)
+    const out=[...a,...b.slice(1,-1)]
+    if(out.length<=max||e>1e6)return out.length>=3?out:[]
+  }
+}

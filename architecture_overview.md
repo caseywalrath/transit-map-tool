@@ -28,6 +28,7 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `build.mjs` | esbuild browser bundle, licenses and standalone HTML generation |
 | `serve.mjs` | Optional local server for the separate files |
 | `test/geometry.test.ts` | Layout, transfer, validation, route badge and geometry tests |
+| `test/files.test.ts` | GTFS-Flex zone import and ring simplification tests |
 
 ## GitHub Pages
 
@@ -130,7 +131,7 @@ Change Bus to a dashed line, confirm that BRT stays solid and inspect a mixed-mo
 ## Prototype scope
 
 - A new session opens the editable Harbor City sample. Use the project menu for a blank map or a new demo copy.
-- GTFS reads the first trip listed for each route. It orders stops by sequence, projects their coordinates onto a grid and uses calendar and frequency rows when available. Branches, alternate patterns, service exceptions and shape matching are outside the importer. Limits are 60 MB compressed, 220 MB of selected text files, 200 routes and 3,500 referenced stops.
+- GTFS reads the first trip listed for each route. It orders stops by sequence, projects their coordinates onto a grid and uses calendar and frequency rows when available. GTFS-Flex service areas (stop_times rows with a `location_id` and no `stop_id`) become one service zone per polygon for each route, taken from `locations.geojson` across all of the route's trips: outer rings only, simplified to at most 240 vertices, typed Paratransit when `eligibility_restricted` is 1 and Microtransit otherwise. Branches, alternate patterns, service exceptions, shape matching and Flex location groups are outside the importer. Limits are 60 MB compressed, 220 MB of selected text files, 200 routes and 3,500 referenced stops.
 - Automatic label placement uses approximate text bounds for up to 350 stops. GTFS starts with labels off for 90 or more stops. Drag labels for manual adjustments.
 - Street map uses OpenStreetMap tiles. The Street map switch at the bottom of Layers enables requests for the visible area. While it is on, latitude, longitude, map zoom and opacity appear under it and apply as you type, and Go to location recenters the camera on that point. Harbor City is fictional. The default street reference is Denver. Imported feeds use their geographic center.
 - Exports include visible artwork in the active view. The basemap checkbox and per-feature export flags control background artwork. Exports omit grid dots, vehicles, editing controls and online tiles. Raster images are limited to 8,192 pixels on either side.

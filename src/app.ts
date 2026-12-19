@@ -1021,7 +1021,7 @@ function filePrompt(gtfs:boolean){
         next.id=uid()
       }
       save();openProject(next)
-      toast(gtfs?'Imported '+next.routes.length+' routes · one trip pattern per route':'Project imported')
+      toast(gtfs?'Imported '+[next.routes.length?next.routes.length+' routes · one trip pattern per route':'',next.zones.length?next.zones.length+' Flex zone'+(next.zones.length>1?'s':''):''].filter(Boolean).join(' and '):'Project imported')
     }catch(e){toast(gtfs&&e instanceof Error?e.message:'Could not open the project file')}
   }
   input.click()
