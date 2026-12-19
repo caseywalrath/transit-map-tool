@@ -10,7 +10,6 @@ import {
   AlignHorizontalDistributeCenter,Merge
 } from 'lucide'
 import {esc,sign,stopSymbol} from './render.ts'
-import {disc} from './vehicles.ts'
 import {slider,colorField} from './baseUI.ts'
 import {fonts,landmarks,themes,themeFor,lineColor,modeStyle,dashArray,type Landmark,type ModeStyle,type MapTheme} from './styles.ts'
 import {colors} from './colorPicker.ts'
@@ -117,7 +116,6 @@ export function side(p:Project,v:Settings,selected:string,available=new Set<stri
   </div>`
 }
 export const field=(title:string,name:string,value:string,max=60,attr='')=>`<label>${title}<input name="${name}" value="${esc(value)}" ${name==='frequency'?'':'required'} maxlength="${max}" autocomplete="off" ${attr}></label>`
-export const vehicleIcon=(mode:string,color:string,size=24)=>`<svg class="vehicle-icon" width="${size}" height="${size}" viewBox="-7.4 -7.4 14.8 14.8" aria-hidden="true">${disc(mode,color)}</svg>`
 export function serviceControls(routes:(Route|Zone)[]){
   return `<label>Days of service</label><div class="days">${serviceDays.map(day=>{
     const count=routes.filter(r=>runsOn(r,day)).length
@@ -181,7 +179,7 @@ export function modePanel(p:Project,active:string){
       const patterns:ModeStyle['pattern'][]=['Solid','Dashed','Dotted']
       return `<div class="mode-card" data-mode="${mode}">
         <button type="button" data-act="edit-mode" aria-expanded="${open}" ${on?'':'disabled'}>
-          ${vehicleIcon(mode,modeColor(p,mode))}<strong>${mode}</strong>${modePreview(p,mode)}${icon(open?'up':'down',15)}
+          <strong>${mode}</strong>${modePreview(p,mode)}${icon(open?'up':'down',15)}
         </button>${open?`<div class="mode-options">
           ${slider('Line width','modeWidth',m.width,140,40)}${slider('Stop size','modeStop',m.stop,135,60)}
           <div class="patterns" role="radiogroup" aria-label="Line pattern">${patterns.map(pattern=>`<label>

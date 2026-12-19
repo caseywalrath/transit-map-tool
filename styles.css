@@ -353,7 +353,6 @@ p{font-size:13.5px;line-height:1.55;color:#5c6980;margin:10px 0}
 .customize[open] summary:after{content:'−'}
 .customize[open] summary{border-bottom:1px solid var(--rule)}
 .customize .item{margin-block:8px;width:100%}
-.vehicle-icon{flex-shrink:0}
 .mode-nav,.mode-card{border:1px solid var(--rule);border-radius:11px}
 .mode-nav{width:100%;font-size:13px;min-height:42px;margin-top:12px;padding:0 12px;gap:7px;font-weight:670}
 .mode-card strong{margin-right:auto}
