@@ -10,7 +10,8 @@ import {type Lettering,swapKey,dropTransfers,bounds,modes,week,setService,serves
 import {layout,rounded,nearest,snap,elbow,coord,badgeWidth,isLoop,type Drawing} from './geometry.ts'
 import {drawNote,artwork,grid,tileLayer,esc,fontFace,badgeOffset,drawZone,type Camera,type Selection} from './render.ts'
 import {modePanel,modePreview,vehicleIcon,styleCards,symbols,typeForm,icon,btn,item,sep,badge,header,side,tools,type Tool,toolRow,help,field,routeForm,zoneForm,toggle,inspectorForm,routeSample,action,codeLink,codeHint,options} from './ui.ts'
-import {exportMap,readFeed} from './files.ts'
+import {exportMap} from './files.ts'
+import {readFeed} from './gtfs.ts'
 import {contextMenu,resolve,lanePartners,transferOptions,type Draft,type MenuTarget} from './contextMenu.ts'
 
 const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id)! as T

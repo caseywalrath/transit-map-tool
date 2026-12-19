@@ -24,11 +24,12 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `src/ui.ts` | Header, tool buttons, controls, icons, route list, sidebar editors, route previews and shortcuts |
 | `src/contextMenu.ts` | Right-click menus for the map, routes, stops, zones, labels, basemap features and drawing in progress |
 | `src/app.ts` | Pointer, keyboard and touch handling, contextual header bar, extend handles, context menu actions, sidebar state, selection, history, dialogs and storage |
-| `src/files.ts` | Local GTFS ZIP import and SVG, PNG and JPEG output |
+| `src/files.ts` | SVG, PNG and JPEG output |
+| `src/gtfs.ts` | GTFS and GTFS-Flex ZIP import: stop merging, trip patterns and service areas |
 | `build.mjs` | esbuild browser bundle, licenses and standalone HTML generation |
 | `serve.mjs` | Optional local server for the separate files |
 | `test/geometry.test.ts` | Layout, transfer, validation, route badge and geometry tests |
-| `test/files.test.ts` | GTFS-Flex zone import and ring simplification tests |
+| `test/gtfs.test.ts` | GTFS import, stop merging, trip pattern and Flex zone tests |
 
 ## GitHub Pages
 
@@ -131,7 +132,7 @@ Change Bus to a dashed line, confirm that BRT stays solid and inspect a mixed-mo
 ## Prototype scope
 
 - A new session opens the editable Harbor City sample. Use the project menu for a blank map or a new demo copy.
-- GTFS reads the first trip listed for each route. It orders stops by sequence, projects their coordinates onto a grid and uses calendar and frequency rows when available. GTFS-Flex service areas (stop_times rows with a `location_id` and no `stop_id`) become one service zone per polygon for each route, taken from `locations.geojson` across all of the route's trips: outer rings only, simplified to at most 240 vertices, typed Paratransit when `eligibility_restricted` is 1 and Microtransit otherwise. Branches, alternate patterns, service exceptions, shape matching and Flex location groups are outside the importer. Limits are 60 MB compressed, 220 MB of selected text files, 200 routes and 3,500 referenced stops.
+- GTFS import merges feed stops into stations: by parent station, by matching names within 200 m (street order, direction suffixes and bay numbers are ignored, so both sides of an intersection join) and by any name within 25 m. Each route uses its most common stop sequence in its busiest direction, with short runs that only the other direction serves folded in; longer one-way detours are left out. Service days combine all of the route's trips, and frequency is the shortest headway in frequencies.txt. Stations keep the number of trips that call there and whether the feed marks them as timepoints, for stop simplification. GTFS-Flex service areas (stop_times rows with a `location_id` and no `stop_id`) become one service zone per polygon for each route, taken from `locations.geojson` across all of the route's trips: outer rings only, simplified to at most 240 vertices, typed Paratransit when `eligibility_restricted` is 1 and Microtransit otherwise. Branches, alternate patterns, service exceptions, shape matching and Flex location groups are outside the importer. Limits are 60 MB compressed, 220 MB of selected text files, 200 routes and 3,500 stations.
 - Automatic label placement uses approximate text bounds for up to 350 stops. GTFS starts with labels off for 90 or more stops. Drag labels for manual adjustments.
 - Street map uses OpenStreetMap tiles. The Street map switch at the bottom of Layers enables requests for the visible area. While it is on, latitude, longitude, map zoom and opacity appear under it and apply as you type, and Go to location recenters the camera on that point. Harbor City is fictional. The default street reference is Denver. Imported feeds use their geographic center.
 - Exports include visible artwork in the active view. The basemap checkbox and per-feature export flags control background artwork. Exports omit grid dots, vehicles, editing controls and online tiles. Raster images are limited to 8,192 pixels on either side.

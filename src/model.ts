@@ -4,7 +4,8 @@ import {type StyleMods,validMods,type ModeStyle,validModeStyle} from './styles.t
 export {palette}
 export type XY = {x:number,y:number}
 export type Lettering = {font?:Font,size?:number,bold?:boolean}
-export type Stop = XY & Lettering & {id:string, name:string, label:XY, hidden?:boolean, bend?:boolean, auto?:boolean, anchor?:'start'|'middle'|'end'}
+// trips and timepoint come from a GTFS import and feed stop simplification.
+export type Stop = XY & Lettering & {id:string, name:string, label:XY, hidden?:boolean, bend?:boolean, auto?:boolean, anchor?:'start'|'middle'|'end', trips?:number, timepoint?:boolean}
 export type Route = {
   id:string, code:string, name:string, color:string, mode:string, days:string[], frequency:string,
   visible:boolean, stops:string[], badges:[XY,XY], hideCode?:boolean, skipped?:string[], customColor?:boolean,
@@ -189,7 +190,7 @@ export function isProject(v:Project):boolean{
     [v.locked,v.hidden].every(list=>list===undefined||Array.isArray(list)&&list.every(g=>groups.includes(g)))&&
     (v.features===undefined||Array.isArray(v.features)&&v.features.every(f=>validFeature(f)&&lettering(f)&&
       id(f.id)&&str(f.name)&&pos(f.label)&&f.points.every(pos)&&[f.color,f.outline,f.labelColor].every(color)))&&
-    v.stops.every(s=>lettering(s)&&id(s.id)&&str(s.name)&&pos(s)&&pos(s.label)&&(!s.anchor||['start','middle','end'].includes(s.anchor)))&&
+    v.stops.every(s=>lettering(s)&&id(s.id)&&str(s.name)&&pos(s)&&pos(s.label)&&(!s.anchor||['start','middle','end'].includes(s.anchor))&&(s.trips===undefined||Number.isFinite(s.trips))&&(s.timepoint===undefined||typeof s.timepoint==='boolean'))&&
     v.routes.every(r=>id(r.id)&&str(r.name)&&str(r.code)&&modes.includes(r.mode)&&str(r.frequency)&&color(r.color)&&
       r.days.every(str)&&r.stops.every(i=>ids.has(i))&&(!r.skipped||r.skipped.every(i=>r.stops.includes(i)))&&r.badges.length===2&&r.badges.every(pos))&&
     v.zones.every(z=>lettering(z)&&id(z.id)&&str(z.name)&&str(z.type)&&color(z.color)&&z.points.length>=3&&z.points.every(pos)&&pos(z.label))&&
