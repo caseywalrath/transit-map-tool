@@ -3,7 +3,7 @@ import {mean,minus,pt,plus,scale,length,unit,type XY,type Project} from './model
 import {fonts,mix,themeFor,fillOf,type MapTheme} from './styles.ts'
 import {coord} from './geometry.ts'
 import {esc} from './render.ts'
-import {peakField,mountainRanges,components} from './bespoke.ts'
+import {peakField,mountainRanges,components,landmarkSpots,landmarks} from './bespoke.ts'
 
 export function featurePath(f:Feature,midpoints?:XY[]){
   const a=f.points,n=a.length,closed=presets[f.kind].area&&n>2
@@ -181,9 +181,12 @@ export function scenery(p:Project,editing=false,id=''){
   if(!p.scenery)return ''
   const t=themeFor(p)
   // A style with mountain ranges raises them on open ground, unless the map has mountains of its own.
-  const ranges=t.bespoke?.furniture?.includes('ranges')&&!p.features.some(f=>f.kind==='Mountains'&&f.visible)?`<g pointer-events="none" class="ranges">${mountainRanges(p,t)}</g>`:''
+  // Landmarks take their ground first, and the ranges leave it clear.
+  const spots=t.bespoke?.furniture?.includes('landmarks')?landmarkSpots(p):[]
+  const ranges=t.bespoke?.furniture?.includes('ranges')&&!p.features.some(f=>f.kind==='Mountains'&&f.visible)?`<g pointer-events="none" class="ranges">${mountainRanges(p,t,spots.map(s=>s.box))}</g>`:''
+  const sights=spots.length?`<g pointer-events="none" class="landmarks">${landmarks(spots,t)}</g>`:''
   const parts=t.bespoke?.furniture?.includes('components')?`<g class="components">${components(p,t)}</g>`:''
-  return ranges+parts+p.features.slice().reverse().filter(f=>f.visible&&(editing||f.exported))
+  return ranges+sights+parts+p.features.slice().reverse().filter(f=>f.visible&&(editing||f.exported))
     .map(f=>drawFeature(f,t,editing&&!f.locked&&!p.locked?.includes('base'),id===f.id)).join('')
 }
 

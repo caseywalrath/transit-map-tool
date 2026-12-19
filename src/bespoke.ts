@@ -897,7 +897,7 @@ export function openGround(p:Project):Ground[]{
     return {left:x0+run.c*C+6,right:x0+(run.c+run.n)*C-6,bottom,top:bottom-run.depth*C+10,r:run.r,c:run.c}
   })
 }
-export function mountainRanges(p:Project,t:MapTheme){
+export function mountainRanges(p:Project,t:MapTheme,avoid:Box[]=[]){
   const s:PeakStyle=t.bespoke?.hills?{ink:t.ink,paper:mix(t.paper,'#b8955a',.3),shade:0,line:.9,form:'hill'}:{ink:t.ink,paper:t.bespoke?.fill||t.paper,shade:.92,line:.8}
   // Each range is a band of peaks along a gently bending spine through its free stretch: big peaks
   // on the spine and toward the middle, smaller toward the flanks and ends, none leaving the stretch.
@@ -913,10 +913,109 @@ export function mountainRanges(p:Project,t:MapTheme){
       const end=Math.sin(Math.PI*t),core=1-Math.abs(side)
       const w=size*(.4+.6*end**.7*core)*(.75+hash(seed+4)*.45),h=w*(.85+hash(seed+5)*.4)
       const x=left+t*span,y=mid+Math.sin(bend+t*Math.PI*1.4)*amp+side*band*.7
-      if(x-w>=left&&x+w<=right&&y-h>=top-6&&y+w*.45<=bottom)list.push({x,y,w,h,seed})
+      const clear=avoid.every(b=>x+w<b.x||x-w>b.x+b.w||y+w*.45<b.y||y-h>b.y+b.h)
+      if(clear&&x-w>=left&&x+w<=right&&y-h>=top-6&&y+w*.45<=bottom)list.push({x,y,w,h,seed})
     }
   }
   return drawPeaks(list,s)
+}
+// Two landmarks for the Rohan style, each on a stretch of open ground: a dark tower in the
+// easternmost and a white city in the westernmost. Each gives the box the mountain ranges leave clear.
+type Spot={kind:'tower'|'city',x:number,y:number,size:number,box:Box,seed:number}
+export function landmarkSpots(p:Project):Spot[]{
+  const ground=openGround(p).filter(g=>g.bottom-g.top>=44&&g.right-g.left>=70)
+  if(!ground.length)return []
+  const mid=(g:Ground)=>(g.left+g.right)/2,out:Spot[]=[]
+  const east=ground.reduce((a,b)=>mid(b)>mid(a)?b:a)
+  {
+    const g=east,H=Math.min(g.bottom-g.top+14,118,(g.right-g.left)*1.5)/1.12,x=mid(g),y=g.bottom-4
+    out.push({kind:'tower',x,y,size:H,seed:g.r*31+g.c,box:{x:x-H*.38,y:y-H*1.12,w:H*.76,h:H*1.12+6}})
+  }
+  const rest=ground.filter(g=>g!==east&&g.right-g.left>=84)
+  if(rest.length){
+    // The city keeps to the western half, on its deepest stretch, and lower down when two are as deep,
+    // which keeps it clear of the title in the top-left corner.
+    const centre=(Math.min(...ground.map(g=>g.left))+Math.max(...ground.map(g=>g.right)))/2
+    const west=rest.filter(g=>mid(g)<centre),pool=west.length?west:rest
+    const g=pool.reduce((a,b)=>b.bottom-b.top>a.bottom-a.top+.5||Math.abs((b.bottom-b.top)-(a.bottom-a.top))<=.5&&b.bottom>a.bottom?b:a)
+    const W=Math.min((g.bottom-g.top+14)/2.7,(g.right-g.left)/3.2,46),x=mid(g),y=g.bottom-2
+    if(W>=18)out.push({kind:'city',x,y,size:W,seed:g.r*31+g.c,box:{x:x-W*1.55,y:y-W*2.7,w:W*3.1,h:W*2.7+8}})
+  }
+  return out
+}
+export function landmarks(spots:Spot[],t:MapTheme){
+  const s:PeakStyle={ink:t.ink,paper:t.bespoke?.fill||t.paper,shade:.92,line:.8},red=t.bespoke?.accent||t.ink
+  return peakGroup(s,spots.map(q=>q.kind==='tower'?darkTower(q.x,q.y,q.size,q.seed,s,red):whiteCity(q.x,q.y,q.size,q.seed,s,red)).join(''))
+}
+// A dark tower of black stone on a crag: a shaft tapering up from flared buttresses between two
+// spiked spurs, crowned by two horns curving inward around a red fire, with smoke drifting east.
+// Standing at x,y it rises to about y-H*1.1.
+export function darkTower(x:number,y:number,H:number,seed:number,s:PeakStyle,red:string){
+  const W=H*.34,Q=(a:number,b:number)=>P(pt(x+W*a,y-H*b))
+  let k=0
+  const R=()=>hash(seed*13+k++)
+  const spur=(m:number,h:number)=>`M${Q(m*.3,.05)}L${Q(m*.78,.05)}L${Q(m*.7,h*.45)}L${Q(m*.86,h*.52)}L${Q(m*.62,h*.62)}L${Q(m*.6,h*.9)}L${Q(m*.66,h)}L${Q(m*.48,h*.93)}L${Q(m*.34,h*.8)}Z`
+  const shaft=`M${Q(-.62,.06)}Q${Q(-.3,.14)} ${Q(-.26,.4)}L${Q(-.17,.78)}Q${Q(-.42,.92)} ${Q(-.2,1.08)}Q${Q(-.2,.95)} ${Q(-.1,.9)}Q${Q(0,.8)} ${Q(.1,.9)}Q${Q(.2,.95)} ${Q(.21,1.06)}Q${Q(.42,.92)} ${Q(.17,.78)}L${Q(.26,.4)}Q${Q(.3,.14)} ${Q(.62,.06)}Z`
+  const slits=[.3,.5,.66].map((h,i)=>`M${Q(i%2?.03:-.09,h)}v${r1(-H*.035)}`).join('')
+  const crag=[pt(x-W*1.05,y+H*.02)]
+  for(let i=1;i<12;i++){const f=i/12,bump=Math.sin(Math.PI*f)**.7;crag.push(pt(x-W*1.05+W*2.1*f+(R()-.5)*W*.1,y-H*(.07+.1*R())*bump))}
+  crag.push(pt(x+W*1.05,y+H*.02))
+  const scree=Array.from({length:7},(_,i)=>{const a=.15+i*.13;return `M${Q(a,.1-i*.012)}l${r1(W*.1)} ${r1(H*(.08-i*.008))}`}).join('')
+  const smoke=`M${Q(.12,1.05)}C${Q(.45,1.1)} ${Q(.2,1.16)} ${Q(.6,1.18)}M${Q(.2,1.0)}C${Q(.55,1.0)} ${Q(.45,1.08)} ${Q(.9,1.08)}`
+  return `<path d="M${Q(0,.97)}Q${Q(.12,.88)} ${Q(0,.81)}Q${Q(-.12,.88)} ${Q(0,.97)}Z" fill="${red}" fill-opacity=".25" stroke="none" transform="translate(0 ${r1(H*.01)}) "/>`+
+    `<path d="${spur(-1,.5)}${spur(1,.64)}" fill="${s.ink}" fill-opacity="${s.shade}"/>`+
+    `<path d="${shaft}" fill="${s.ink}" fill-opacity="${s.shade}"/>`+
+    `<path d="M${Q(-.46,.08)}Q${Q(-.24,.16)} ${Q(-.21,.4)}L${Q(-.13,.76)}" stroke="${s.paper}" stroke-width="${r1(s.line*.7)}"/><path d="${slits}" stroke="${red}" stroke-width="${r1(s.line*.9)}"/>`+
+    `<path d="M${Q(0,.94)}Q${Q(.08,.87)} ${Q(0,.82)}Q${Q(-.08,.87)} ${Q(0,.94)}Z" fill="${red}" stroke="none"/>`+
+    `<path d="${trace(crag)}Z" fill="${s.paper}"/><path d="${scree}" stroke-width="${r1(s.line*.6)}" stroke-opacity=".75"/>`+
+    `<path d="${smoke}" stroke-width="${r1(s.line*.6)}" stroke-opacity=".5"/>`
+}
+// A white city of seven walled tiers built against a massif, seen from high in front: each tier a
+// battlemented wall with houses on the terrace behind it, a rock prow splitting the tiers down the
+// middle, a gate at the foot and a citadel tower with a red pennant on top. Standing at x,y, W is
+// the half-width of its lowest wall; it rises to about y-W*2.7.
+export function whiteCity(x:number,y:number,W:number,seed:number,s:PeakStyle,red:string){
+  const wh=W*.14,tiers:{c:number,rx:number,ry:number}[]=[]
+  for(let i=0,c=y-W*.3-wh;i<7;i++){
+    const rx=W*(1-.1*i),ry=rx*.3
+    tiers.push({c,rx,ry})
+    c-=ry*.6+wh
+  }
+  const top=tiers[6],thin=r1(s.line*.5),pale={...s,shade:.62}
+  // The massif behind: a tall peak over the citadel and lower shoulders to either side.
+  const base=tiers[3].c
+  let out=[[-1.1,.42,.62],[1.15,.45,.7],[-.62,.58,1.02],[.7,.6,1.12],[.08,.8,1.55]].map(([dx,w,h],i)=>peak(x+W*dx,base,W*w,W*h,seed+i*17,pale)).join('')
+  tiers.forEach(({c,rx,ry},i)=>{
+    const L=r1(x-rx),Rt=r1(x+rx)
+    out+=`<path d="M${L} ${r1(c)}A${r1(rx)} ${r1(ry)} 0 0 1 ${Rt} ${r1(c)}V${r1(c+wh)}A${r1(rx)} ${r1(ry)} 0 0 1 ${L} ${r1(c+wh)}Z" fill="${s.paper}"/>`+
+      `<path d="M${Rt} ${r1(c)}V${r1(c+wh)}A${r1(rx)} ${r1(ry)} 0 0 1 ${r1(x+rx*.55)} ${r1(c+wh+ry*.835)}V${r1(c+ry*.835)}A${r1(rx)} ${r1(ry)} 0 0 0 ${Rt} ${r1(c)}Z" fill="${s.ink}" fill-opacity=".1" stroke="none"/>`
+    let teeth=''
+    const n=Math.max(4,Math.round(rx/5))
+    for(let j=1;j<n;j++){const a=Math.PI*(j+.5)/n,q=pt(x+rx*Math.cos(a),c+ry*Math.sin(a));teeth+=`M${P(q)}v${r1(-wh*.22)}`}
+    out+=`<path d="M${L} ${r1(c)}A${r1(rx)} ${r1(ry)} 0 0 0 ${Rt} ${r1(c)}"/><path d="${teeth}" stroke-width="${thin}"/>`
+    // Houses on the terrace, between this wall and the next one up.
+    const next=tiers[i+1]
+    if(next){
+      const hr=(rx+next.rx)/2,hc=(c+next.c+wh)/2,hy=(ry+next.ry)/2,m=Math.max(3,Math.round(hr/4.2)),hw=W*.05,hh=W*.045
+      let houses=''
+      for(let j=0;j<m;j++){
+        const a=Math.PI*(.12+.76*(j+.5)/m),q=pt(x+hr*Math.cos(a)+(hash(seed+i*31+j)-.5)*hw,hc+hy*Math.sin(a))
+        houses+=`M${r1(q.x-hw)} ${r1(q.y)}V${r1(q.y-hh)}L${r1(q.x)} ${r1(q.y-hh*1.8)}L${r1(q.x+hw)} ${r1(q.y-hh)}V${r1(q.y)}`
+      }
+      out+=`<path d="${houses}" fill="${s.paper}" stroke-width="${thin}"/>`
+    }
+  })
+  // The prow: a ridge of rock from the foot of the massif down through the tiers toward the gate.
+  const bl=pt(x-W*.2,top.c+top.ry*.4),br=pt(x+W*.22,top.c+top.ry*.4),tip=pt(x+W*.01,tiers[2].c+tiers[2].ry+wh*.5)
+  const ml=pt(x-W*.16,tiers[4].c+tiers[4].ry*.6),mr=pt(x+W*.19,tiers[4].c+tiers[4].ry*.6),ridge=pt(x+W*.02,top.c+top.ry*.2)
+  out+=`<path d="M${P(bl)}L${P(ml)}L${P(tip)}L${P(mr)}L${P(br)}Z" fill="${s.paper}"/><path d="M${P(ridge)}L${P(tip)}L${P(mr)}L${P(br)}Z" fill="${s.ink}" fill-opacity=".45" stroke="none"/><path d="M${P(ridge)}L${P(tip)}"/>`
+  const g=W*.07,gy=tiers[0].c+tiers[0].ry+wh
+  out+=`<path d="M${r1(x-g)} ${r1(gy)}V${r1(gy-g)}A${r1(g)} ${r1(g)} 0 0 1 ${r1(x+g)} ${r1(gy-g)}V${r1(gy)}Z" fill="${s.ink}" stroke="none"/>`
+  const tx=x+W*.02,tb=top.c+top.ry*.2,tw=W*.065,th=W*.48
+  out+=`<path d="M${r1(tx-tw)} ${r1(tb)}V${r1(tb-th)}H${r1(tx+tw)}V${r1(tb)}Z" fill="${s.paper}"/><path d="M${r1(tx+tw*.3)} ${r1(tb-th*.12)}V${r1(tb-th*.88)}" stroke-width="${thin}" stroke-opacity=".6"/>`+
+    `<path d="M${r1(tx-tw*1.25)} ${r1(tb-th)}L${r1(tx)} ${r1(tb-th-W*.2)}L${r1(tx+tw*1.25)} ${r1(tb-th)}Z" fill="${s.paper}"/>`+
+    `<path d="M${r1(tx)} ${r1(tb-th-W*.2)}v${r1(-W*.1)}" stroke-width="${thin}"/><path d="M${r1(tx)} ${r1(tb-th-W*.3)}l${r1(W*.16)} ${r1(W*.035)}l${r1(-W*.16)} ${r1(W*.04)}Z" fill="${red}" stroke="none"/>`
+  return out
 }
 // Circuit parts on open ground: in each free stretch a chip with tinned pins, then a row or two of
 // resistors and capacitors whose pads run back toward it on faint traces ending in vias. Each part

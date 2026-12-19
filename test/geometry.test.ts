@@ -490,3 +490,21 @@ test('Parchment knight lands on each station in turn and never moves backward',a
   assert.deepEqual([...rests].sort((a,b)=>a-b),marks)
   assert.equal(hopAt(marks,1).b,300)
 })
+test('Rohan landmarks: a dark tower in the east and a white city in the west, with the ranges kept clear',async()=>{
+  const {landmarkSpots,landmarks,mountainRanges,darkTower,whiteCity}=await import('../src/bespoke.ts')
+  const p=sample();p.style='rohan'
+  const theme=themeFor(p),spots=landmarkSpots(p)
+  const tower=spots.find(q=>q.kind==='tower'),city=spots.find(q=>q.kind==='city')
+  assert.ok(tower&&city&&tower.x>city.x)
+  // Neither landmark covers a station.
+  for(const q of spots)for(const s of p.stops.filter(s=>!s.bend))
+    assert.ok(s.x<q.box.x||s.x>q.box.x+q.box.w||s.y<q.box.y||s.y>q.box.y+q.box.h,`${q.kind} covers ${s.name}`)
+  const art=landmarks(spots,theme)
+  assert.ok(art.includes(theme.bespoke!.accent!)&&!art.includes('NaN'))
+  // Peaks clear out of the landmarks' ground.
+  const peaks=(svg:string)=>(svg.match(/fill-opacity="0.92"/g)||[]).length
+  assert.ok(peaks(mountainRanges(p,theme,spots.map(q=>q.box)))<peaks(mountainRanges(p,theme)))
+  const s={ink:'#000000',paper:'#ffffff',shade:.9,line:1}
+  assert.ok(!darkTower(0,0,80,3,s,'#ff0000').includes('NaN')&&!whiteCity(0,0,30,3,s,'#ff0000').includes('NaN'))
+  assert.ok(theme.bespoke!.furniture!.includes('landmarks'))
+})

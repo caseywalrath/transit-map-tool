@@ -27,7 +27,7 @@ export type Font = keyof typeof fonts
 export type StopShape='ring'|'tick'|'disc'|'square'|'hex'|'cross'|'diamond'|'block'|'snow'|'petal'|'pumpkin'|'town'|'city'|'via'
 // A fixed style draws more than a preset: its own paper texture, line treatment,
 // badge shape, lettering and basemap colors. Its settings cannot be customized.
-export type Furniture='cartouche'|'dragons'|'ships'|'dimension'|'stamp'|'score'|'start'|'sideTitle'|'sunburst'|'tape'|'coffee'|'doodles'|'cobwebs'|'icicles'|'title'|'ranges'|'tickets'|'silkscreen'|'components'
+export type Furniture='cartouche'|'dragons'|'ships'|'dimension'|'stamp'|'score'|'start'|'sideTitle'|'sunburst'|'tape'|'coffee'|'doodles'|'cobwebs'|'icicles'|'title'|'ranges'|'tickets'|'silkscreen'|'components'|'landmarks'
 export type Bespoke={
   paper:string, dark:boolean,
   texture?:'grain'|'fine'|'neon'|'blueprint'|'pixels'|'stars'|'dots'|'snow'|'petals'|'fog'|'pcb',
@@ -130,7 +130,7 @@ export const themes:Record<string,Theme>={
     palette:['#b3261e','#1b1815','#2f5d3a','#7a5a1e','#28405e','#6b2a3a','#8a3a12','#2f4f4f','#4a3b2a','#5b6b2e','#5b4a6b','#6e6658'],
     bespoke:{paper:'#fdfcf8',dark:false,line:'wobble',badge:'outline',textScale:1,fill:'#fdfcf8',
       water:'#fdfcf8',park:'#fdfcf8',ornament:'rule',accent:'#b3261e',forest:true,hatch:true,pencil:true,regions:true,
-      vehicle:'ring',furniture:['title','ranges'],hover:'#b3261e',transition:'scroll'}},
+      vehicle:'ring',furniture:['title','ranges','landmarks'],hover:'#b3261e',transition:'scroll'}},
   // A railway board game of around 1900: routes as rows of train-car spaces between city dots,
   // names on ribbons, a destination-ticket legend and car pieces that lay the track.
   grandtour:{name:'Grand Tour',font:'Marcellus',ink:'#2b241e',width:11,radius:28,badge:3,stop:'city',weight:400,
