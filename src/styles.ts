@@ -24,7 +24,7 @@ export type Font = keyof typeof fonts
 export type StopShape='ring'|'tick'|'disc'|'square'|'hex'|'cross'|'diamond'|'block'|'snow'|'petal'|'pumpkin'|'town'
 // A fixed style draws more than a preset: its own paper texture, line treatment,
 // badge shape, lettering and basemap colors. Its settings cannot be customized.
-export type Furniture='cartouche'|'dragons'|'ships'|'dimension'|'stamp'|'score'|'start'|'sideTitle'|'sunburst'|'tape'|'coffee'|'doodles'|'cobwebs'|'icicles'|'title'
+export type Furniture='cartouche'|'dragons'|'ships'|'dimension'|'stamp'|'score'|'start'|'sideTitle'|'sunburst'|'tape'|'coffee'|'doodles'|'cobwebs'|'icicles'|'title'|'ranges'
 export type Bespoke={
   paper:string, dark:boolean,
   texture?:'grain'|'fine'|'neon'|'blueprint'|'pixels'|'stars'|'dots'|'snow'|'petals'|'fog',
@@ -48,7 +48,10 @@ export type Bespoke={
   // Months (1–12) when a seasonal style is suggested.
   season?:number[],
   // accent colors interchange labels and marks; forest draws parks as small trees; hatch rules still water.
-  accent?:string, forest?:boolean, hatch?:boolean
+  accent?:string, forest?:boolean, hatch?:boolean,
+  // pencil draws the basemap as fine line work: outlined rivers, contoured shores, double-lined highways and hand-drawn mountains.
+  // grain sets how strong the paper's speckle is (default .5).
+  pencil?:boolean, grain?:number
 }
 export type Theme = {
   name:string, font:Font, ink:string, width:number, radius:number, badge:number,
@@ -113,9 +116,9 @@ export const themes:Record<string,Theme>={
   // Red and black ink on cream, after the hand-drawn maps of Tolkien's books.
   rohan:{name:'Rohan',font:'Almendra',ink:'#1f1a14',width:4.5,radius:35,badge:1,stop:'town',weight:400,
     palette:['#a8261d','#1f1a14','#3b5a2e','#7a5a1e','#28405e','#6b2a3a','#8a3a12','#2f4f4f','#4a3b2a','#5b6b2e','#5b4a6b','#6e6658'],
-    bespoke:{paper:'#efe2c2',dark:false,texture:'grain',vignette:'#6b4a24',line:'wobble',badge:'outline',textScale:1.1,fill:'#f6ecd2',
-      water:'#d3d8c4',park:'#e3d9b4',ornament:'rule',accent:'#a8261d',forest:true,hatch:true,
-      vehicle:'rider',ambient:'candle',furniture:['title','ships'],initials:true,hover:'#a8261d',transition:'scroll'}}
+    bespoke:{paper:'#f9f5ea',dark:false,texture:'grain',grain:.1,vignette:'#d8c4a0',line:'wobble',badge:'outline',textScale:1.1,fill:'#fdfaf2',
+      water:'#f1f2ea',park:'#f2ecd9',ornament:'rule',accent:'#a8261d',forest:true,hatch:true,pencil:true,
+      vehicle:'rider',ambient:'candle',furniture:['title','ships','ranges'],initials:true,hover:'#a8261d',transition:'scroll'}}
 }
 export type StyleMods=Partial<Pick<Theme,'font'|'width'|'radius'|'stop'|'palette'>> & {paper?:string,ink?:string,nightPaper?:string,nightInk?:string}
 export function validMods(m:StyleMods){

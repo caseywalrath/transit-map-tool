@@ -376,3 +376,21 @@ test('fixed style furniture draws in its box and leaves room in full exports',as
   assert.ok(dim.includes('10.0 u'))
   assert.equal(dimensionLine(themeFor(p),[pt(0,0),pt(20,0)],24),'')
 })
+
+test('mountains: drawn areas fill with peaks and Rohan raises ranges on open ground',async()=>{
+  const {peakField,mountainRanges}=await import('../src/bespoke.ts')
+  const style={ink:'#000000',paper:'#ffffff',shade:.8,line:.8}
+  const square=[pt(0,0),pt(200,0),pt(200,120),pt(0,120)]
+  const field=peakField(square,style)
+  assert.ok((field.match(/<path/g)||[]).length>=30)
+  assert.ok(!field.includes('NaN'))
+  assert.equal(peakField([pt(0,0),pt(10,0)],style),'')
+  const p=sample();p.style='rohan'
+  const ranges=mountainRanges(p,themeFor(p))
+  assert.ok(ranges.includes('<path')&&!ranges.includes('NaN'))
+  // Peaks keep clear of stations.
+  const peaks=[...ranges.matchAll(/M(-?[\d.]+) (-?[\d.]+)L(-?[\d.]+) (-?[\d.]+)L/g)].map(m=>pt((+m[1]+ +m[3])/2,+m[2]))
+  for(const s of p.stops.filter(s=>!s.bend))assert.ok(peaks.every(q=>Math.hypot(q.x-s.x,q.y-s.y)>14),s.name)
+  const m=feature('Mountains');m.points=square
+  assert.ok(presets.Mountains.area&&isProject({...p,features:[m]}))
+})

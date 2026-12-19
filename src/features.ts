@@ -6,6 +6,7 @@ export const presets={
   Lake:     {area:true, color:'#b9e3fd',width:0, curve:85,opacity:100},
   Coast:    {area:true, color:'#c5e7fc',width:0, curve:55,opacity:100},
   Park:     {area:true, color:'#dcf4e5',width:0, curve:25,opacity:100},
+  Mountains:{area:true, color:'#ece6d9',width:0, curve:60,opacity:100},
   District: {area:true, color:'#bfa2ee',width:0, curve:0, opacity:60},
   Road:     {area:false,color:'#dce1ec',width:6, curve:25,opacity:100},
   Highway:  {area:false,color:'#eac684',width:10,curve:50,opacity:100},
@@ -27,9 +28,9 @@ export function feature(kind:Kind,n=1):Feature{
   const {area,color,width,curve,opacity}=presets[kind]
   const water=['River','Stream','Lake','Coast'].includes(kind)
   return {id:uid(),kind,name:kind+' '+n,points:[],visible:true,locked:false,exported:true,
-    color,width,curve,opacity,outline:water?'#84c6ed':kind==='Park'?'#8aceaa':color,dashed:kind==='Boundary',filled:true,
-    text:'',label:pt(),follow:!area,position:50,labelColor:water?'#4483ab':kind==='Park'?'#378566':'#646985',
-    decoration:kind==='Park'||kind==='River',snap:!water&&kind!=='Park',size:13}
+    color,width,curve,opacity,outline:water?'#84c6ed':kind==='Park'?'#8aceaa':kind==='Mountains'?'#c9bda6':color,dashed:kind==='Boundary',filled:true,
+    text:'',label:pt(),follow:!area,position:50,labelColor:water?'#4483ab':kind==='Park'?'#378566':kind==='Mountains'?'#7a6a55':'#646985',
+    decoration:kind==='Park'||kind==='River',snap:!water&&kind!=='Park'&&kind!=='Mountains',size:13}
 }
 // Keep roads above areas by default. The stored order takes priority thereafter.
 export function insertFeature(p:Project,f:Feature){

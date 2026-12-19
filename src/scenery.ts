@@ -1,8 +1,9 @@
 import {presets,type Feature} from './features.ts'
 import {mean,minus,pt,plus,scale,length,unit,type XY,type Project} from './model.ts'
-import {fonts,mix,themeFor,type MapTheme} from './styles.ts'
+import {fonts,mix,themeFor,fillOf,type MapTheme} from './styles.ts'
 import {coord} from './geometry.ts'
 import {esc} from './render.ts'
+import {peakField,mountainRanges} from './bespoke.ts'
 
 export function featurePath(f:Feature,midpoints?:XY[]){
   const a=f.points,n=a.length,closed=presets[f.kind].area&&n>2
@@ -44,13 +45,13 @@ function bespokeColor(f:Feature,t:MapTheme){
 function fillPattern(f:Feature,t:MapTheme,color:string){
   const b=t.bespoke
   if(!b||!presets[f.kind].area||!f.filled)return ''
-  const id=`terrain-fill-${f.id}`,ink=mix(t.ink,color,.25)
+  const id=`terrain-fill-${f.id}`,ink=mix(t.ink,color,b.pencil?.45:.25)
   if(b.forest&&f.kind==='Park'){
     // A loose clump of round-topped trees, each with a short trunk and a shaded side.
     const tree=(x:number,y:number,r:number)=>`<path d="M${x} ${y+r*.7}V${y+r*1.9}" stroke="${ink}" stroke-width=".9" stroke-linecap="round"/><path d="M${x-r} ${y}a${r} ${r*1.08} 0 1 1 ${r*2} 0q0 ${r*.95} ${-r} ${r*.95}t${-r} ${-r*.95}z" fill="${color}" stroke="${ink}" stroke-width=".9"/><path d="M${x+r*.35} ${y-r*.55}q${r*.45} ${r*.4} ${r*.25} ${r*1.05}" fill="none" stroke="${ink}" stroke-width=".6"/>`
     return `<defs><pattern id="${id}" width="30" height="26" patternUnits="userSpaceOnUse"><rect width="30" height="26" fill="${color}"/>${tree(5,6,4.2)}${tree(15.5,4.5,3.6)}${tree(24.5,7,4)}${tree(10,18.5,3.8)}${tree(21,19.5,4.3)}</pattern></defs>`
   }
-  if(b.hatch&&['Lake','Coast'].includes(f.kind))
+  if(b.hatch&&!b.pencil&&['Lake','Coast'].includes(f.kind))
     return `<defs><pattern id="${id}" width="22" height="9" patternUnits="userSpaceOnUse"><rect width="22" height="9" fill="${color}"/><path d="M2 4.5q2.5 -2 5 0t5 0" fill="none" stroke="${ink}" stroke-width=".7" stroke-linecap="round"/></pattern></defs>`
   return ''
 }
@@ -115,20 +116,48 @@ export function drawFeature(f:Feature,t:MapTheme,edit=false,selected=false){
   const ends=f.extend?`<path class="riverEnds" d="${ray(a[0],a[1])+ray(a.at(-1)!,a.at(-2)!)}" fill="none" stroke="${color}" stroke-width="${width}" ${dash}/>`:''
   const stripe=f.kind==='Highway'&&!f.dashed?`<path d="${path}" stroke="${t.paper}" stroke-width="${width*.23}" fill="none"/>`:''
   const id='terrain-'+f.id
+  // Pencil styles draw the basemap as line work over the paper.
+  let under='',over='',stroke=area?outline:color,main=width,mainDash=dash,mainFill=fill,line=stripe
+  const pencil=t.bespoke?.pencil,ink=t.ink,water=['River','Lake','Stream','Coast'].includes(f.kind)
+  const sketch=(d:string,w:number,o=.3)=>`<path d="${d}" fill="none" stroke="${ink}" stroke-width="${w}" stroke-opacity="${o}" transform="translate(.9 .6)"/>`
+  if(pencil){
+    if(water&&!area){
+      // A river is two inked banks with the water between.
+      const banks=ends?ends.replace('class="riverEnds"','class="riverEnds" data-banks="1"').replace(`stroke="${color}" stroke-width="${width}"`,`stroke="${ink}" stroke-width="${width+1.8}"`):''
+      under=banks+sketch(path,width+1.8,.22)+`<path d="${path}" fill="none" stroke="${ink}" stroke-width="${width+1.8}"/>`
+    }else if(water){
+      // Shores carry contour lines that fade out into open water.
+      const ring=(d:number,k:number)=>`<path d="${path}" fill="none" stroke="${mix(ink,color,k)}" stroke-width="${d*2}"/><path d="${path}" fill="none" stroke="${color}" stroke-width="${d*2-1.3}"/>`
+      over=`<clipPath id="${id}-clip"><path d="${path}"/></clipPath><g clip-path="url(#${id}-clip)">${ring(17,.82)}${ring(10.5,.66)}${ring(5,.4)}</g>`+
+        sketch(path,1,.25)+`<path d="${path}" fill="none" stroke="${ink}" stroke-width="1.1"/>`
+      stroke='none'
+    }else if(f.kind==='Highway'){under=`<path d="${path}" fill="none" stroke="${ink}" stroke-width="4.4"/>`;stroke=fillOf(t);main=2.4;line=''}
+    else if(f.kind==='Road'){stroke=mix(ink,t.paper,.35);main=1.2}
+    else if(f.kind==='Path'){stroke=mix(ink,t.paper,.3);main=1;mainDash='stroke-dasharray="4 3"'}
+    else if(f.kind==='Boundary'){stroke=mix(ink,t.paper,.25);main=1.1;mainDash='stroke-dasharray="9 3 2 3"'}
+  }
+  if(f.kind==='Mountains'){
+    // Mountains are drawn as peaks; under a pencil style the area itself is left as bare paper.
+    if(pencil){mainFill='transparent';stroke='none'}
+    const style=pencil?{ink,paper:fillOf(t),shade:.82,line:.85}:{ink:mix(color,t.dark?'#ffffff':'#4d3d2a',.62),paper:color,shade:.4,line:.8}
+    over+=peakField(f.points,style)
+  }
   const labelColor=t.bespoke?mix(t.ink,t.paper,.3):t.dark?mix(f.labelColor,'#ffffff',.64):f.labelColor
   const label=f.text?`<text data-kind="geoLabel" data-id="${f.id}" transform="translate(${coord(f.follow?pt():plus(mean(f.points),f.label))})"
     font-family="${fonts[f.font||t.font]}" font-weight="${f.bold===false?450:f.bold?800:650}" font-size="${f.size||13}" text-anchor="middle"
     fill="${labelColor}" letter-spacing=".8" ${f.kind==='River'?'font-style="italic"':''} dy="${f.follow?f.label.y+(f.size||13)*.34:0}">${f.follow?`<textPath href="#${id}" startOffset="${f.position}%">${esc(f.text)}</textPath>`:esc(f.text)}</text>`:''
   return `<g stroke-linecap="round" stroke-linejoin="round" ${edit?'':'pointer-events="none"'}>
     <g data-kind="feature" data-id="${f.id}" opacity="${f.opacity/100}">
-      ${pattern}${ends}${hit}<path id="${id}" d="${path}" fill="${fill}" fill-opacity="${opacity}" stroke="${area?outline:color}" stroke-width="${width}" ${dash}/>
-      ${stripe}${ornaments(f,t,color)}
+      ${pattern}${under}${ends}${hit}<path id="${id}" d="${path}" fill="${mainFill}" fill-opacity="${opacity}" stroke="${stroke}" stroke-width="${main}" ${mainDash}/>
+      ${line}${over}${ornaments(f,t,color)}
     </g>${highlight}${label}</g>`
 }
 export function scenery(p:Project,editing=false,id=''){
   if(!p.scenery)return ''
   const t=themeFor(p)
-  return p.features.slice().reverse().filter(f=>f.visible&&(editing||f.exported))
+  // A style with mountain ranges raises them on open ground, unless the map has mountains of its own.
+  const ranges=t.bespoke?.furniture?.includes('ranges')&&!p.features.some(f=>f.kind==='Mountains'&&f.visible)?`<g pointer-events="none" class="ranges">${mountainRanges(p,t)}</g>`:''
+  return ranges+p.features.slice().reverse().filter(f=>f.visible&&(editing||f.exported))
     .map(f=>drawFeature(f,t,editing&&!f.locked&&!p.locked?.includes('base'),id===f.id)).join('')
 }
 

@@ -9,6 +9,7 @@ const mini:Record<Kind,string>={
   Lake:'<path fill="#80cafa" d="M5 6C14 7 13 -1 21 4S30 19 18 18 12 25 5 20 -1 5 5 6"/>',
   Coast:'<path fill="#b1e3fe" stroke="#6cb6ee" stroke-width="2" d="M0 6L11 12Q16 15 20 10T30 6V26H-4Z"/>',
   Park:'<path fill="#49ba8b" d="M9 1L1 17H17ZM20 7L13 19H27Z"/><path d="M9 15v6M20 16v5" stroke="#22906c" stroke-width="2.4"/>',
+  Mountains:'<path d="M0 21L9 5L14 13L19 7L29 21Z" fill="#f4efe4" stroke="#6b5a44" stroke-width="2" stroke-linejoin="round"/><path d="M9 5L14 13L12 21H7Z" fill="#6b5a44"/>',
   District:'<path fill="#d9c6ff" stroke="#ab89f0" stroke-width="2" d="M4 4H17L25 11V20H4Z"/>',
   Road:'<path d="M-2 19H8L21 5H31M8 19V-2" stroke="#a6b2c7" stroke-width="4.5"/>',
   Highway:'<path d="M-2 21L31 2" stroke="#f3b74f" stroke-width="9"/><path d="M-2 21L31 2" stroke="white" stroke-width="2"/>',

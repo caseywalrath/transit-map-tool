@@ -88,7 +88,7 @@ function paint(dt:number){
       // Warm light that wavers, with the corners in shadow.
       const flick=.5+.25*Math.sin(time*7.3)+.15*Math.sin(time*13.1+1)+.1*Math.sin(time*23.7+2)
       const grad=g.createRadialGradient(w*.5,h*.45,Math.min(w,h)*.2,w*.5,h*.5,Math.max(w,h)*.75)
-      grad.addColorStop(0,`rgba(255,190,90,${.03+flick*.035})`);grad.addColorStop(1,`rgba(50,25,5,${.16+flick*.07})`)
+      grad.addColorStop(0,`rgba(255,190,90,${.02+flick*.03})`);grad.addColorStop(1,`rgba(70,40,10,${.06+flick*.05})`)
       g.fillStyle=grad;g.fillRect(0,0,w,h)
       break
     }
