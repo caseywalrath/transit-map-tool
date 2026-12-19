@@ -4,7 +4,7 @@ import {clamp,type Project,type Route} from './model.ts'
 const motion=window.matchMedia('(prefers-reduced-motion: reduce)')
 export const moving=(p:Project)=>p.vehicles??!motion.matches
 const bus=(mode:string)=>mode==='Bus'||mode==='BRT'
-// Vehicles are signage roundels: an upright disc with a front-view pictogram, plus a pointer that turns with the heading.
+// Vehicles are signage roundels: an upright disc with a front-view pictogram.
 const R=5.8,W='white'
 const pictograms:Record<string,(c:string)=>string>={
   Bus:c=>`<rect x="-2.7" y="-3.3" width="5.4" height="5.3" rx="1.1" fill="${W}"/><rect x="-1.95" y="-2.5" width="3.9" height="2.1" rx=".5" fill="${c}"/><circle cx="-1.45" cy=".9" r=".42" fill="${c}"/><circle cx="1.45" cy=".9" r=".42" fill="${c}"/><rect x="-2.4" y="1.9" width="1.1" height="1.3" rx=".4" fill="${W}"/><rect x="1.3" y="1.9" width="1.1" height="1.3" rx=".4" fill="${W}"/>`,
@@ -18,8 +18,7 @@ const pictograms:Record<string,(c:string)=>string>={
 }
 // The disc alone, centred on 0,0 within a radius of 7.2. Also used for list and editor icons.
 export const disc=(mode:string,color:string)=>`<circle r="${R+1.4}" fill="#15213b" fill-opacity=".2"/><circle r="${R}" fill="${color}" stroke="white" stroke-width="1.4"/>${(pictograms[mode]||pictograms.Other)(color)}`
-const pointer=(color:string)=>`<path d="M${R+1.1} -2.5L${R+4.3} 0L${R+1.1} 2.5Z" fill="${color}" stroke="white" stroke-width="1" stroke-linejoin="round"/>`
-export const sprite=(mode:string,color:string)=>`<g class="heading">${pointer(color)}</g><g stroke-linecap="round">${disc(mode,color)}</g>`
+export const sprite=(mode:string,color:string)=>`<g stroke-linecap="round">${disc(mode,color)}</g>`
 // Map vehicles draw a little larger than list icons so the pictogram reads.
 const VEHICLE=1.2
 type Ride={start:number,reverse:boolean,part:{path:SVGPathElement,len:number}[],distance:number,node:SVGGElement}
@@ -59,11 +58,9 @@ function tick(now:number){
     let x=(r.reverse?1-u:u)*r.distance
     for(const {path,len} of r.part){
       if(x>len){x-=len;continue}
-      const q=path.getPointAtLength(x),a=path.getPointAtLength(x-4),b=path.getPointAtLength(x+4)
+      const q=path.getPointAtLength(x)
       const size=clamp(1/zoom,.6,1.9)*VEHICLE
-      const ang=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI+(r.reverse?180:0)
       r.node.setAttribute('transform',`translate(${q.x} ${q.y}) scale(${size})`)
-      r.node.firstElementChild!.setAttribute('transform',`rotate(${ang})`)
       r.node.setAttribute('opacity',String(Math.min(1,u*18,(1-u)*18)))
       break
     }
