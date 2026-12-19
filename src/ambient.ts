@@ -5,6 +5,9 @@ import type {Bespoke} from './styles.ts'
 type Kind=NonNullable<Bespoke['ambient']>
 type Mote={x:number,y:number,r:number,v:number,phase:number,spin:number}
 let kind:Kind|undefined,frame=0,last=0,time=0,motes:Mote[]=[],flickerAt=0
+// top keeps marks clear of a toolbar over the map. A small screen gets fewer motes, fewer frames and
+// a canvas no sharper than twice its size in CSS pixels, so the motion costs less on a phone.
+let top=0,small=false
 let canvas:HTMLCanvasElement|undefined,fog:HTMLCanvasElement|undefined
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -17,14 +20,17 @@ function layer(){
   return canvas
 }
 function fit(c:HTMLCanvasElement){
-  const r=window.devicePixelRatio||1,w=c.clientWidth,h=c.clientHeight
+  // Soft light and fog lose nothing drawn at one pixel to the point.
+  const w=c.clientWidth,h=c.clientHeight,r=Math.min(window.devicePixelRatio||1,kind==='candle'||kind==='fog'?1:2)
+  small=w*h<500000
   if(c.width!==Math.round(w*r)||c.height!==Math.round(h*r)){c.width=Math.round(w*r);c.height=Math.round(h*r)}
   const g=c.getContext('2d')!
   g.setTransform(r,0,0,r,0,0)
   return {g,w,h}
 }
 function seed(w:number,h:number){
-  const count=kind==='snow'?110:kind==='petals'?30:kind==='twinkle'?70:kind==='fog'?7:0
+  const share=Math.min(1,Math.max(.4,w*h/(1100*720)))
+  const count=kind==='fog'?Math.max(4,Math.round(7*share)):Math.round((kind==='snow'?110:kind==='petals'?30:kind==='twinkle'?70:0)*share)
   motes=Array.from({length:count},()=>({x:Math.random()*w,y:Math.random()*h,r:Math.random(),v:Math.random(),phase:Math.random()*Math.PI*2,spin:Math.random()*2-1}))
 }
 // A soft fog bank, drawn once and stamped about.
@@ -67,7 +73,7 @@ function paint(dt:number){
       const sprite=fogSprite()
       for(const m of motes){
         m.x+=(6+m.v*10)*dt
-        const size=320+m.r*360
+        const size=(320+m.r*360)*Math.min(1,Math.max(.55,Math.max(w,h)/1100))
         if(m.x>w+size/2)m.x=-size/2
         g.globalAlpha=.55+.45*Math.sin(time*.3+m.phase)
         g.drawImage(sprite,m.x-size/2,m.y-size/3,size,size*.66)
@@ -97,7 +103,7 @@ function paint(dt:number){
       // then a trace carries a burst of current and glows.
       const lights:[string,string,number][]=[['PWR','#7dff6a',1],['ACT','#ffb43a',Math.random()<.45?1:.15],['LNK','#4aa8ff',Math.sin(time*3.2)>0?1:.12]]
       lights.forEach(([name,color,on],i)=>{
-        const x=150+i*44,y=26
+        const x=150+i*44,y=top+26
         const glow=g.createRadialGradient(x,y,0,x,y,12)
         glow.addColorStop(0,color+Math.round(on*.55*255).toString(16).padStart(2,'0'));glow.addColorStop(1,color+'00')
         g.fillStyle=glow;g.fillRect(x-12,y-12,24,24)
@@ -107,7 +113,8 @@ function paint(dt:number){
       if(time>flickerAt){
         flickerAt=time+2+Math.random()*3
         const routes=document.querySelectorAll<SVGGElement>('#art [data-kind="route"]')
-        routes[Math.floor(Math.random()*routes.length)]?.animate([{filter:'none'},{filter:'brightness(1.6) drop-shadow(0 0 3px #ffe08a)'},{filter:'none'}],{duration:520,easing:'ease-out'})
+        const glow=small?'brightness(1.6)':'brightness(1.6) drop-shadow(0 0 3px #ffe08a)'
+        routes[Math.floor(Math.random()*routes.length)]?.animate([{filter:'none'},{filter:glow},{filter:'none'}],{duration:520,easing:'ease-out'})
       }
       break
     }
@@ -131,12 +138,13 @@ function paint(dt:number){
 }
 function loop(now:number){
   frame=requestAnimationFrame(loop)
-  if(now-last<32)return
+  if(now-last<(small?40:32))return
   const dt=Math.min(.1,(now-last)/1000);last=now;time+=dt
   paint(dt)
 }
 // Starts, switches or stops the ambient layer. Called on every redraw, so it only acts on a change.
-export function ambient(next:Kind|undefined){
+export function ambient(next:Kind|undefined,inset=0){
+  top=inset
   if(reduced.matches)next=undefined
   if(next===kind)return
   kind=next;motes=[]
