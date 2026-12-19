@@ -26,6 +26,12 @@ importers:
       '@fontsource/im-fell-english':
         specifier: 5.3.1
         version: 5.3.1
+      '@fontsource/marcellus':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/marcellus-sc':
+        specifier: 5.3.1
+        version: 5.3.1
       '@fontsource/mountains-of-christmas':
         specifier: 5.3.1
         version: 5.3.1
@@ -237,6 +243,12 @@ packages:
   '@fontsource/im-fell-english@5.3.1':
     resolution: {integrity: sha512-LkvGX4SjHjJlXCxLIybXiU+nAL1fL4WFOSKxJ5OAYQ9AP+QNHYGjSAEXebvCxDf0LXR4+eHtbnWlUqUPKzpFHw==}
 
+  '@fontsource/marcellus-sc@5.3.1':
+    resolution: {integrity: sha512-5Bd4mVW/jiv0hGUPNmDUG6CEw3pdgTc0paR2EZMbVL1PIjyWUrKgsL91CSwh5XxkBe51t+B3SVYssTY8pEK7lw==}
+
+  '@fontsource/marcellus@5.3.1':
+    resolution: {integrity: sha512-Fb/9aP5tbrWsHyv7NtNsxFsISNGzYqDREtQgB3OXTT//gtr6tZoNl9+PD0keraTcuQfClmKYypz56MDn3PZMTg==}
+
   '@fontsource/mountains-of-christmas@5.3.1':
     resolution: {integrity: sha512-+fO+4fcDd0qTcVAl8h7oTBVoP7nHa4YIixe0Qv8aDn3GW9sFDFxnQNY1R/rmxHs4ylYlkhwGH6Htg6yYITLt0Q==}
 
@@ -365,6 +377,10 @@ snapshots:
   '@fontsource/federo@5.3.1': {}
 
   '@fontsource/im-fell-english@5.3.1': {}
+
+  '@fontsource/marcellus-sc@5.3.1': {}
+
+  '@fontsource/marcellus@5.3.1': {}
 
   '@fontsource/mountains-of-christmas@5.3.1': {}
 

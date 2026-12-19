@@ -5,7 +5,7 @@ import {lineColor,themeFor,fonts,mix,dashArray,modeStyle,fillOf,type Landmark as
 import {normal,laneOffset,pointKey,type Band} from './corridors.ts'
 import {runsOn,type Lettering,type Note,type Stop,type XY,type Project,type Settings,type Route,pt,plus,minus,mean,scale,length,unit,textColor,clamp,anchorFor} from './model.ts'
 import {type Drawing,badgeWidth,rounded,coord,world,isLoop} from './geometry.ts'
-import {routeInk,shapedStop,shapedInterchange,squareEnds,badgeShape,dimensionLine,decoFrame} from './bespoke.ts'
+import {routeInk,shapedStop,shapedInterchange,squareEnds,badgeShape,dimensionLine,decoFrame,cityMark,inside,type CarContext} from './bespoke.ts'
 declare const FONT_DATA:string
 declare const EXTRA_FONTS:Record<string,string>
 // Each face covers every weight, so single-weight faces are never synthetically bolded.
@@ -147,6 +147,12 @@ function partialStation(d:Drawing,s:Stop,style:Theme,band:Band,served:Set<string
 function station(d:Drawing,s:Stop,style:Theme,multi:boolean,band:Band|undefined,served:Set<string>,color:string){
   const ink=style.ink
   const shared=band&&band.ids.length>1
+  // A board-game city is one dot, wide enough to cover every lane through it.
+  if(style.stop==='city'&&shared&&served.size){
+    const points=bandLanes(d,s,band,style.radius),a=points[0],b=points.at(-1)!
+    const centre=scale(plus(a.at,b.at),.5),r=Math.max(multi?10:7.6,length(minus(b.at,a.at))/2+Math.max(...band.widths.values())/2+1.5)
+    return `<g transform="translate(${coord(centre)})">${cityMark(style,r)}</g>`
+  }
   const partial=shared&&band.ids.some(id=>!served.has(id))
   if(partial&&band.ids.some(id=>served.has(id)))return partialStation(d,s,style,band,served)
 
@@ -182,6 +188,20 @@ export function stopSymbol(style:Theme,color:string,percent=100,turn=0){
     `<${shape} fill="${fillOf(style)}" stroke="${style.ink}" stroke-width="2.9"/>`
   return `<g transform="scale(${percent/100})${style.stop==='square'&&turn%90?` rotate(${turn})`:''}">${mark}</g>`
 }
+// Where train-car track passes under parks and mountains it runs in tunnel; over lakes, the sea
+// and broad rivers it crosses by ferry.
+function carTerrain(p:Project):CarContext['terrain']{
+  const areas=(kinds:string[])=>p.features.filter(f=>f.visible&&f.points.length>2&&kinds.includes(f.kind)).map(f=>f.points)
+  const hills=areas(['Park','Mountains']),seas=areas(['Lake','Coast'])
+  const rivers=p.features.filter(f=>f.visible&&['River','Stream'].includes(f.kind)&&f.width>=24&&f.points.length>1)
+  if(!hills.length&&!seas.length&&!rivers.length)return
+  const near=(q:XY,line:XY[],r:number)=>line.some((a,i)=>{
+    if(!i)return false
+    const b=line[i-1],e=minus(b,a),l=e.x*e.x+e.y*e.y,k=l?clamp(((q.x-a.x)*e.x+(q.y-a.y)*e.y)/l,0,1):0
+    return length(minus(q,plus(a,scale(e,k))))<r
+  })
+  return q=>seas.some(ring=>inside(q,ring))||rivers.some(f=>near(q,f.points,f.width/2))?'ferry':hills.some(ring=>inside(q,ring))?'tunnel':undefined
+}
 export function artwork(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:string,edit=false,bends=false,available?:Set<string>){
   const layers=artworkLayers(p,v,d,sel,flash,edit,bends,available)
   return layers.base+layers.labels+layers.service+layers.badges+layers.overlay
@@ -191,6 +211,7 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
   const hidden=hiddenInSource(d.single?undefined:p.insets)
   const theme=themeFor(p)
   const colors=d.colors
+  const cars=theme.bespoke?.line==='cars',terrain=cars&&!d.single?carTerrain(p):undefined
   const show=(g:'transit'|'labels'|'zones')=>d.single||!p.hidden?.includes(g)
   const layer=(g:'transit'|'labels'|'zones',body:string)=>!show(g)||!body?'':edit&&p.locked?.includes(g)?'<g pointer-events="none">'+body+'</g>':body
   if(d.single&&v.connections){
@@ -226,7 +247,7 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
     for(const z of p.zones.filter(z=>z.visible&&runsOn(z,v.serviceDay))){
       const mid=plus(mean(z.points),z.label)
       zones+=`<g ${data('zone',z.id)}>${drawZone(z.points,z.color)}</g>`
-      if(p.labels&&show('zones'))texts+=`<text ${data('zoneLabel',z.id)} transform="${at(mid)}" text-anchor="middle" ${typeface(z,theme,14,theme.bespoke?.regions?400:750)} fill="${theme.bespoke?.regions?theme.bespoke.accent||theme.ink:theme.dark?mix(z.color,'#ffffff',.38):z.color}"${theme.bespoke?.regions?' letter-spacing=".55em"':''}>${esc(z.name)}</text>`
+      if(p.labels&&show('zones'))texts+=`<text ${data('zoneLabel',z.id)} transform="${at(mid)}" text-anchor="middle" ${typeface(z.font||!theme.bespoke?.regionFont?z:{...z,font:theme.bespoke.regionFont},theme,14,theme.bespoke?.regions?400:750)} fill="${theme.bespoke?.regions?theme.bespoke.accent||theme.ink:theme.dark?mix(z.color,'#ffffff',.38):z.color}"${theme.bespoke?.regions?' letter-spacing=".55em"':''}>${esc(z.name)}</text>`
       // Between corners, a + handle adds a corner there: click it, or drag it to place the new corner.
       if(edit&&sel?.id===z.id)handles+=z.points.map((q,i)=>{
         const next=z.points[(i+1)%z.points.length]
@@ -238,12 +259,14 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
   if(show('transit'))for(const r of d.routes){
     const color=colors.get(r.id)!
     const selected=sel?.id===r.id
+    // Car spaces stop short of each station the route serves; interchanges keep a wider berth.
+    const context:CarContext=cars?{terrain,stops:r.stops.flatMap(id=>{const q=d.stops.get(id);return q&&!q.bend?[{at:q as XY,clear:(d.counts.get(id)||0)>1?15:12}]:[]})}:{}
     let ink=''
     for(const run of d.runs.get(r.id)!){
       const line=rounded(run.points,theme.radius)
       if(edit)hits+=`<path data-hit="${r.id}" ${selected&&!d.single?'class="moveRoute"':''} fill="none" d="${line}" stroke="${selected?color:'transparent'}" stroke-opacity=".20" stroke-width="19"/>`
       const dash=dashArray(d.styles.get(r.id)!.pattern,run.width)
-      ink+=routeInk(theme,run.points,color,run.width,dash,p.routes.indexOf(r))
+      ink+=routeInk(theme,run.points,color,run.width,dash,p.routes.indexOf(r),context)
     }
     paths+=`<g ${data('route',r.id)} ${edit&&selected&&!d.single?'class="moveRoute"':''} ${peers.has(r.id)?'opacity=".42"':''} stroke-linecap="round" stroke-linejoin="round" fill="none">${ink}</g>`
     if(!p.codes||r.hideCode)continue
@@ -310,7 +333,11 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
     // Blueprint labels hang from leader lines; Rohan labels open with an illuminated capital.
     if(theme.bespoke?.leaders&&!d.straight&&length(delta)>16)labels+=leader(s,delta,theme)
     const name=theme.bespoke?.initials&&s.name?`<tspan font-size="1.45em" fill="${theme.bespoke.accent||theme.ink}">${esc(s.name.slice(0,1))}</tspan>${esc(s.name.slice(1))}`:esc(s.name)
-    labels+=`<text class="label" ${data('label',s.id)} transform="${at(plus(s,delta))}${h?' rotate(-42)':''}" dy=".34em" text-anchor="${anchor}" fill="${multi&&theme.bespoke?.accent||theme.ink}" ${typeface(s,theme,multi?15:14,multi?780:theme.weight)} stroke="${theme.paper}" stroke-opacity=".86" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${name}</text>`
+    const ribbon=theme.bespoke?.ribbons,push=ribbon?(s.size||(multi?15:14))*.75*(anchor==='start'?1:anchor==='end'?-1:0):0
+    // A banner reaches back past the start of its name, so the name steps out to keep it off the station.
+    const place=`transform="${at(plus(plus(s,delta),pt(h?0:push,0)))}${h?' rotate(-42)':''}"`
+    if(ribbon)labels+=`<g ${data('label',s.id)} ${place}>${banner(s,theme,multi?15:14,anchor)}</g>`
+    labels+=`<text class="label" ${data('label',s.id)} ${place} dy=".34em" text-anchor="${anchor}" fill="${!ribbon&&multi&&theme.bespoke?.accent||theme.ink}" ${typeface(s,theme,multi?15:14,multi?780:theme.weight)} ${ribbon?'':`stroke="${theme.paper}" stroke-opacity=".86" stroke-width="3" stroke-linejoin="round" paint-order="stroke"`}>${name}</text>`
     if(!d.single&&p.codes&&d.passes.has(s.id)&&!hidden('badges',s)&&!hidden('badges',plus(s,delta)))service+=serviceCodes(s,d,served,plus(s,delta),anchor)
   }
   const key=!d.single&&p.legend?.on?legend(p,d,theme,linked.size>0,v):''
@@ -321,6 +348,14 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
     labels:layer('labels',labels),service:layer('labels',service),badges:layer('labels',codes),
     overlay:layer('labels',dimension+key)+handles
   }
+}
+// A cream swallowtail banner behind a station name, sized from the name's length.
+function banner(s:Stop,t:Theme,size:number,anchor:string){
+  const own=!s.font||s.font===t.font,k=(s.size||size)*(own&&t.bespoke?.textScale||1)
+  const w=s.name.length*k*.52+k*1.1,h=k*1.5,x0=anchor==='end'?-w+k*.55:anchor==='middle'?-w/2:-k*.55,x1=x0+w,y0=-h/2,y1=h/2
+  const tail=(e:number,dir:number)=>`M${e-dir*3} ${y0+2.5}H${e+dir*(k*.85)}L${e+dir*k*.45} ${(y0+y1)/2+1.5}L${e+dir*(k*.85)} ${y1+2.5}H${e-dir*3}Z`
+  const fill=t.bespoke?.fill||t.paper,line=`stroke="${t.ink}" stroke-width=".9" stroke-linejoin="round"`
+  return `<path d="${tail(x0,-1)}${tail(x1,1)}" fill="${mix(fill,t.ink,.12)}" ${line}/><rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="${fill}" ${line}/>`
 }
 // A thin leader from the label back to its station, ending in an arrowhead.
 function leader(s:XY,delta:XY,theme:Theme){

@@ -589,4 +589,8 @@ svg.adjustStreet #art,svg.adjustStreet #terrain,svg.adjustStreet #insets,svg.adj
   75%{filter:drop-shadow(-2px 0 #ff2a6d) drop-shadow(4px 0 #05d9e8);opacity:.7}
 }
 @media (prefers-reduced-motion:reduce){#canvas[data-style=cyberpunk] .label:hover{animation:none;filter:drop-shadow(2px 0 #ff2a6d) drop-shadow(-2px 0 #05d9e8)}}
+/* Grand Tour: a hovered line lifts off the board like picked-up car pieces, and the rest of the board fades back. */
+#canvas[data-style=grandtour][data-tool=pointer] [data-kind=route]{transition:transform .15s,filter .15s,opacity .15s}
+#canvas[data-style=grandtour][data-tool=pointer] [data-kind=route]:hover{transform:translate(-1px,-2.5px);filter:drop-shadow(2px 4px 2px #1a120c55)}
+#canvas[data-style=grandtour][data-tool=pointer] #art:has([data-kind=route]:hover) [data-kind=route]:not(:hover){opacity:.45}
 .styles .season{display:inline-block;margin-left:5px;padding:1px 6px;border-radius:8px;background:#e9f4ff;color:#2f6aa3;font-size:10.5px;font-weight:700;vertical-align:1px}

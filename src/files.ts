@@ -26,7 +26,7 @@ export async function exportMap(p:Project,v:Settings,d:Drawing,c:Camera,data:For
     // A fixed style's ornament gets its own margin, so it never covers the map.
     // So does its furniture, measured in the same unit the ornament and furniture are drawn in.
     const ornament=themeFor(p).bespoke?.ornament,u=Math.min(w,h)/52,m=furnitureMargin(themeFor(p),p)
-    if(ornament==='frame'||ornament==='rule'){x-=u*2.5;y-=u*2.5;w+=u*5;h+=u*5}
+    if(ornament==='frame'||ornament==='rule'||ornament==='board'){x-=u*2.5;y-=u*2.5;w+=u*5;h+=u*5}
     else if(ornament){m.top=Math.max(m.top,8.5)}
     x-=u*m.left;y-=u*m.top;w+=u*(m.left+m.right);h+=u*(m.top+m.bottom)
   }

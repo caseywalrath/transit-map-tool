@@ -134,11 +134,13 @@ export function styleTransition(el:SVGSVGElement,kind:Bespoke['transition']|'fad
   const frames:Record<string,Keyframe[]>={
     crt:[{transform:'scale(1,.006)',filter:'brightness(4)'},{transform:'scale(1,.006)',filter:'brightness(4)',offset:.25},{transform:'scale(1,1)',filter:'brightness(1.6)',offset:.7},{transform:'scale(1,1)',filter:'brightness(1)'}],
     scroll:[{clipPath:'inset(0 0 100% 0)'},{clipPath:'inset(0 0 0% 0)'}],
+    // Track laid from west to east, in short steps like cars set down one by one.
+    rails:[{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0% 0 0)'}],
     ink:[{clipPath:'circle(0% at 50% 50%)'},{clipPath:'circle(75% at 50% 50%)'}],
     fade:[{opacity:.35},{opacity:1}]
   }
   el.style.transformOrigin='50% 50%'
-  el.animate(frames[kind||'fade'],{duration:kind==='crt'?520:kind==='scroll'?760:kind==='ink'?650:280,easing:kind==='crt'?'ease-out':'cubic-bezier(.3,.7,.2,1)'})
+  el.animate(frames[kind||'fade'],{duration:kind==='crt'?520:kind==='scroll'||kind==='rails'?760:kind==='ink'?650:280,easing:kind==='crt'?'ease-out':kind==='rails'?'steps(9,end)':'cubic-bezier(.3,.7,.2,1)'})
 }
 // 8-bit labels type themselves out when the style is chosen.
 export function typeOut(el:SVGSVGElement){

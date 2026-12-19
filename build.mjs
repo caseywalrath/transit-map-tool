@@ -15,7 +15,9 @@ const extras = {
   'Creepster':'@fontsource/creepster/files/creepster-latin-400-normal.woff2',
   'Zen Maru Gothic':'@fontsource/zen-maru-gothic/files/zen-maru-gothic-latin-500-normal.woff2',
   'Almendra':'@fontsource/almendra/files/almendra-latin-400-normal.woff2',
-  'Uncial Antiqua':'@fontsource/uncial-antiqua/files/uncial-antiqua-latin-400-normal.woff2'
+  'Uncial Antiqua':'@fontsource/uncial-antiqua/files/uncial-antiqua-latin-400-normal.woff2',
+  'Marcellus':'@fontsource/marcellus/files/marcellus-latin-400-normal.woff2',
+  'Marcellus SC':'@fontsource/marcellus-sc/files/marcellus-sc-latin-400-normal.woff2'
 }
 const extraData = {}
 for (const [family, file] of Object.entries(extras)) extraData[family] = (await readFile('node_modules/' + file)).toString('base64')

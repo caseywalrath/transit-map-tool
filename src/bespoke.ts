@@ -1,7 +1,7 @@
 // Drawing for the fixed map styles: paper textures, line treatments, stop and
 // badge shapes, and frame ornaments. Everything is plain SVG, so it exports as drawn.
 import {type XY,type Project,pt,plus,minus,scale,length,unit,textColor} from './model.ts'
-import {mix,fillOf,fonts,type MapTheme} from './styles.ts'
+import {mix,fillOf,fonts,lineColor,themeFor,type MapTheme} from './styles.ts'
 import {rounded,coord} from './geometry.ts'
 
 export type Box={x:number,y:number,w:number,h:number}
@@ -72,7 +72,7 @@ function monoDash(index:number,w:number){
   return patterns[index%patterns.length]
 }
 // Every drawn stroke of one route run.
-export function routeInk(t:MapTheme,points:XY[],color:string,width:number,dash:string,index:number){
+export function routeInk(t:MapTheme,points:XY[],color:string,width:number,dash:string,index:number,cars:CarContext={}){
   const b=t.bespoke,line=b?.line
   const path=(d:string,stroke:string,w:number,extra='')=>`<path d="${d}" stroke="${stroke}" stroke-width="${fixed(w)}" ${extra}/>`
   const dashed=dash&&dash!=='none'?`stroke-dasharray="${dash}"`:''
@@ -102,6 +102,7 @@ export function routeInk(t:MapTheme,points:XY[],color:string,width:number,dash:s
       return path(polyline(staircase(points,Math.max(6,width*1.1))),color,width,`${track} stroke-linecap="square" stroke-linejoin="miter" shape-rendering="crispEdges" ${dashed}`)
     case 'wobble':
       return path(polyline(wobble(roundPoints(points,t.radius),1.1,index+1)),color,width,`${track} stroke-opacity=".93" ${dashed}`)
+    case 'cars':return carTrack(t,points,color,width,cars)
     case 'marker':{
       const q=roundPoints(points,t.radius)
       return path(polyline(q),'#8b8b96',width*.9,'transform="translate(2.6 3.2)" stroke-opacity=".3" stroke-dasharray="1.3 2.3" stroke-linecap="butt"')+
@@ -109,6 +110,89 @@ export function routeInk(t:MapTheme,points:XY[],color:string,width:number,dash:s
         path(polyline(wobble(q,1.9,index+40)),color,width*.5,`stroke-opacity=".38" ${dashed}`)
     }
   }
+}
+
+// Train-car track, as on a railway board game: each stretch between two stations holds a whole
+// number of car spaces, outlined in ink. Spaces under a park or mountain take a dashed tunnel
+// outline; spaces over water carry a small locomotive, as ferries do.
+export type CarContext={stops?:{at:XY,clear:number}[],terrain?:(q:XY)=>'tunnel'|'ferry'|undefined}
+export type CarSpace={a:number,b:number,kind?:'tunnel'|'ferry'}
+const arcs=(q:XY[])=>q.reduce<number[]>((acc,v,i)=>{acc.push(i?acc[i-1]+length(minus(v,q[i-1])):0);return acc},[])
+// The point and direction a distance s along a polyline.
+function pointOn(q:XY[],acc:number[],s:number){
+  let i=1
+  while(i<q.length-1&&acc[i]<s)i++
+  const span=acc[i]-acc[i-1]||1,k=Math.max(0,Math.min(1,(s-acc[i-1])/span))
+  return {at:plus(q[i-1],scale(minus(q[i],q[i-1]),k)),dir:unit(minus(q[i],q[i-1]))}
+}
+function nearestArc(q:XY[],acc:number[],c:XY){
+  let best=Infinity,s=0
+  for(let i=1;i<q.length;i++){
+    const a=q[i-1],d=minus(q[i],a),l=d.x*d.x+d.y*d.y
+    const k=l?Math.max(0,Math.min(1,((c.x-a.x)*d.x+(c.y-a.y)*d.y)/l)):0
+    const dist=length(minus(c,plus(a,scale(d,k))))
+    if(dist<best){best=dist;s=acc[i-1]+k*Math.sqrt(l)}
+  }
+  return {s,dist:best}
+}
+// Car spaces along a route run, as distances along its rounded line. Stations cut the line,
+// each keeping its clearance free; the spaces between fill the rest at about 3.3 widths each.
+export function carLayout(points:XY[],radius:number,width:number,ctx:CarContext={}){
+  const raw=roundPoints(points,radius),q=raw.filter((v,i)=>!i||length(minus(v,raw[i-1]))>.01)
+  const acc=arcs(q),cars:CarSpace[]=[]
+  if(q.length<2)return {q,acc,cars}
+  const total=acc.at(-1)!,cuts=[{s:0,clear:0},{s:total,clear:0}]
+  for(const stop of ctx.stops||[]){
+    const n=nearestArc(q,acc,stop.at)
+    if(n.dist<Math.max(26,width*2.4))cuts.push({s:n.s,clear:stop.clear})
+  }
+  // A station at the end of a run replaces the bare end, keeping its clearance.
+  cuts.sort((a,b)=>a.s-b.s)
+  for(let i=cuts.length-1;i>0;i--)if(cuts[i].s-cuts[i-1].s<.5){cuts[i-1].clear=Math.max(cuts[i-1].clear,cuts[i].clear);cuts.splice(i,1)}
+  const pitch=width*3.3
+  for(let i=1;i<cuts.length;i++){
+    const from=cuts[i-1].s+cuts[i-1].clear,usable=cuts[i].s-cuts[i].clear-from
+    if(usable<width*1.4)continue
+    const n=Math.max(1,Math.round(usable/pitch)),step=usable/n,gap=Math.min(width*.62,step*.26)
+    for(let k=0;k<n;k++){
+      const a=from+k*step+gap/2,b=from+(k+1)*step-gap/2
+      cars.push({a,b,kind:ctx.terrain?.(pointOn(q,acc,(a+b)/2).at)})
+    }
+  }
+  return {q,acc,cars}
+}
+const across=(d:XY)=>pt(-d.y,d.x)
+// The outline of one car space, bending with the line, half wide each side and extended by ext at both ends.
+function carRing(q:XY[],acc:number[],a:number,b:number,half:number,ext=0){
+  const s0=a-ext,s1=b+ext,start=pointOn(q,acc,s0),end=pointOn(q,acc,s1)
+  const spine=[{at:start.at,n:across(start.dir)}]
+  for(let i=1;i<q.length-1;i++)if(acc[i]>s0&&acc[i]<s1)spine.push({at:q[i],n:across(unit(plus(unit(minus(q[i],q[i-1])),unit(minus(q[i+1],q[i])))))})
+  spine.push({at:end.at,n:across(end.dir)})
+  const left=spine.map(v=>plus(v.at,scale(v.n,half))),right=spine.map(v=>minus(v.at,scale(v.n,half))).reverse()
+  return 'M'+[...left,...right].map(P).join('L')+'Z'
+}
+// A side-on locomotive inside a car space, kept upright on the page.
+function locomotive(at:XY,dir:XY,size:number){
+  const n=across(dir),up=n.y>0?1:-1,k=size/6
+  const box=([s0,s1,q0,q1]:number[])=>'M'+[[s0,q0],[s1,q0],[s1,q1],[s0,q1]].map(([s,v])=>P(plus(at,plus(scale(dir,s*k),scale(n,v*k*up))))).join('L')+'Z'
+  return [[-5,-1.5,-3.2,1.7],[-1.5,4.2,-1.6,1.7],[2,3.3,-3.1,-1.6],[-4.6,-2.9,1.7,2.9],[-.6,1,1.7,2.9],[2.2,3.8,1.7,2.9]].map(box).join('')
+}
+function carTrack(t:MapTheme,points:XY[],color:string,width:number,ctx:CarContext){
+  const {q,acc,cars}=carLayout(points,t.radius,width,ctx),half=width/2,cream=fillOf(t)
+  let pad='',tunnel='',body='',engines=''
+  cars.forEach((c,i)=>{
+    pad+=carRing(q,acc,c.a,c.b,half+2.4,2.4)
+    if(c.kind==='tunnel')tunnel+=carRing(q,acc,c.a,c.b,half+2.9,2.9)
+    body+=carRing(q,acc,c.a,c.b,half)
+    if(c.kind==='ferry'&&i%2===0){const m=pointOn(q,acc,(c.a+c.b)/2);engines+=locomotive(m.at,m.dir,half)}
+  })
+  // The invisible track keeps the line's shape for vehicles, with each space's extent along it.
+  const spaces=cars.map(c=>r1(c.a)+','+r1(c.b)).join(' ')
+  return `<path d="${polyline(q)}" class="track" data-cars="${spaces}" stroke="${color}" stroke-width="${fixed(width)}" stroke-opacity="0"/>`+
+    (pad?`<path d="${pad}" fill="${cream}" fill-opacity=".8" stroke="none"/>`:'')+
+    (tunnel?`<path d="${tunnel}" fill="${cream}" stroke="${t.ink}" stroke-width="1.2" stroke-dasharray="3 2.2" stroke-linejoin="round"/>`:'')+
+    (body?`<path d="${body}" fill="${color}" stroke="${t.ink}" stroke-width="${fixed(Math.max(.9,width*.1))}" stroke-linejoin="round"/>`:'')+
+    (engines?`<path d="${engines}" fill="${textColor(color)==='#fff'?cream:t.ink}" stroke="none"/>`:'')
 }
 
 // Station marks. Single-route stops draw at radius about 7, interchanges about 11.
@@ -123,6 +207,7 @@ export function shapedStop(t:MapTheme,color:string):string|undefined{
     case 'snow':return `<circle r="7.6" fill="white" stroke="${color}" stroke-width="2"/><g stroke="${color}" stroke-width="1.4" stroke-linecap="round">${[0,60,120].map(a=>`<path transform="rotate(${a})" d="M0 -5V5M-1.7 -3.6 0 -2.2 1.7 -3.6M-1.7 3.6 0 2.2 1.7 3.6"/>`).join('')}</g>`
     case 'petal':return `<g fill="white" stroke="${color}" stroke-width="1.5">${[0,72,144,216,288].map(a=>`<ellipse transform="rotate(${a})" cy="-4.3" rx="3.1" ry="4.6"/>`).join('')}</g><circle r="2.3" fill="#f2b84b"/>`
     case 'town':return `<circle r="4.6" fill="${fill}" stroke="${t.ink}" stroke-width="1.6"/><circle r="1.5" fill="${t.ink}"/>`
+    case 'city':return cityMark(t,7.6)
     case 'pumpkin':return `<ellipse rx="8.2" ry="6.8" fill="#ff7518" stroke="#3a1600" stroke-width="1.6"/><path d="M-3 -6.3Q-5 0 -3 6.5M3 -6.3Q5 0 3 6.5" stroke="#b9470a" stroke-width="1.2" fill="none"/><path d="M0 -6.6Q.6 -9.6 2.8 -10.4" stroke="#5c8a1e" stroke-width="2.1" fill="none" stroke-linecap="round"/>`
   }
 }
@@ -136,8 +221,14 @@ export function shapedInterchange(t:MapTheme):string|undefined{
       const accent=t.bespoke?.accent||ink
       return `<circle r="9.5" fill="${fill}" stroke="${ink}" stroke-width="2.2"/><circle r="5.8" fill="none" stroke="${accent}" stroke-width="1.4"/><circle r="2" fill="${accent}"/>`
     }
+    case 'city':return cityMark(t,10)
     case 'cross':return `<circle r="9.5" fill="${t.paper}" stroke="${ink}" stroke-width="2.6"/><path d="M-15 0H-9.5M9.5 0H15M0 -15V-9.5M0 9.5V15" stroke="${ink}" stroke-width="2"/>`
   }
+}
+// A board-game city: a cream dot ringed in ink around a red core, on a pale pad that parts the track.
+export function cityMark(t:MapTheme,r:number){
+  const fill=fillOf(t)
+  return `<circle r="${fixed(r+3)}" fill="${fill}" fill-opacity=".8"/><circle r="${fixed(r)}" fill="${fill}" stroke="${t.ink}" stroke-width="${fixed(1.2+r*.07)}"/><circle r="${fixed(r*.45)}" fill="${t.bespoke?.accent||t.ink}"/>`
 }
 // The interchange capsule over shared lanes keeps square ends for angular styles.
 export const squareEnds=(t:MapTheme)=>['square','block','hex','cross','diamond'].includes(t.stop)
@@ -153,6 +244,10 @@ export function badgeShape(t:MapTheme,w:number,h:number,color:string,index:numbe
     }
     case 'outline':
       return {shape:`<rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="${t.badge}" fill="${fillOf(t)}" stroke="${color}" stroke-width="2.2"/>`,text:color,dy:0}
+    case 'car':{
+      // A painted train-car piece: the route color, an ink edge and a highlight along its top.
+      return {shape:`<rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="${fixed(Math.min(4,h*.18))}" fill="${color}" stroke="${t.ink}" stroke-width="1.4"/><path d="M${fixed(-w/2+4)} ${fixed(-h/2+2.8)}H${fixed(w/2-4)}" stroke="#ffffff" stroke-opacity=".45" stroke-width="1.5" stroke-linecap="round"/>`,text:textColor(color),dy:0}
+    }
     case 'pixel':
       return {shape:`<rect x="${-w/2+3}" y="${-h/2+3}" width="${w}" height="${h}" fill="${mix(color,'#000000',.55)}" shape-rendering="crispEdges"/><rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" fill="${color}" shape-rendering="crispEdges"/>`,text:textColor(color),dy:0}
     case 'shapes':{
@@ -297,6 +392,13 @@ export function ornament(t:MapTheme,box:Box,u:number,title:string){
       <text x="${bx+u*.7}" y="${by+bh*.84}" font-size="${u*.72}" fill-opacity=".8">Transit map · NTS</text>
       <text x="${split+u*.6}" y="${by+bh*.84}" font-size="${u*.72}" fill-opacity=".8">${date}</text></g>`
   }
+  if(b.ornament==='board'){
+    // A game board's edge: a heavy rule and a fine one inside it, with scrolled corners.
+    const i1=u*.9,i2=u*1.55,rect=(i:number,width:number)=>`<rect x="${fixed(x+i)}" y="${fixed(y+i)}" width="${fixed(w-i*2)}" height="${fixed(h-i*2)}" stroke-width="${fixed(width)}"/>`
+    const k=u/12,corner=(cx:number,cy:number,sx:number,sy:number)=>`<path transform="translate(${fixed(cx)} ${fixed(cy)}) scale(${fixed(sx*k)} ${fixed(sy*k)})" d="M0 26C0 10 10 0 26 0M8 26C8 15 15 8 26 8M11 14a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M34 4C42 4 46 9 44 14M4 34C4 42 9 46 14 44" stroke-width="1.2"/>`
+    const c=i2+u*.35
+    return `<g pointer-events="none" fill="none" stroke="${ink}">${rect(i1,u*.2)}${rect(i2,u*.07)}${corner(x+c,y+c,1,1)}${corner(x+w-c,y+c,-1,1)}${corner(x+c,y+h-c,1,-1)}${corner(x+w-c,y+h-c,-1,-1)}</g>`
+  }
   if(b.ornament==='rule'){
     const i1=u*1.1,i2=u*1.55,rect=(i:number,stroke:string,width:number)=>`<rect x="${fixed(x+i)}" y="${fixed(y+i)}" width="${fixed(w-i*2)}" height="${fixed(h-i*2)}" stroke="${stroke}" stroke-width="${width}"/>`
     return `<g pointer-events="none" fill="none">${rect(i1,ink,u*.16)}${rect(i2,b.accent||ink,u*.07)}</g>`
@@ -314,10 +416,33 @@ const fontStack=(t:MapTheme)=>fonts[t.font]
 // Map furniture: decorations a fixed style adds around the map. The under layer sits
 // beneath the routes, the over layer above them. Both are placed in the box, which is
 // the screen in the editor and the frame in an export.
-export type FurnitureInfo={title:string,stamp?:string,score:number,lines:number,exported:boolean}
+export type Ticket={from:string,to:string,name:string,color:string,cities:number,cars:number,points:number}
+export type FurnitureInfo={title:string,stamp?:string,score:number,lines:number,exported:boolean,tickets?:Ticket[]}
+// Points for a stretch of track by its length in cars, as railway board games score them.
+export const ROUTE_POINTS=[0,1,2,4,7,10,15,18,21]
+export const routePoints=(cars:number)=>cars<=8?ROUTE_POINTS[Math.max(0,cars)]:21+(cars-8)*3
+// One destination ticket per route: terminus to terminus, its cars counted along the drawn track
+// between stations and scored stretch by stretch.
+export function tickets(p:Project):Ticket[]{
+  const t=themeFor(p),at=new Map(p.stops.map(s=>[s.id,s])),pitch=t.width*3.3
+  return p.routes.flatMap(r=>{
+    const stops=r.stops.map(id=>at.get(id)).filter(s=>!!s)
+    const cities=stops.filter(s=>!s.bend)
+    if(cities.length<2)return []
+    let cars=0,points=0,run=0
+    for(let i=1;i<stops.length;i++){
+      run+=length(minus(stops[i],stops[i-1]))
+      if(stops[i].bend)continue
+      const n=Math.max(1,Math.round((run-22)/pitch))
+      cars+=n;points+=routePoints(n);run=0
+    }
+    return [{from:cities[0].name,to:cities.at(-1)!.name,name:r.name,color:lineColor(p,r),cities:cities.length,cars,points}]
+  })
+}
 // The 8-bit score gives points for every station and line on the map.
 export const furnitureInfo=(p:Project,exported:boolean):FurnitureInfo=>
-  ({title:p.name,stamp:p.stamp,score:p.stops.filter(s=>!s.bend).length*100+p.routes.length*1000,lines:p.routes.length,exported})
+  ({title:p.name,stamp:p.stamp,score:p.stops.filter(s=>!s.bend).length*100+p.routes.length*1000,lines:p.routes.length,exported,
+    tickets:themeFor(p).bespoke?.furniture?.includes('tickets')?tickets(p):undefined})
 const ceil=(n:number)=>Math.ceil(n)
 export function furnitureMargin(t:MapTheme,info:{stamp?:string}){
   const m={top:0,bottom:0,left:0,right:0},f=t.bespoke?.furniture||[]
@@ -334,6 +459,7 @@ export function furnitureMargin(t:MapTheme,info:{stamp?:string}){
   if(f.includes('cobwebs'))at('top',3)
   if(f.includes('tape'))at('top',6)
   if(f.includes('doodles'))at('bottom',7.5)
+  if(f.includes('tickets'))at('right',27)
   return m
 }
 export function furniture(t:MapTheme,box:Box,u:number,info:FurnitureInfo,layer:'under'|'over'){
@@ -388,6 +514,7 @@ export function furniture(t:MapTheme,box:Box,u:number,info:FurnitureInfo,layer:'
     // A plain title in red, lettered large.
     out+=`<text pointer-events="none" x="${fixed(x+u*3)}" y="${fixed(y+u*5.2)}" ${font} fill="${b.accent||ink}" font-size="${fixed(u*2.8)}" letter-spacing="${fixed(u*.04)}">${escape(info.title.slice(0,40))}</text>`
   }
+  if(has('tickets'))out+=ticketPanel(t,box,u,info)
   if(has('stamp')){
     // A revision mark beside the title block, and a rubber stamp when one is chosen.
     const rx=x+w-u*1.6-u*17-u*3.2,ry=y+u*1.6+u*3.1
@@ -465,6 +592,53 @@ export function furniture(t:MapTheme,box:Box,u:number,info:FurnitureInfo,layer:'
   }
   return out
 }
+// The board's side panel: the title, a destination ticket for each line, the scoring table and a compass.
+function ticketPanel(t:MapTheme,box:Box,u:number,info:FurnitureInfo){
+  const list=info.tickets||[],b=t.bespoke!,ink=t.ink,accent=b.accent||ink,fill=fillOf(t),soft=mix(ink,t.paper,.32)
+  const face=`font-family="${fontStack(t)}"`,caps=`font-family="${fonts[b.regionFont||t.font]}"`
+  const tw=u*22,px=box.x+box.w-tw-u*3.4,top=box.y+u*3.4,bottom=box.y+box.h-u*3.4,mid=px+tw/2
+  const cut=(v:string,n:number)=>escape(v.length>n?v.slice(0,n-1)+'…':v)
+  const title=info.title.slice(0,28),size=Math.min(u*2.5,tw/Math.max(4,title.length*.86))
+  let out=`<text x="${fixed(mid)}" y="${fixed(top+size)}" text-anchor="middle" ${caps} font-size="${fixed(size)}" letter-spacing="${fixed(size*.16)}" fill="${ink}" style="text-transform:uppercase">${escape(title)}</text>
+    <text x="${fixed(mid)}" y="${fixed(top+size+u*1.7)}" text-anchor="middle" ${face} font-size="${fixed(u*1.05)}" letter-spacing="${fixed(u*.18)}" fill="${soft}">Railway Map</text>
+    <path d="M${fixed(px+u*1.5)} ${fixed(top+size+u*3.1)}H${fixed(mid-u)}M${fixed(mid+u)} ${fixed(top+size+u*3.1)}H${fixed(px+tw-u*1.5)}" stroke="${ink}" stroke-width="${fixed(u*.07)}"/>
+    <path d="M${fixed(mid)} ${fixed(top+size+u*2.6)}l${fixed(u*.5)} ${fixed(u*.5)}l${fixed(-u*.5)} ${fixed(u*.5)}l${fixed(-u*.5)} ${fixed(-u*.5)}Z" fill="${accent}"/>`
+  let y=top+size+u*5.6
+  const heading=(text:string)=>{out+=`<text x="${fixed(px)}" y="${fixed(y)}" ${caps} font-size="${fixed(u*1.05)}" letter-spacing="${fixed(u*.3)}" fill="${accent}" style="text-transform:uppercase">${text}</text>`;y+=u*1.2}
+  heading('Destinations')
+  // In the editor the panel is a compact card of tickets in the corner; an export gives it the full margin.
+  const th=u*4.6,step=th+u*.75,footer=info.exported?u*7.2+(bottom-top>u*52?u*6:0):0
+  const room=Math.max(0,Math.floor((bottom-footer-y)/step)),shown=list.length>room?Math.max(0,room-1):list.length
+  for(const k of list.slice(0,shown)){
+    const cx=px+tw-u*2.1,cy=y+th/2
+    out+=`<g><rect x="${fixed(px)}" y="${fixed(y)}" width="${fixed(tw)}" height="${fixed(th)}" rx="${fixed(u*.25)}" fill="${fill}" stroke="${ink}" stroke-width="${fixed(u*.09)}"/>
+      <rect x="${fixed(px+u*.3)}" y="${fixed(y+u*.3)}" width="${fixed(tw-u*.6)}" height="${fixed(th-u*.6)}" rx="${fixed(u*.12)}" fill="none" stroke="${ink}" stroke-width="${fixed(u*.04)}"/>
+      <text x="${fixed(px+u*1.1)}" y="${fixed(y+u*2.05)}" ${face} font-size="${fixed(u*1.05)}" fill="${ink}">${cut(k.from,13)} — ${cut(k.to,13)}</text>
+      <text x="${fixed(px+u*1.1)}" y="${fixed(y+u*3.5)}" ${face} font-size="${fixed(u*.85)}" fill="${soft}">${cut(k.name,15)} · ${k.cities} cities · ${k.cars} cars</text>
+      <circle cx="${fixed(cx)}" cy="${fixed(cy)}" r="${fixed(u*1.05)}" fill="${fill}" stroke="${k.color}" stroke-width="${fixed(u*.27)}"/><circle cx="${fixed(cx)}" cy="${fixed(cy)}" r="${fixed(u*1.24)}" fill="none" stroke="${ink}" stroke-width="${fixed(u*.06)}"/>
+      <text x="${fixed(cx)}" y="${fixed(cy+u*.37)}" text-anchor="middle" ${face} font-size="${fixed(u*(k.points>99?.8:1.02))}" fill="${ink}">${k.points}</text></g>`
+    y+=step
+  }
+  if(shown<list.length){out+=`<text x="${fixed(px+u*1.1)}" y="${fixed(y+u*1.4)}" ${face} font-size="${fixed(u*.95)}" fill="${soft}">and ${list.length-shown} more line${list.length-shown>1?'s':''}</text>`;y+=step}
+  if(!info.exported){
+    const card=`<rect x="${fixed(px-u*1.2)}" y="${fixed(top-u*1.2)}" width="${fixed(tw+u*2.4)}" height="${fixed(y-top+u*.6)}" rx="${fixed(u*.3)}" fill="${t.paper}" fill-opacity=".94" stroke="${ink}" stroke-width="${fixed(u*.09)}"/>`
+    return `<g pointer-events="none">${card}${out}</g>`
+  }
+  // The scoring table and compass keep to the foot of the panel.
+  y=Math.max(y+u*.6,bottom-footer+u*1.4)
+  heading('Route scoring')
+  for(let n=1;n<=8;n++){
+    const cx=px+u*1+(n-1)*(tw-u*2)/7
+    out+=`<text x="${fixed(cx)}" y="${fixed(y+u*.9)}" text-anchor="middle" ${face} font-size="${fixed(u*.8)}" fill="${soft}">${n}</text><text x="${fixed(cx)}" y="${fixed(y+u*2.6)}" text-anchor="middle" ${face} font-size="${fixed(u*1.2)}" fill="${ink}">${ROUTE_POINTS[n]}</text>`
+  }
+  if(bottom-top>u*52)out+=compass(t,mid,bottom-u*2.4,u*2.3)
+  return `<g pointer-events="none">${out}</g>`
+}
+function compass(t:MapTheme,x:number,y:number,r:number){
+  const ink=t.ink,fill=fillOf(t),points=Array.from({length:16},(_,i)=>{const a=i*Math.PI/8-Math.PI/2,l=i%4===0?r:i%2===0?r*.55:r*.28;return pt(x+Math.cos(a)*l,y+Math.sin(a)*l)})
+  return `<circle cx="${fixed(x)}" cy="${fixed(y)}" r="${fixed(r*.74)}" fill="none" stroke="${ink}" stroke-width="${fixed(r*.03)}"/><path d="M${points.map(P).join('L')}Z" fill="${fill}" stroke="${ink}" stroke-width="${fixed(r*.035)}" stroke-linejoin="round"/>`+
+    `<path d="M${P(pt(x,y-r))}L${P(pt(x+r*.14,y-r*.14))}L${P(pt(x,y))}Z" fill="${t.bespoke?.accent||ink}"/><text x="${fixed(x)}" y="${fixed(y-r-r*.25)}" text-anchor="middle" font-family="${fonts[t.bespoke?.regionFont||t.font]}" font-size="${fixed(r*.42)}" fill="${ink}">N</text>`
+}
 // A blueprint dimension giving the overall width of the network, from the westernmost
 // terminal to the easternmost, drawn above the map.
 export function dimensionLine(t:MapTheme,ends:XY[],grid:number,top=Math.min(...ends.map(q=>q.y))){
@@ -491,7 +665,7 @@ export function decoFrame(t:MapTheme,w:number,h:number){
 // a lit left slope and a dark right face that runs down a ridge toward the viewer, so a crowd of
 // them reads as a range on the ground rather than a skyline. Peaks go inside peakGroup(), which
 // carries the shared ink and line width; the dark face is filled at the style's shade.
-type PeakStyle={ink:string,paper:string,shade:number,line:number}
+type PeakStyle={ink:string,paper:string,shade:number,line:number,form?:'peak'|'hill'}
 const r1=(n:number)=>Math.round(n*10)/10
 const P=(q:XY)=>`${r1(q.x)} ${r1(q.y)}`
 const towards=(a:XY,b:XY,k:number)=>pt(a.x+(b.x-a.x)*k,a.y+(b.y-a.y)*k)
@@ -521,8 +695,15 @@ export function peak(x:number,y:number,w:number,h:number,seed:number,s:PeakStyle
     `<path d="M${P(towards(S,shine,.35))}L${P(towards(shine,F,.4))}" stroke="${s.paper}" stroke-width=".55"/>`+
     `<path d="${trace(outline)}${trace([S,...ridge,F])}"/><path d="${lit}" stroke-width="${r1(s.line*.55)}"/>`
 }
+// A rounded hummock, as board games draw hill country: a soft dome with hatching on its shaded side.
+export function hill(x:number,y:number,w:number,h:number,seed:number,s:PeakStyle){
+  const lean=(hash(seed*5+1)-.5)*w*.3,top=h*.62
+  const d=`M${P(pt(x-w,y))}C${P(pt(x-w*.55+lean,y-top*1.3))} ${P(pt(x+w*.5+lean,y-top*1.3))} ${P(pt(x+w,y))}Z`
+  const hatch=[.15,.42,.66].map((k,i)=>`M${P(pt(x+lean*.6+w*k,y-top*(.82-i*.22)))}L${P(pt(x+lean*.3+w*(k+.22),y-top*.1))}`).join('')
+  return `<path d="${d}" fill="${s.paper}" stroke="none"/><path d="${d}"/><path d="${hatch}" stroke-width="${r1(s.line*.7)}" stroke-opacity=".75"/>`
+}
 export const peakGroup=(s:PeakStyle,body:string)=>body?`<g pointer-events="none" fill="none" stroke="${s.ink}" stroke-width="${s.line}" stroke-linejoin="round" stroke-linecap="round">${body}</g>`:''
-const inside=(q:XY,ring:XY[])=>{
+export const inside=(q:XY,ring:XY[])=>{
   let hit=false
   for(let i=0,j=ring.length-1;i<ring.length;j=i++){
     const a=ring[i],b=ring[j]
@@ -536,14 +717,14 @@ const edgeDistance=(q:XY,ring:XY[])=>Math.min(...ring.map((a,i)=>{
   return length(minus(q,plus(a,scale(d,k))))
 }))
 type Placed={x:number,y:number,w:number,h:number,seed:number}
-const drawPeaks=(list:Placed[],s:PeakStyle)=>peakGroup(s,list.sort((a,b)=>a.y-b.y||a.x-b.x).map(q=>peak(q.x,q.y,q.w,q.h,q.seed,s)).join(''))
+const drawPeaks=(list:Placed[],s:PeakStyle)=>peakGroup(s,list.sort((a,b)=>a.y-b.y||a.x-b.x).map(q=>(s.form==='hill'?hill:peak)(q.x,q.y,q.w,q.h,q.seed,s)).join(''))
 // Fills an outline with a crowd of peaks, largest toward the middle, drawn back to front so nearer
 // peaks overlap farther ones.
 export function peakField(ring:XY[],s:PeakStyle,size=1){
   if(ring.length<3)return ''
   const xs=ring.map(q=>q.x),ys=ring.map(q=>q.y)
   const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys)
-  const sx=9*size,sy=7*size,list:Placed[]=[]
+  const loose=s.form==='hill'?1.7:1,sx=9*size*loose,sy=7*size*loose,list:Placed[]=[]
   for(let y=minY+sy/2,r=0;y<=maxY+sy&&list.length<400;y+=sy,r++){
     for(let x=minX+(r%2?sx/2:0);x<=maxX&&list.length<400;x+=sx){
       const seed=Math.round(x*7.1+y*3.3),q=pt(x+(hash(seed)-.5)*sx*.9,y+(hash(seed+1)-.5)*sy*.9)
@@ -561,7 +742,7 @@ export function peakField(ring:XY[],s:PeakStyle,size=1){
 export function mountainRanges(p:Project,t:MapTheme){
   const C=20,M=110,stops=p.stops.filter(q=>!q.bend)
   if(stops.length<2)return ''
-  const s:PeakStyle={ink:t.ink,paper:t.bespoke?.fill||t.paper,shade:.92,line:.8}
+  const s:PeakStyle=t.bespoke?.hills?{ink:t.ink,paper:mix(t.paper,'#b8955a',.3),shade:0,line:.9,form:'hill'}:{ink:t.ink,paper:t.bespoke?.fill||t.paper,shade:.92,line:.8}
   const sx=stops.map(q=>q.x),sy=stops.map(q=>q.y)
   const x0=Math.min(...sx)-M,y0=Math.min(...sy)-M,cols=Math.ceil((Math.max(...sx)+M-x0)/C),rows=Math.ceil((Math.max(...sy)+M-y0)/C)
   if(cols*rows>120000)return ''
@@ -638,7 +819,7 @@ export function mountainRanges(p:Project,t:MapTheme){
     const left=x0+run.c*C+6,right=x0+(run.c+run.n)*C-6,bottom=y0+(run.r+1)*C-4,top=bottom-run.depth*C+10
     const band=(bottom-top)/2,size=Math.min(15,band*.8),span=right-left
     const mid=(top+bottom)/2+size*.4,bend=hash(run.r*31+run.c)*Math.PI*2,amp=Math.min(5,band*.25)
-    const n=Math.round(span/size*5.5*Math.min(2.4,Math.max(.7,band/18)))
+    const n=Math.round(span/size*5.5*Math.min(2.4,Math.max(.7,band/18))*(s.form==='hill'?.16:1))
     for(let i=0;i<n&&list.length<700;i++){
       const seed=run.r*977+run.c*131+i*7,t=hash(seed)
       const side=(hash(seed+1)+hash(seed+2)+hash(seed+3)-1.5)/1.5

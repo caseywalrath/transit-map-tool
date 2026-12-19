@@ -19,25 +19,27 @@ export const fonts = {
   'Creepster':'Creepster,Impact,sans-serif',
   'Zen Maru Gothic':"'Zen Maru Gothic',Trebuchet MS,sans-serif",
   'Almendra':'Almendra,Georgia,serif',
-  'Uncial Antiqua':"'Uncial Antiqua',Georgia,serif"
+  'Uncial Antiqua':"'Uncial Antiqua',Georgia,serif",
+  'Marcellus':'Marcellus,Georgia,serif',
+  'Marcellus SC':"'Marcellus SC',Georgia,serif"
 }
 export type Font = keyof typeof fonts
-export type StopShape='ring'|'tick'|'disc'|'square'|'hex'|'cross'|'diamond'|'block'|'snow'|'petal'|'pumpkin'|'town'
+export type StopShape='ring'|'tick'|'disc'|'square'|'hex'|'cross'|'diamond'|'block'|'snow'|'petal'|'pumpkin'|'town'|'city'
 // A fixed style draws more than a preset: its own paper texture, line treatment,
 // badge shape, lettering and basemap colors. Its settings cannot be customized.
-export type Furniture='cartouche'|'dragons'|'ships'|'dimension'|'stamp'|'score'|'start'|'sideTitle'|'sunburst'|'tape'|'coffee'|'doodles'|'cobwebs'|'icicles'|'title'|'ranges'
+export type Furniture='cartouche'|'dragons'|'ships'|'dimension'|'stamp'|'score'|'start'|'sideTitle'|'sunburst'|'tape'|'coffee'|'doodles'|'cobwebs'|'icicles'|'title'|'ranges'|'tickets'
 export type Bespoke={
   paper:string, dark:boolean,
   texture?:'grain'|'fine'|'neon'|'blueprint'|'pixels'|'stars'|'dots'|'snow'|'petals'|'fog',
   vignette?:string,
-  line?:'glow'|'gold'|'wobble'|'pixel'|'frost'|'marker'|'mono',
-  badge?:'chip'|'shapes'|'pixel'|'outline',
+  line?:'glow'|'gold'|'wobble'|'pixel'|'frost'|'marker'|'mono'|'cars',
+  badge?:'chip'|'shapes'|'pixel'|'outline'|'car',
   caps?:boolean, tracking?:number, textScale?:number,
   fill?:string, gold?:string,
   water:string, park:string,
-  ornament?:'compass'|'titleblock'|'frame'|'rule',
+  ornament?:'compass'|'titleblock'|'frame'|'rule'|'board',
   // How vehicles look and move; the default is a plain colored disc.
-  vehicle?:'pulse'|'rider'|'ring'|'pixel'|'dimension'|'train'|'pencil'|'sled'|'bat'|'petals'|'shapes',
+  vehicle?:'pulse'|'rider'|'ring'|'pixel'|'dimension'|'train'|'pencil'|'sled'|'bat'|'petals'|'shapes'|'pieces',
   // Editor-only motion over the map, never exported.
   ambient?:'snow'|'petals'|'fog'|'twinkle'|'candle'|'flicker',
   // Decorations on the frame and the map.
@@ -45,13 +47,18 @@ export type Bespoke={
   // Lettering extras: leader lines to stops, or a large colored first letter.
   leaders?:boolean, initials?:boolean,
   // The glow on a hovered station, and the effect shown when the style is chosen.
-  hover?:string, transition?:'crt'|'scroll'|'ink',
+  hover?:string, transition?:'crt'|'scroll'|'ink'|'rails',
   // Months (1–12) when a seasonal style is suggested.
   season?:number[],
-  // accent colors interchange labels and marks; forest draws parks as small trees; hatch rules still water.
-  accent?:string, forest?:boolean, hatch?:boolean,
-  // regions letters zone names in the accent color, widely spaced.
-  regions?:boolean,
+  // accent colors interchange labels and marks; forest draws parks as small trees; hatch rules still water,
+  // in ink or, with 'light', in pale ripples; stipple dots parks.
+  accent?:string, forest?:boolean, hatch?:boolean|'light', stipple?:boolean,
+  // regions letters zone names in the accent color, widely spaced, in regionFont when given.
+  regions?:boolean, regionFont?:Font,
+  // ribbons sets station names on small swallowtail banners.
+  ribbons?:boolean,
+  // hills draws mountains, drawn or raised as ranges, as rounded hummocks instead of peaks.
+  hills?:boolean,
   // pencil draws the basemap as fine line work: outlined rivers, contoured shores, double-lined highways and hand-drawn mountains.
   // grain sets how strong the paper's speckle is (default .5).
   pencil?:boolean, grain?:number
@@ -121,7 +128,14 @@ export const themes:Record<string,Theme>={
     palette:['#b3261e','#1b1815','#2f5d3a','#7a5a1e','#28405e','#6b2a3a','#8a3a12','#2f4f4f','#4a3b2a','#5b6b2e','#5b4a6b','#6e6658'],
     bespoke:{paper:'#fdfcf8',dark:false,line:'wobble',badge:'outline',textScale:1,fill:'#fdfcf8',
       water:'#fdfcf8',park:'#fdfcf8',ornament:'rule',accent:'#b3261e',forest:true,hatch:true,pencil:true,regions:true,
-      vehicle:'ring',furniture:['title','ranges'],hover:'#b3261e',transition:'scroll'}}
+      vehicle:'ring',furniture:['title','ranges'],hover:'#b3261e',transition:'scroll'}},
+  // A railway board game of around 1900: routes as rows of train-car spaces between city dots,
+  // names on ribbons, a destination-ticket legend and car pieces that lay the track.
+  grandtour:{name:'Grand Tour',font:'Marcellus',ink:'#2b241e',width:11,radius:28,badge:3,stop:'city',weight:400,
+    palette:['#c8392e','#2f6aad','#3f8a4a','#e9bb2c','#7b4fa0','#f4efe2','#c4609a','#e07a2c','#2b2723','#9a948a','#8a5a34','#5a4a3c'],
+    bespoke:{paper:'#efe2c4',dark:false,texture:'grain',grain:.2,vignette:'#b08a52',line:'cars',badge:'car',fill:'#f7eed6',
+      water:'#a7beb5',park:'#dcdbb0',ornament:'board',accent:'#9b3a2e',hatch:'light',stipple:true,hills:true,
+      regions:true,regionFont:'Marcellus SC',ribbons:true,vehicle:'pieces',furniture:['tickets','ranges'],hover:'#9b3a2e',transition:'rails'}}
 }
 export type StyleMods=Partial<Pick<Theme,'font'|'width'|'radius'|'stop'|'palette'>> & {paper?:string,ink?:string,nightPaper?:string,nightInk?:string}
 export function validMods(m:StyleMods){
