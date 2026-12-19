@@ -16,7 +16,7 @@ const mini:Record<Kind,string>={
   Path:'<path d="M1 18L10 6L20 14L27 4" stroke="#768cb7" stroke-width="3"/>',
   Polygon:'<path d="M3 13L10 3L25 7L20 20H7Z" fill="#fac6da" stroke="#e98cac" stroke-width="2"/>'
 }
-function glyph(k:Kind){
+export function glyph(k:Kind){
   return `<svg width="28" height="24" viewBox="0 0 28 24" fill="none" stroke-linejoin="round">${mini[k]}</svg>`
 }
 const tool=(k:Kind,disabled:boolean)=>`<button type="button" data-act="terrain" data-kind="${k}" ${disabled?'disabled':''}>${glyph(k)}${k}</button>`
@@ -41,7 +41,17 @@ export function basePanel(p:Project){
     ${layer('labels','text')}${layer('transit','line')}${layer('zones','zone')}${layer('base','layers')}
     <div class="baseList ${p.scenery?'':'off'}">${p.features.map(row).join('')}</div>
     ${!p.features.length?item('add-harbor','add','Add Harbor City scenery',locked?'disabled':''):''}
-    <div class="layerRow">${icon('map',17)}<button type="button" data-act="street-settings">Street map</button>${toggle('street','Street map',p.street.on)}</div>`
+    <div class="layerRow street">${icon('map',17)}<strong>Street map</strong>${toggle('street','Street map',p.street.on)}</div>
+    ${p.street.on?streetForm(p):'<p class="hint">OpenStreetMap tiles under the network, as a drawing reference. They need internet access and stay out of exports.</p>'}`
+}
+function streetForm(p:Project){
+  const {lat,lon,z,opacity}=p.street
+  const number=(title:string,name:string,value:number,attr:string)=>`<label>${title}<input name="${name}" type="number" value="${value}" required ${attr}></label>`
+  return `<div class="streetFields">
+    <div class="row equal">${number('Latitude','lat',lat,'step="any" min="-85" max="85"')}${number('Longitude','lon',lon,'step="any" min="-180" max="180"')}</div>
+    <div class="row equal">${number('Map zoom','z',z,'min="1" max="19"')}<div class="go">${item('street-home','locate','Go to location')}</div></div>
+    ${slider('Opacity','opacity',opacity,100,10)}
+    <p class="hint">Tiles need internet access and stay out of exports.</p></div>`
 }
 export const colorField=(title:string,name:string,c:string)=>`<label class="colorField"><input type="color" name="${name}" value="${c}" aria-label="${esc(title)}">${title}</label>`
 export const slider=(title:string,name:string,n:number,max=100,min=0,suffix='%')=>`<label>${title}<output>${n}${suffix}</output><input type="range" name="${name}" min="${min}" max="${max}" value="${n}" step="${name==='width'?.5:1}" data-unit="${suffix}"></label>`

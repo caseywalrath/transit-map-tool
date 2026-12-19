@@ -3,7 +3,7 @@ import {type Drawing,world,snap} from './geometry.ts'
 import {scenery} from './scenery.ts'
 import {paper} from './styles.ts'
 import {artwork,fontFace,type Camera} from './render.ts'
-import {type Settings,type Project,blank,pt,newRoute,stopAt,minus,plus,week,clamp} from './model.ts'
+import {type Settings,type Project,blank,pt,newRoute,stopAt,minus,plus,week,clamp,codeFrom} from './model.ts'
 
 export async function exportMap(p:Project,v:Settings,d:Drawing,c:Camera,data:FormData){
   const format=String(data.get('format')),ratio=Number(data.get('resolution'))
@@ -114,7 +114,8 @@ export async function readFeed(file:File){
     if(!r.stops.length)continue
     r.mode=types[data.route_type]||'Other'
     r.name=data.route_long_name||data.route_short_name||data.route_id
-    r.code=(data.route_short_name||r.code).slice(0,5)
+    r.code=(data.route_short_name||codeFrom(r.name)||r.code).slice(0,5)
+    r.autoCode=!data.route_short_name
     r.days=cal.get(trip.service_id)||[]
     r.frequency=freq.get(trip.trip_id)||''
     if(/^[0-9A-F]{6}$/i.test(data.route_color)){r.color='#'+data.route_color.toLowerCase();r.customColor=true}

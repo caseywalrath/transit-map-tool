@@ -4,53 +4,24 @@ import {clamp,type Project,type Route} from './model.ts'
 const motion=window.matchMedia('(prefers-reduced-motion: reduce)')
 export const moving=(p:Project)=>p.vehicles??!motion.matches
 const bus=(mode:string)=>mode==='Bus'||mode==='BRT'
-// Miniatures share glass, tires and outlines. Their silhouettes stay readable at map scale.
-export function sprite(mode:string,color:string){
-  const body=(d:string)=>`<path d="${d}" stroke="#15213b" stroke-opacity=".24" stroke-width="3.6"/><path d="${d}" stroke="white" stroke-width="1.8"/>`
-  const glass=(xs:number[],w=4.4,y=-4.6,h=5)=>xs.map(x=>`<rect x="${x}" y="${y}" rx="1" width="${w}" height="${h}" fill="#182b48"/><path d="M${x+.9} ${y+1.2}h${w*.4}" stroke="#afdeff" stroke-width=".9"/>`).join('')
-  const wheels=(xs:number[],r:number)=>xs.map(x=>`<circle cx="${x}" cy="5.5" r="${r}" fill="#1c2941" stroke="white" stroke-width="1.1"/>`).join('')
-  const light=(x:number)=>`<circle cx="${x}" cy="2.6" r="1.25" fill="#fff6ad"/>`
-  const joint='<path d="M-3 -6V5M-.6 -6V5" stroke="#243047" stroke-width="1.6"/>'
-  const wire=(d:string)=>`<path d="${d}" fill="none" stroke="white" stroke-width="3.4"/><path d="${d}" fill="none" stroke="#273650" stroke-width="1.6"/>`
-  let shape:string
-  switch(mode){
-    case 'Bus':
-      shape=body('M-10 -7H8Q12 -7 12 -2V4Q12 6 10 6H-11Q-13 6 -13 4V-4Q-13 -7 -10 -7Z')+
-        glass([-10.5,-4.5,3],4.8)+wheels([-8,7],3)+light(10)
-      break
-    case 'BRT':
-      shape=body('M-15 -6H10Q15 -6 17 1V4Q17 6 14 6H-15Q-17 6 -17 4V-4Q-17 -6 -15 -6Z')+
-        glass([-15,-10,1,6],3.8,-4,4.6)+joint+'<path d="M11 -4Q14 -4 15 1H11Z" fill="#182b48"/>'+
-        wheels([-12,3,12],2.8)+light(15)
-      break
-    case 'Light rail':
-      shape=wire('M-8 -6L-2 -11H5L0 -6')+body('M-13 -6H10L15 1V4L12 6H-14L-16 3V-3Z')+
-        glass([-14,-9,1,6],3.8,-4.2,5)+joint+'<path d="M10 -4L13.6 1H10Z" fill="#182b48"/>'+
-        wheels([-11,8],2)+light(13)
-      break
-    case 'Subway':
-      shape=body('M-11 -8H10Q14 -8 14 -4V4L11 6H-11L-14 4V-5Q-14 -8 -11 -8Z')+
-        '<path d="M-12 2H12" stroke="white" stroke-width="1.8"/><rect x="6" y="-6.5" width="6" height="1.7" rx=".7" fill="#ffdc72"/>'+
-        glass([-11,-5,1,7],4.2,-4,4.8)+wheels([-9,9],1.9)
-      break
-    case 'Tram':
-      shape=wire('M-1 -6L-9 -12M-11 -12H-7')+body('M-11 -6Q0 -11 11 -6L10 4L8 6H-9L-10 4Z')+
-        glass([-8.6,-4.1,.4,5],3.4,-4.9,6)+wheels([-6,6],2.3)+light(8)
-      break
-    case 'Rail':
-      shape=body('M-14 -4Q-14 -7 -10 -7H4Q10 -7 17 2Q19 6 13 6H-11Q-14 6 -14 3Z')+
-        glass([-11,-5.5,0],4,-4.8,4.7)+'<path d="M6 -5Q10 -5 14 .8H7Z" fill="#182b48"/><path d="M-11 2H9" stroke="white" stroke-width="1.3"/>'+
-        wheels([-10,-6,7,11],1.9)+light(15)
-      break
-    case 'Ferry':
-      shape=body('M-15 0H-10V-6H-4V-10H0V-6H6L10 0H15L10 7H-10Z')+
-        glass([-8,-3,2],3.6,-4,3.4)+'<path d="M-11 2H11" stroke="white" stroke-width="1.6"/><path d="M-13 8q3 -3 6 0t6 0t6 0t6 0" fill="none" stroke="#68c9ed" stroke-width="2"/>'
-      break
-    default:
-      shape=body('M-9 0A9 9 0 1 1 9 0A9 9 0 1 1 -9 0')+'<path d="M-2 -4L3 0L-2 4" stroke="white" fill="none" stroke-width="2.5"/>'
-  }
-  return `<g fill="${color}" stroke-linecap="round" stroke-linejoin="round">${shape}</g>`
+// Vehicles are signage roundels: an upright disc with a front-view pictogram, plus a pointer that turns with the heading.
+const R=5.8,W='white'
+const pictograms:Record<string,(c:string)=>string>={
+  Bus:c=>`<rect x="-2.7" y="-3.3" width="5.4" height="5.3" rx="1.1" fill="${W}"/><rect x="-1.95" y="-2.5" width="3.9" height="2.1" rx=".5" fill="${c}"/><circle cx="-1.45" cy=".9" r=".42" fill="${c}"/><circle cx="1.45" cy=".9" r=".42" fill="${c}"/><rect x="-2.4" y="1.9" width="1.1" height="1.3" rx=".4" fill="${W}"/><rect x="1.3" y="1.9" width="1.1" height="1.3" rx=".4" fill="${W}"/>`,
+  BRT:c=>pictograms.Bus(c)+`<path d="M-4 -.6L-4.5 3M4 -.6L4.5 3" stroke="${W}" stroke-width=".75"/>`,
+  Tram:c=>`<path d="M-1.5 -4.6H1.5M0 -4.6V-2.6" stroke="${W}" stroke-width=".75"/><rect x="-2.5" y="-2.7" width="5" height="4.9" rx="1.5" fill="${W}"/><rect x="-1.8" y="-1.9" width="3.6" height="1.9" rx=".5" fill="${c}"/><circle cx="0" cy="1.1" r=".42" fill="${c}"/><path d="M-1.9 2.4L-2.6 3.5M1.9 2.4L2.6 3.5" stroke="${W}" stroke-width=".75"/>`,
+  'Light rail':c=>`<path d="M0 -2.8L-1.3 -3.9L0 -5L1.3 -3.9Z" fill="none" stroke="${W}" stroke-width=".7"/><path d="M-1.9 -2.8H1.9L2.8 2.3Q2.8 2.7 2.4 2.7H-2.4Q-2.8 2.7 -2.8 2.3Z" fill="${W}"/><path d="M-1.4 -2H1.4L1.9 .2H-1.9Z" fill="${c}"/><circle cx="-1.5" cy="1.35" r=".38" fill="${c}"/><circle cx="1.5" cy="1.35" r=".38" fill="${c}"/>`,
+  Subway:c=>`<path d="M-4 3.4V-.2A4 4 0 0 1 4 -.2V3.4" fill="none" stroke="${W}" stroke-width=".8"/><rect x="-2.2" y="-1.6" width="4.4" height="4" rx=".9" fill="${W}"/><rect x="-1.5" y="-.9" width="3" height="1.4" rx=".35" fill="${c}"/><circle cx="-1.1" cy="1.5" r=".35" fill="${c}"/><circle cx="1.1" cy="1.5" r=".35" fill="${c}"/>`,
+  Rail:c=>`<path d="M-2.7 2.1V-1Q-2.7 -3.5 0 -3.5Q2.7 -3.5 2.7 -1V2.1Z" fill="${W}"/><path d="M-1.8 -.7Q-1.6 -2.6 0 -2.6Q1.6 -2.6 1.8 -.7Z" fill="${c}"/><circle cx="-1.4" cy="1" r=".4" fill="${c}"/><circle cx="1.4" cy="1" r=".4" fill="${c}"/><path d="M-1.5 2.7L-2.6 4.2M1.5 2.7L2.6 4.2M-2 3.5H2" stroke="${W}" stroke-width=".7"/>`,
+  Ferry:()=>`<rect x="-.5" y="-3.4" width="1.2" height="1.6" fill="${W}"/><rect x="-2.1" y="-1.9" width="3.8" height="2" rx=".3" fill="${W}"/><path d="M-4 .4H4L2.7 2.4H-2.7Z" fill="${W}"/><path d="M-3.6 3.8q.9 -.8 1.8 0t1.8 0t1.8 0t1.8 0" fill="none" stroke="${W}" stroke-width=".7"/>`,
+  Other:()=>`<circle r="1.7" fill="${W}"/>`,
 }
+// The disc alone, centred on 0,0 within a radius of 7.2. Also used for list and editor icons.
+export const disc=(mode:string,color:string)=>`<circle r="${R+1.4}" fill="#15213b" fill-opacity=".2"/><circle r="${R}" fill="${color}" stroke="white" stroke-width="1.4"/>${(pictograms[mode]||pictograms.Other)(color)}`
+const pointer=(color:string)=>`<path d="M${R+1.1} -2.5L${R+4.3} 0L${R+1.1} 2.5Z" fill="${color}" stroke="white" stroke-width="1" stroke-linejoin="round"/>`
+export const sprite=(mode:string,color:string)=>`<g class="heading">${pointer(color)}</g><g stroke-linecap="round">${disc(mode,color)}</g>`
+// Map vehicles draw a little larger than list icons so the pictogram reads.
+const VEHICLE=1.2
 type Ride={start:number,reverse:boolean,part:{path:SVGPathElement,len:number}[],distance:number,node:SVGGElement}
 type Slot={route:Route,due:number,departure?:number,turns:number,ride?:Ride}
 let slots:Slot[]=[],project='',last=0,clock=0,frame=0,zoom=1
@@ -89,9 +60,10 @@ function tick(now:number){
     for(const {path,len} of r.part){
       if(x>len){x-=len;continue}
       const q=path.getPointAtLength(x),a=path.getPointAtLength(x-4),b=path.getPointAtLength(x+4)
-      const size=clamp(1/zoom,.6,1.9)
+      const size=clamp(1/zoom,.6,1.9)*VEHICLE
       const ang=Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI+(r.reverse?180:0)
-      r.node.setAttribute('transform',`translate(${q.x} ${q.y}) rotate(${ang}) scale(${size} ${Math.cos(ang*Math.PI/180)<0?-size:size})`)
+      r.node.setAttribute('transform',`translate(${q.x} ${q.y}) scale(${size})`)
+      r.node.firstElementChild!.setAttribute('transform',`rotate(${ang})`)
       r.node.setAttribute('opacity',String(Math.min(1,u*18,(1-u)*18)))
       break
     }
