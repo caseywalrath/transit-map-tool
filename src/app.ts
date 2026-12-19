@@ -440,6 +440,28 @@ function segmentAt(q:XY,id?:string){
   }
   return match
 }
+// Every route whose line runs through a point, so a stop placed on a shared
+// corridor is served by each route there rather than only the nearest one.
+function segmentsThrough(q:XY,at:XY,first:{r:Route,index:number,pos:XY}){
+  const list=[first]
+  for(const [rid,edges] of d.segments){
+    if(rid===first.r.id)continue
+    let best=Infinity,match:{r:Route,index:number,pos:XY}|undefined
+    for(const s of edges){
+      const pos=nearest(at,s.a,s.b),dist=Math.min(length(minus(pos,at)),length(minus(nearest(q,s.a,s.b),q)))
+      if(dist<best){best=dist;match={r:s.r,index:s.index,pos}}
+    }
+    if(match&&best<1)list.push(match)
+  }
+  return list
+}
+function insertOnRoutes(s:Stop,q:XY,first:{r:Route,index:number,pos:XY}){
+  for(const seg of segmentsThrough(q,s,first)){
+    if(seg.r.stops.includes(s.id))continue
+    if(seg.r.stops.some(k=>length(minus(stop(k)!,s))<.01))continue
+    seg.r.stops.splice(seg.index,0,s.id)
+  }
+}
 function placeStop(q:XY,target:Selection|undefined,bend:boolean,reverse:boolean){
   const old=bend&&tool==='line'?undefined:nearStop(q)
   if(tool==='stop'&&old){editStop(stop(old.id)!);return}
@@ -462,7 +484,7 @@ function placeStop(q:XY,target:Selection|undefined,bend:boolean,reverse:boolean)
     front?r.stops.unshift(s.id):r.stops.push(s.id)
   }else{
     checkpoint()
-    segment?.r.stops.splice(segment.index,0,s.id)
+    if(segment)insertOnRoutes(s,segment.pos,segment)
   }
   if(!old)p.stops.push(s)
   changed(s.id)
@@ -1384,7 +1406,7 @@ function addStopOnRoute(q:XY,id:string){
   checkpoint()
   const s=old||stopAt(pos,'Stop '+(1+p.stops.filter(s=>!s.bend).length))
   if(!old)p.stops.push(s)
-  seg.r.stops.splice(seg.index,0,s.id)
+  insertOnRoutes(s,seg.pos,seg)
   editStop(s);changed(s.id)
 }
 function reorder(f:Feature,to:string){
