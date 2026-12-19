@@ -14,7 +14,7 @@ import {type Lettering,swapKey,dropTransfers,bounds,modes,runsOn,setServiceDay,t
 import {layout,rounded,nearest,snap,elbow,coord,badgeWidth,isLoop,world,unworld,type Drawing} from './geometry.ts'
 import {resizeInset,resizeInsetSource,zoomInset} from './insets.ts'
 import {insetSourceHits,insetArt,artwork,grid,tileLayer,esc,fontFaces,badgeOffset,drawZone,type Camera,type Selection} from './render.ts'
-import {serviceControls,modePanel,modePreview,styleCards,symbols,typeForm,icon,btn,item,sep,badge,header,side,tools,type Tool,toolRow,help,field,nameField,routeForm,zoneForm,toggle,inspectorForm,routeSample,action,codeLink,codeHint,options} from './ui.ts'
+import {serviceControls,modePanel,modePreview,styleCards,symbols,typeForm,icon,btn,item,sep,badge,header,side,tools,type Tool,toolRow,help,gestures,field,nameField,routeForm,zoneForm,toggle,inspectorForm,routeSample,action,codeLink,codeHint,options} from './ui.ts'
 import {exportMap} from './files.ts'
 import {stopName,routeName,rerollRoute,recolorName,remodeName,delay} from './whimsy.ts'
 import {readFeed} from './gtfs.ts'
@@ -53,7 +53,9 @@ type Editor={
   apply?:(data:FormData,field:HTMLInputElement)=>void, commit?:(data:FormData)=>void,
   preview?:()=>string, reopen?:()=>void, live?:boolean, back?:()=>void,
   // A panel that previews on the map puts the map back here when it closes without its submit.
-  discard?:()=>void, guide?:()=>string
+  discard?:()=>void, guide?:()=>string,
+  // A long panel that opens the phone sheet at full height.
+  tall?:boolean
 }
 let editor:Editor|undefined,typing:HTMLElement|undefined
 // Set while the dice change a name, so a badge that follows the name keeps its number.
@@ -274,7 +276,7 @@ function barMenu(el:HTMLElement,id:string){
     note:()=>item('remove','trash','Delete',danger),
     feature:()=>item('feature-eye','hide','Hide')+item('feature-lock','locked','Lock')+'<hr>'+item('remove','trash','Delete',danger),
   }[o.type]()
-  popup(`<div data-id="${id}" role="menu" aria-label="More actions">${body}</div>`,el)
+  popup(`<div data-id="${id}" role="menu" aria-label="More actions">${body}</div>`,el,o.type==='note'?o.obj.text||'Label':o.obj.name)
   menu.querySelector<HTMLButtonElement>('button')?.focus({preventScroll:true})
 }
 function renderHeader(undoable:boolean,redoable:boolean){
@@ -705,8 +707,18 @@ function closeEditor(){
   navigatorPanel.hidden=false;sel=undefined
   discard?.()
 }
+// A long panel raises the phone sheet to full height once, when it first opens; a height dragged to
+// while it is open stays, and leaving it returns the sheet to the height last chosen.
+let raisedFor:string|undefined
+function raise(title:string|undefined){
+  if(title===raisedFor)return
+  raisedFor=title
+  document.body.classList.toggle('sheetFull',drawn()&&(!!title||tall))
+  syncSheet()
+}
 function backToList(){
   const back=editor?.back
+  if(!back)raise(undefined)
   if(pending)cancel()
   else closeEditor()
   if(back){back();return}
@@ -726,6 +738,7 @@ function inspect(title:string,body:string,options:Editor){
   navigatorPanel.hidden=true;inspector.hidden=false
   inspector.innerHTML=inspectorForm(title,body,submit,accent)
   if(narrow()&&!quiet)setDrawer(true)
+  raise(phone()&&!!options.tall&&drawn()?title:undefined)
   render()
   if(focus){
     const field=inspector.querySelector<HTMLInputElement>(`input[name="${focus}"]`)!
@@ -885,19 +898,49 @@ function dismissMenu(){
 }
 // The button that opened a popup menu takes focus back when it closes.
 let popFrom:HTMLElement|undefined
-function popup(body:string,target:HTMLElement){
+// On a phone every menu is an action sheet: it rises from the bottom at full width, names what it
+// acts on, dims the map and closes with a tap outside or a swipe down.
+function asSheet(title=''){
+  if(!phone())return false
+  menu.classList.add('sheetMenu')
+  if(title&&!menu.querySelector('.menu-title'))menu.insertAdjacentHTML('afterbegin',`<div class="menu-title sheetTitle" role="presentation"><strong>${esc(title)}</strong></div>`)
+  menu.style.left=menu.style.top=menu.style.transformOrigin=''
+  return true
+}
+// The finger that held a long press is still down when the sheet appears beneath it; lifting it
+// must not choose the row it lands on.
+let heldOpen=false
+document.addEventListener('pointerdown',()=>{heldOpen=false},{capture:true})
+menu.addEventListener('click',e=>{if(heldOpen){heldOpen=false;e.stopPropagation();e.preventDefault()}},{capture:true})
+let menuSwipe:{y:number,dy:number,t:number}|undefined
+menu.addEventListener('touchstart',e=>{
+  menuSwipe=menu.classList.contains('sheetMenu')&&menu.scrollTop<=0?{y:e.touches[0].clientY,dy:0,t:performance.now()}:undefined
+},{passive:true})
+menu.addEventListener('touchmove',e=>{
+  if(!menuSwipe)return
+  menuSwipe.dy=Math.max(0,e.touches[0].clientY-menuSwipe.y)
+  menu.style.transform=menuSwipe.dy?`translateY(${menuSwipe.dy}px)`:''
+},{passive:true})
+menu.addEventListener('touchend',()=>{
+  const swipe=menuSwipe;menuSwipe=undefined
+  if(!swipe)return
+  menu.style.transform=''
+  if(swipe.dy>70||swipe.dy>24&&swipe.dy/(performance.now()-swipe.t)>.5)dismissMenu()
+})
+function popup(body:string,target:HTMLElement,title=''){
   popFrom=target
   const rect=target.getBoundingClientRect()
   const x=rect.left,y=rect.bottom+6
   menu.className='';menu.removeAttribute('role')
   menu.innerHTML=body
+  if(asSheet(title))return
   const mw=menu.offsetWidth,mh=menu.offsetHeight
   menu.style.left=clamp(x,8,innerWidth-mw-8)+'px'
   menu.style.top=clamp(y+mh>innerHeight-8?rect.top-mh-6:y,8,innerHeight-mh-8)+'px'
 }
 function projectMenu(el:HTMLElement){
   popup(item('rename','edit','Rename project')+item('save-copy','copy','Save a copy')+'<hr>'+item('new','new','New project')+item('open','folder','Open project')+item('sample','reset','Open demo copy')+item('corridor','branch','Shared routes demo')+'<hr>'+
-    item('json','json','Download project')+item('import','upload','Import project')+item('gtfs','map','Import GTFS')+'<hr>'+item('clear','trash','Clear map','data-danger="true"'),el)
+    item('json','json','Download project')+item('import','upload','Import project')+item('gtfs','map','Import GTFS')+'<hr>'+item('clear','trash','Clear map','data-danger="true"'),el,p.name)
 }
 function editable(group:Group){
   if(canEdit(p,group))return true
@@ -1008,14 +1051,14 @@ function swapPanel(open:()=>void){
 }
 let selectedMode='Bus'
 function modeSettings(){
-  inspect('Style by mode',modePanel(p,selectedMode),{back:styleSettings,reopen:modeSettings,live:true,apply:fd=>{
+  inspect('Style by mode',modePanel(p,selectedMode),{back:styleSettings,reopen:modeSettings,live:true,tall:true,apply:fd=>{
     const styles=p.modeStyles??={}
     styles[selectedMode]={width:Number(fd.get('modeWidth')),stop:Number(fd.get('modeStop')),pattern:val(fd,'pattern') as ModeStyle['pattern']}
     inspector.querySelector('.mode-card [aria-expanded=true] .mode-preview')!.outerHTML=modePreview(p,selectedMode)
   }})
 }
 function styleSettings(){
-  inspect('Map options',styleCards(p,!single(),moving(p)),{reopen:styleSettings,live:true,apply:(fd,t)=>{
+  inspect('Map options',styleCards(p,!single(),moving(p)),{reopen:styleSettings,live:true,tall:true,apply:(fd,t)=>{
     if(t.name==='stamp'){
       if(t.value==='draft'||t.value==='approved')p.stamp=t.value;else delete p.stamp
       return
@@ -1039,7 +1082,7 @@ function styleSettings(){
 function baseSettings(){
   // Opening the panel cancels any tool, but an adjustment of the street map carries on.
   const adjusting=streetAdjust
-  inspect('Layers',basePanel(p,!!adjusting),{reopen:baseSettings,live:true,apply:(fd,t)=>{
+  inspect('Layers',basePanel(p,!!adjusting),{reopen:baseSettings,live:true,tall:true,apply:(fd,t)=>{
     if(['lat','lon','z','opacity'].includes(t.name))p.street[t.name as 'lat']=Number(fd.get(t.name))
   }})
   if(adjusting){streetAdjust=adjusting;render()}
@@ -1150,7 +1193,7 @@ $('bottom').innerHTML=`<div id="viewDock" class="float">
     <div id="viewPanel" class="float" role="group" aria-label="Grid &amp; drawing" hidden>
       <div class="view-body">${viewControls('gridSize')}</div>
     </div>
-  </div>${btn('help','help','Keyboard shortcuts  ?','float help','',20)}`
+  </div>${btn('help','help',matchMedia('(pointer:coarse)').matches?'Gestures':'Keyboard shortcuts  ?','float help','',20)}`
 const viewDock=$('viewDock'),viewButton=$('viewButton'),viewPanel=$('viewPanel')
 function syncGrid(){
   const name=gridName(p.grid)
@@ -1511,13 +1554,19 @@ svg.addEventListener('pointerup',e=>{
   if(st.dragged){st.dragged=false;refreshSimplify(st,true)}
 },{capture:true})
 function exportDialog(){
-  modal('Export map',`<label>File format<select name="format"><option value="svg">SVG · Vector</option><option value="png">PNG · Image</option><option value="jpeg">JPEG · Image</option></select></label>
+  modal('Export map',`<label>File format<select name="format"><option value="svg">SVG · Vector</option><option value="png" ${coarse()?'selected':''}>PNG · Image</option><option value="jpeg">JPEG · Image</option></select></label>
     <label>Area<select name="area"><option value="full">Entire ${single()?'route':'network'}</option><option value="screen">Current view</option></select></label>
     <label>Image resolution<select name="resolution"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select></label>
     <label class="checkline"><input type="checkbox" name="transparent">Transparent background (SVG, PNG)</label>
     ${p.scenery&&p.features.length&&!single()?'<label class="checkline"><input type="checkbox" name="scenery" checked>Include basemap</label>':''}`,'Export',async fd=>{
       try{const done=await exportMap(p,v,d,camera,fd);if(done!=='cancelled')toast(done==='shared'?'Map shared':'Map exported')}catch{toast(delay('the export never arrived. Try a lower resolution.'))}
     })
+}
+// Touch screens get their gestures instead of keyboard shortcuts.
+const coarse=()=>matchMedia('(pointer:coarse)').matches
+function showHelp(){
+  if(coarse())modal('Gestures',gestures,'',()=>{})
+  else modal('Keyboard shortcuts',help,'',()=>{})
 }
 function hideTip(){clearTimeout(tipTimer);$('tip').textContent=''}
 document.addEventListener('pointerover',e=>{
@@ -1748,7 +1797,7 @@ document.addEventListener('click',e=>{
     case 'street-revert':
       if(streetAdjust){checkpoint();Object.assign(p.street,streetAdjust.from);syncStreetFields();changed()}
       break
-    case 'help':modal('Keyboard shortcuts',help,'',()=>{});break
+    case 'help':showHelp();break
     case 'legend':toggleLegend();break
     case 'legend-home':if(p.legend){checkpoint();Object.assign(p.legend,legendHome());changed()}break
     case 'angles':checkpoint();p.angles=!p.angles;if(!p.angles)delete p.angles;changed();break
@@ -1986,6 +2035,8 @@ function openContext(t:Target|undefined,x:number,y:number,keyboard=false){
   const body=contextMenu(p,d,t,{single:single(),tool,draft,others})
   menu.className='ctx';menu.setAttribute('role','menu');menu.setAttribute('aria-label',o?'Item actions':'Map actions')
   menu.tabIndex=-1;menu.innerHTML=body
+  ctx={t,q:place({clientX:x,clientY:y}),x,y}
+  if(asSheet(o||legendHit?'':'Map')){menu.focus({preventScroll:true});return}
   const mw=menu.offsetWidth,mh=menu.offsetHeight
   const left=clamp(x+mw>innerWidth-8?x-mw:x,8,innerWidth-mw-8),top=clamp(y+mh>innerHeight-8?y-mh:y,8,innerHeight-mh-8)
   menu.style.left=left+'px';menu.style.top=top+'px'
@@ -2551,7 +2602,7 @@ svg.addEventListener('pointerdown',e=>{
   // Press and hold stands in for a right-click on touch screens.
   if(e.pointerType!=='mouse')pressTimer=window.setTimeout(()=>{
     if(!drag||drag.moving||fingers.size!==1)return
-    fingers.clear();menuAt=performance.now();openContext(target,client.x,client.y)
+    fingers.clear();menuAt=performance.now();heldOpen=true;openContext(target,client.x,client.y)
   },550)
 })
 svg.addEventListener('pointermove',e=>{
@@ -2821,7 +2872,7 @@ window.addEventListener('keydown',e=>{
   if(key==='0')fitMap(true)
   if(key==='+'||key==='=')zoomBy(1.4)
   if(key==='-')zoomBy(1/1.4)
-  if(key==='?')modal('Keyboard shortcuts',help,'',()=>{})
+  if(key==='?')showHelp()
   const selected=(Object.keys(tools) as (keyof typeof tools)[]).find(t=>tools[t][1].toLowerCase()===key)
   if(selected&&!e.repeat)use(selected)
 })

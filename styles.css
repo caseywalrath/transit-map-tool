@@ -640,3 +640,29 @@ svg.adjustStreet #art,svg.adjustStreet #terrain,svg.adjustStreet #insets,svg.adj
 /* Circuit Board: a hovered trace glows as if carrying current. */
 #canvas[data-style=circuit][data-tool=pointer] [data-kind=route]:hover{filter:brightness(1.25) drop-shadow(0 0 3px var(--hover)) drop-shadow(0 0 8px var(--hover))}
 .styles .season{display:inline-block;margin-left:5px;padding:1px 6px;border-radius:8px;background:#e9f4ff;color:#2f6aa3;font-size:10.5px;font-weight:700;vertical-align:1px}
+/* On a phone menus are action sheets and dialogs rise from the bottom, each within thumb reach. */
+@keyframes sheet-up{from{transform:translateY(100%)}}
+@media(max-width:740px){
+ #menu.sheetMenu{position:fixed;left:0;right:0;top:auto;bottom:0;width:auto;min-width:0;max-width:none;max-height:min(82dvh,640px);border-radius:18px 18px 0 0;border-bottom:0;padding:0 10px calc(10px + var(--safeBottom));box-shadow:0 0 0 100vmax #17234140,0 -6px 24px #2029471f;animation:sheet-up .24s cubic-bezier(.2,.9,.25,1)}
+ #menu.sheetMenu::before{content:'';flex:none;align-self:center;width:40px;height:5px;border-radius:3px;background:#d3d7e2;margin:8px 0 6px}
+ #menu.sheetMenu .item{flex:none;height:48px;min-height:48px;padding:0 12px;gap:14px;font-size:15px;border-radius:10px}
+ #menu.sheetMenu .item svg{width:19px;height:19px}
+ #menu.sheetMenu kbd{display:none}
+ #menu.sheetMenu hr{margin:5px 4px}
+ #menu.sheetMenu .menu-title{padding:4px 12px 10px;gap:12px}
+ #menu.sheetMenu .menu-title strong{font-size:15.5px;font-weight:740;letter-spacing:-.3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ #menu.sheetMenu .menu-title small{font-size:12.5px}
+ #menu.sheetMenu>[role=menu]{display:flex;flex-direction:column}
+ dialog{margin:auto 0 0;width:100%;max-width:100%;border-radius:20px 20px 0 0;padding-bottom:var(--safeBottom)}
+ dialog[open]{animation:sheet-up .26s cubic-bezier(.2,.9,.25,1)}
+ dialog .actions .button{flex:1;min-height:46px;justify-content:center}
+}
+/* Touch screens give small controls in lists a full-size target without changing how they look. */
+@media(pointer:coarse){
+ body .ib.tiny{width:40px;height:40px}
+ .layerRow{min-height:44px}
+ .switch{position:relative}.switch::after{content:'';position:absolute;inset:-12px -10px}
+ .checkline{min-height:44px}
+ .serviceList summary{padding-block:13px}.streetFields .exact summary{padding-block:12px}.customize summary{min-height:46px}
+}
+@media(prefers-reduced-motion:reduce){#menu.sheetMenu,dialog[open]{animation:none}}

@@ -235,6 +235,12 @@ export function styleCards(p:Project,network=false,vehicles=false){
       <span>${t.name}${!t.bespoke&&(current?p.mods:p.savedMods?.[key])?' · Custom':''}${inSeason(t)?'<em class="season">In season</em>':''}${icon('check',17)}</span></button>`
   }).join('')}</div>`).join('')}<p class="hint">Custom route colors are preserved. Fixed styles show them in the nearest color from their own palette.</p></details>`+controls
 }
+// The touch counterpart of the shortcuts: what each gesture does on the map and the panel.
+export const gestures=`<div class="shortcuts">
+<div>Select<kbd>Tap</kbd></div><div>Settings for the selection<kbd>Tap its name in the bar</kbd></div><div>Item and map actions<kbd>Press and hold</kbd></div>
+<div>Move the view<kbd>Drag</kbd></div><div>Zoom<kbd>Pinch</kbd></div><div>Zoom in there<kbd>Double tap empty map</kbd></div><div>Zoom out<kbd>Two-finger tap</kbd></div><div>Fit map<kbd>Fit button</kbd></div>
+<div>Draw a route freehand<kbd>Drag with Draw route</kbd></div><div>Finish drawing<kbd>Done in the bar</kbd></div>
+<div>Raise or lower the panel<kbd>Drag or flick it</kbd></div><div>Open the panel<kbd>Tap its bar</kbd></div></div>`
 export const help=`<div class="shortcuts">${Object.values(tools).map(([name,key])=>`<div>${name}<kbd>${key}</kbd></div>`).join('')}
 <div>Pan with any tool<kbd>Space + drag</kbd></div><div>Zoom<kbd>Scroll or pinch</kbd></div><div>Zoom in there<kbd>Double-click empty map</kbd></div><div>Fit map<kbd>0</kbd></div><div>Finish drawing<kbd>Enter</kbd></div><div>Exit tool<kbd>Esc</kbd></div>
 <div>Add a bend to a route<kbd>Double-click the line</kbd></div><div>Draw a bend<kbd>${/Mac|iPhone|iPad/.test(navigator.platform)?'Cmd':'Ctrl'} or Alt + click</kbd></div><div>Flip the bend<kbd>Shift</kbd></div><div>Draw a route freehand<kbd>Drag</kbd></div><div>Undo / redo<kbd>Ctrl Z / Ctrl Y</kbd></div>
