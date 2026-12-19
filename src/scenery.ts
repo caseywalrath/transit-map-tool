@@ -30,9 +30,19 @@ export function featurePath(f:Feature,midpoints?:XY[]){
   return path+(closed?'Z':'')
 }
 
-function ornaments(f:Feature,t:MapTheme){
+// Under a fixed style the basemap takes the style's own colors.
+function bespokeColor(f:Feature,t:MapTheme){
+  const b=t.bespoke!
+  if(['River','Lake','Stream','Coast'].includes(f.kind))return b.water
+  if(f.kind==='Park')return b.park
+  if(f.kind==='Highway')return mix(t.ink,t.paper,.7)
+  if(f.kind==='Road'||f.kind==='Path')return mix(t.ink,t.paper,.8)
+  if(f.kind==='Boundary')return mix(t.ink,t.paper,.45)
+  return mix(t.ink,t.paper,.84)
+}
+function ornaments(f:Feature,t:MapTheme,base=f.color){
   if(!f.decoration)return ''
-  const color=mix(f.color,t.dark?t.paper:f.kind==='Park'?'#13a468':'#389ddb',t.dark?.45:.36)
+  const color=t.bespoke?mix(base,t.ink,.28):mix(f.color,t.dark?t.paper:f.kind==='Park'?'#13a468':'#389ddb',t.dark?.45:.36)
   const group=(q:XY,d:string,fill='none')=>`<path transform="translate(${coord(q)})" d="${d}" fill="${fill}" stroke="${color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`
   if(f.kind==='Park'){
     const q=plus(mean(f.points),f.markOffset||pt())
@@ -47,7 +57,9 @@ export function drawFeature(f:Feature,t:MapTheme,edit=false,selected=false){
   if(f.points.length<2)return ''
   const area=presets[f.kind].area,path=featurePath(f)
   const night=f.kind==='Park'?'#104d44':['River','Lake','Stream','Coast'].includes(f.kind)?'#0d457a':t.paper
-  const color=t.dark?mix(mix(f.color,night,.66),t.paper,.45):f.color,outline=t.dark?mix(f.outline,t.paper,.4):f.outline
+  const own=t.bespoke&&bespokeColor(f,t)
+  const color=own||(t.dark?mix(mix(f.color,night,.66),t.paper,.45):f.color)
+  const outline=own?(area&&f.filled?own:mix(own,t.ink,.25)):t.dark?mix(f.outline,t.paper,.4):f.outline
   const fill=area&&f.filled?color:'none'
   const width=area&&!f.filled?Math.max(1,f.width):f.width
   const opacity=f.kind==='District'||f.kind==='Polygon'?.36:1
@@ -59,14 +71,14 @@ export function drawFeature(f:Feature,t:MapTheme,edit=false,selected=false){
   const ends=f.extend?`<path class="riverEnds" d="${ray(a[0],a[1])+ray(a.at(-1)!,a.at(-2)!)}" fill="none" stroke="${color}" stroke-width="${width}" ${dash}/>`:''
   const stripe=f.kind==='Highway'&&!f.dashed?`<path d="${path}" stroke="${t.paper}" stroke-width="${width*.23}" fill="none"/>`:''
   const id='terrain-'+f.id
-  const labelColor=t.dark?mix(f.labelColor,'#ffffff',.64):f.labelColor
+  const labelColor=t.bespoke?mix(t.ink,t.paper,.3):t.dark?mix(f.labelColor,'#ffffff',.64):f.labelColor
   const label=f.text?`<text data-kind="geoLabel" data-id="${f.id}" transform="translate(${coord(f.follow?pt():plus(mean(f.points),f.label))})"
     font-family="${fonts[f.font||t.font]}" font-weight="${f.bold===false?450:f.bold?800:650}" font-size="${f.size||13}" text-anchor="middle"
     fill="${labelColor}" letter-spacing=".8" ${f.kind==='River'?'font-style="italic"':''} dy="${f.follow?f.label.y+(f.size||13)*.34:0}">${f.follow?`<textPath href="#${id}" startOffset="${f.position}%">${esc(f.text)}</textPath>`:esc(f.text)}</text>`:''
   return `<g stroke-linecap="round" stroke-linejoin="round" ${edit?'':'pointer-events="none"'}>
     <g data-kind="feature" data-id="${f.id}" opacity="${f.opacity/100}">
       ${ends}${hit}<path id="${id}" d="${path}" fill="${fill}" fill-opacity="${opacity}" stroke="${area?outline:color}" stroke-width="${width}" ${dash}/>
-      ${stripe}${ornaments(f,t)}
+      ${stripe}${ornaments(f,t,color)}
     </g>${highlight}${label}</g>`
 }
 export function scenery(p:Project,editing=false,id=''){

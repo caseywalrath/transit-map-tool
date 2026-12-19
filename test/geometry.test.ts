@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {blank,pt,sample,corridorDemo,isProject,newRoute,codeFrom,stopAt,removeRoute,removeStop,setService,setServiceDay,countStops} from '../src/model.ts'
+import {blank,pt,sample,corridorDemo,isProject,newRoute,codeFrom,stopAt,removeRoute,removeStop,setService,setServiceDay,countStops,palette} from '../src/model.ts'
 import {feature,prepare,canEdit,insertFeature,presets,type Kind} from '../src/features.ts'
 import {lineColor,gridSizes,gridName,themeFor,themes,chooseStyle,modeStyle,additionalColors,parseHex,parseRGB,rgbValues} from '../src/styles.ts'
 import {elbow,snap,layout,nearest,world,unworld} from '../src/geometry.ts'
@@ -182,7 +182,7 @@ test('preset modifiers and dark mode preserve explicit colors and validate proje
   const p=sample(),r=p.routes[0]
   p.mods={width:8,stop:'square',radius:25}
   p.dark=true
-  for(const key of Object.keys(themes)){
+  for(const key of Object.keys(themes).filter(key=>!themes[key].bespoke)){
     p.style=key
     const theme=themeFor(p)
     assert.equal(theme.width,8)
@@ -195,6 +195,27 @@ test('preset modifiers and dark mode preserve explicit colors and validate proje
   assert.equal(isProject(p),false)
   p.mods={paper:'not a color'}
   assert.equal(isProject(p),false)
+})
+test('fixed styles ignore customizations and dark mode and keep to their palette',()=>{
+  const p=sample(),r=p.routes[0]
+  p.mods={width:8,stop:'square',radius:25,ink:'#111111'}
+  for(const key of Object.keys(themes).filter(key=>themes[key].bespoke)){
+    p.style=key
+    for(const dark of [false,true]){
+      p.dark=dark
+      const theme=themeFor(p),fixed=themes[key]
+      assert.equal(theme.width,fixed.width,key)
+      assert.equal(theme.ink,fixed.ink,key)
+      assert.equal(theme.paper,fixed.bespoke!.paper,key)
+      assert.equal(theme.dark,fixed.bespoke!.dark,key)
+      assert.equal(theme.palette.length,12,key)
+      r.customColor=true;r.color='#123456'
+      assert.ok(theme.palette.includes(lineColor(p,r)),key)
+      r.customColor=false;r.color=palette[2]
+      assert.equal(lineColor(p,r),theme.palette[2],key)
+    }
+    assert.ok(isProject(p))
+  }
 })
 test('switching presets and dark mode retains customizations per project',()=>{
   const p=sample()
@@ -262,6 +283,7 @@ test('extended palettes reflect the current preset, theme, and custom swatches',
     assert.equal(new Set([...base,...extra]).size,48,style)
     for(const color of extra)assert.equal(parseRGB(rgbValues(color).map(String)),color)
   }
+  p.style='harbor'
   const base=themeFor(p).palette
   p.mods={palette:['#aabbcc',...base.slice(1)]}
   assert.notEqual(additionalColors(base)[0],additionalColors(themeFor(p).palette)[0])
@@ -311,4 +333,16 @@ test('unworld inverts world at whole and fractional zooms',()=>{
     const back=unworld(world(lat,lon,z),z)
     assert.ok(Math.abs(back.lat-lat)<1e-9&&Math.abs(back.lon-lon)<1e-9,`${lat},${lon} at ${z}`)
   }
+})
+
+test('fixed style line helpers keep the ends of each line in place',async()=>{
+  const {wobble,staircase,roundPoints}=await import('../src/bespoke.ts')
+  const line=[pt(0,0),pt(100,0),pt(160,60)]
+  const shaky=wobble(roundPoints(line,30),1.4,3)
+  assert.deepEqual(shaky[0],line[0])
+  assert.deepEqual(shaky.at(-1),line.at(-1))
+  assert.ok(shaky.every(q=>Math.abs(q.y)<62))
+  const steps=staircase(line,10)
+  assert.deepEqual(steps.at(-1),line.at(-1))
+  for(let i=1;i<steps.length;i++)assert.ok(steps[i].x===steps[i-1].x||steps[i].y===steps[i-1].y)
 })

@@ -1,12 +1,20 @@
 import {hiddenInSource,insetSource} from './insets.ts'
 import {connections} from './connections.ts'
 import {Plane,Hospital,GraduationCap,Landmark,Trees,Trophy,Ship,SquareParking,ShoppingBag,Hotel,BookOpen,Star,MapPin} from 'lucide'
-import {lineColor,themeFor,fonts,mix,dashArray,modeStyle,type Landmark as SymbolName,type MapTheme as Theme} from './styles.ts'
+import {lineColor,themeFor,fonts,mix,dashArray,modeStyle,fillOf,type Landmark as SymbolName,type MapTheme as Theme} from './styles.ts'
 import {normal,laneOffset,pointKey,type Band} from './corridors.ts'
 import {runsOn,type Lettering,type Note,type Stop,type XY,type Project,type Settings,type Route,pt,plus,minus,mean,scale,length,unit,textColor,clamp,anchorFor} from './model.ts'
 import {type Drawing,badgeWidth,rounded,coord,world,isLoop} from './geometry.ts'
+import {routeInk,shapedStop,shapedInterchange,squareEnds,badgeShape} from './bespoke.ts'
 declare const FONT_DATA:string
-export const fontFace=`@font-face{font-family:DM;src:url("data:font/woff2;base64,${FONT_DATA}") format("woff2");font-weight:100 1000;font-style:normal}`
+declare const EXTRA_FONTS:Record<string,string>
+// Each face covers every weight, so single-weight faces are never synthetically bolded.
+const face=(family:string,data:string)=>`@font-face{font-family:"${family}";src:url("data:font/woff2;base64,${data}") format("woff2");font-weight:100 1000;font-style:normal}`
+export const fontFace=face('DM',FONT_DATA)
+// DM Sans and the bundled faces named in used; all of them when used is omitted.
+export function fontFaces(used?:string){
+  return fontFace+Object.entries(EXTRA_FONTS).filter(([family])=>used===undefined||used.includes(family)).map(([family,data])=>face(family,data)).join('')
+}
 export const esc=(v:unknown)=>String(v).replace(/[&<>"']/g,s=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]!))
 export type Camera={center:XY,scale:number,w:number,h:number}
 export type Selection={kind:string,id:string}
@@ -41,7 +49,17 @@ export function sign(symbol:SymbolName,size:number){
 }
 export function badgeOffset(r:Route,i:number,d:Drawing){return d.offsets.get(r.id)?.[i]||pt(-34,0)}
 function typeface(n:Lettering,style:Theme,size:number,weight:number){
-  return `font-family="${fonts[n.font||style.font]}" font-weight="${n.bold===undefined?weight:n.bold?800:450}" font-size="${n.size||size}"`
+  const b=style.bespoke,font=n.font||style.font
+  // A fixed style's lettering applies only while the label keeps the style's font.
+  const own=!!b&&font===style.font
+  return `font-family="${fonts[font]}" font-weight="${n.bold===undefined?weight:n.bold?800:450}" font-size="${(n.size||size)*(own&&b.textScale||1)}"`+
+    (own&&b.caps?' style="text-transform:uppercase"':'')+(own&&b.tracking?` letter-spacing="${b.tracking}"`:'')
+}
+// A route badge with its code, centred on 0,0.
+function routeBadge(t:Theme,r:Route,p:Project,color:string,w:number,h=26,size=15,outline=''){
+  const b=badgeShape(t,w,h,color,p.routes.indexOf(r),outline)
+  const scale=t.bespoke?.textScale||1
+  return `${b.shape}<text fill="${b.text}" font-family="${fonts[t.font]}" font-size="${size*Math.min(scale,1.25)}" font-weight="850" text-anchor="middle" dy="${b.dy?b.dy+'px':'.35em'}"${b.dy?' dominant-baseline="middle"':''}>${esc(r.code)}</text>`
 }
 export function drawNote(n:Note,style:Theme){
   const size=n.size
@@ -104,7 +122,7 @@ function bandLanes(d:Drawing,s:Stop,band:Band,radius:number){
 function partialStation(d:Drawing,s:Stop,style:Theme,band:Band,served:Set<string>){
   const order=band.ids,inside=order.map((id,i)=>served.has(id)?i:-1).filter(i=>i>=0)
   const first=inside[0],last=inside.at(-1)!
-  const fill=style.dark?style.paper:'white'
+  const fill=fillOf(style)
   const points=bandLanes(d,s,band,style.radius)
   const lanes=order.slice(first,last+1).map((id,i)=>({id,...points[first+i],width:band.widths.get(id)!}))
   const step=Math.min(...lanes.filter(l=>served.has(l.id)).map(l=>l.width+band.gap))
@@ -140,7 +158,7 @@ function station(d:Drawing,s:Stop,style:Theme,multi:boolean,band:Band|undefined,
     const edges=(band.widths.get(band.ids[0])!+band.widths.get(band.ids.at(-1)!)!)/2
     const height=Math.max(18,length(across)+edges+3)
     const rot=length(across)>.01?angle(across)-90:angle(a.axis)
-    return `<g transform="translate(${coord(centre)}) rotate(${rot})"><rect x="-7.5" y="${-height/2}" width="15" height="${height}" rx="${style.stop==='square'?2:7.5}" stroke="${ink}" stroke-width="3" fill="${style.dark?style.paper:'white'}"/></g>`
+    return `<g transform="translate(${coord(centre)}) rotate(${rot})"><rect x="-7.5" y="${-height/2}" width="15" height="${height}" rx="${squareEnds(style)?2:7.5}" stroke="${ink}" stroke-width="3" fill="${fillOf(style)}"/></g>`
   }
   if(!multi){
     // Sit on the drawn line and follow its direction, including round corners.
@@ -149,15 +167,19 @@ function station(d:Drawing,s:Stop,style:Theme,multi:boolean,band:Band|undefined,
     const mark=stopSymbol(style,color,d.styles.get(id)?.stop,lane?lane.sharp&&style.stop==='square'?0:angle(lane.axis):rotation(band))
     return lane&&length(lane.at)>.01?`<g transform="translate(${coord(lane.at)})">${mark}</g>`:mark
   }
-  if(style.stop==='disc')return `<circle r="10" fill="${style.dark?style.paper:'white'}" stroke="${ink}" stroke-width="3"/>`
+  const shaped=shapedInterchange(style)
+  if(shaped)return shaped
+  if(style.stop==='disc')return `<circle r="10" fill="${fillOf(style)}" stroke="${ink}" stroke-width="3"/>`
   const shape=style.stop==='square'?'rect x="-10.5" y="-10.5" width="21" height="21" rx="2"':'circle r="10.5"'
-  return `<${shape} fill="${style.dark?style.paper:'white'}" stroke="${ink}" stroke-width="3.4"/>`
+  return `<${shape} fill="${fillOf(style)}" stroke="${ink}" stroke-width="3.4"/>`
 }
 export function stopSymbol(style:Theme,color:string,percent=100,turn=0){
+  const shaped=shapedStop(style,color)
+  if(shaped)return `<g transform="scale(${percent/100})">${shaped}</g>`
   const shape=style.stop==='square'?'rect x="-6.8" y="-6.8" width="13.6" height="13.6" rx="2"':'circle r="6.8"'
   const mark=style.stop==='tick'?`<path transform="rotate(${turn})" d="M0 -10V10" stroke="${color}" stroke-width="5"/>`:
     style.stop==='disc'?'<circle r="4.5" fill="white"/>':
-    `<${shape} fill="${style.dark?style.paper:'white'}" stroke="${style.ink}" stroke-width="2.9"/>`
+    `<${shape} fill="${fillOf(style)}" stroke="${style.ink}" stroke-width="2.9"/>`
   return `<g transform="scale(${percent/100})${style.stop==='square'&&turn%90?` rotate(${turn})`:''}">${mark}</g>`
 }
 export function artwork(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:string,edit=false,bends=false,available?:Set<string>){
@@ -192,7 +214,7 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
         pos=plus(pos,scale(step,30*size))
       boxes.push({...pos,w})
       paths+=`<path d="M${coord(start)} L${coord(pos)}" stroke="${color}" stroke-width="2"/>`
-      codes+=`<g class="connectionLabel" transform="${at(pos)} scale(${size})"><rect x="${-w/2}" y="-13" width="${w}" height="26" rx="${theme.badge}" stroke="${theme.paper}" stroke-width="2" fill="${color}"/><text fill="${textColor(color)}" font-family="${fonts[theme.font]}" font-size="15" font-weight="850" text-anchor="middle" dy=".35em">${esc(r.code)}</text></g>`
+      codes+=`<g class="connectionLabel" transform="${at(pos)} scale(${size})">${routeBadge(theme,r,p,color,w,26,15,theme.paper)}</g>`
     }
   }
   const placed:XY[]=[]
@@ -221,7 +243,7 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
       const line=rounded(run.points,theme.radius)
       if(edit)hits+=`<path data-hit="${r.id}" ${selected&&!d.single?'class="moveRoute"':''} fill="none" d="${line}" stroke="${selected?color:'transparent'}" stroke-opacity=".20" stroke-width="19"/>`
       const dash=dashArray(d.styles.get(r.id)!.pattern,run.width)
-      ink+=`<path d="${line}" stroke="${color}" stroke-width="${run.width}" stroke-dasharray="${dash}"/>`
+      ink+=routeInk(theme,run.points,color,run.width,dash,p.routes.indexOf(r))
     }
     paths+=`<g ${data('route',r.id)} ${edit&&selected&&!d.single?'class="moveRoute"':''} ${peers.has(r.id)?'opacity=".42"':''} stroke-linecap="round" stroke-linejoin="round" fill="none">${ink}</g>`
     if(!p.codes||r.hideCode)continue
@@ -243,7 +265,7 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
         if(busy)continue
         distance=0;placed.push(pos)
         if(hidden('badges',pos))continue
-        codes+=`<g pointer-events="none" transform="${at(pos)} scale(${size})"><rect x="${-w/2}" y="-13" width="${w}" height="26" rx="${theme.badge}" stroke="${theme.paper}" stroke-width="2" fill="${color}"/><text fill="${textColor(color)}" font-family="${fonts[theme.font]}" font-size="15" font-weight="850" text-anchor="middle" dy=".35em">${esc(r.code)}</text></g>`
+        codes+=`<g pointer-events="none" transform="${at(pos)} scale(${size})">${routeBadge(theme,r,p,color,w,26,15,theme.paper)}</g>`
         }
       }
     }
@@ -253,10 +275,7 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
       const pos=plus(d.stops.get(id)!,badgeOffset(r,i,d))
       if(hidden('badges',pos))return
       const w=badgeWidth(r)
-      codes+=`<g ${data('badge',r.id,i)} transform="${at(pos)} scale(${d.sizes.get(r.id+':'+i)||1})">
-        <rect x="${-w/2}" y="-13" rx="${theme.badge}" width="${w}" height="26" fill="${color}"/>
-        <text fill="${textColor(color)}" font-family="${fonts[theme.font]}" font-size="15" font-weight="850" text-anchor="middle" dy=".35em">${esc(r.code)}</text>
-      </g>`
+      codes+=`<g ${data('badge',r.id,i)} transform="${at(pos)} scale(${d.sizes.get(r.id+':'+i)||1})">${routeBadge(theme,r,p,color,w)}</g>`
     })
   }
   // A walking transfer joins two stations with a hollow bar, and each end
@@ -300,7 +319,7 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
 }
 export function transferBar(a:XY,b:XY,style:Theme){
   const line=`M${coord(a)}L${coord(b)}`
-  return `<g pointer-events="none" stroke-linecap="round"><path d="${line}" stroke="${style.ink}" stroke-width="9"/><path d="${line}" stroke="${style.dark?style.paper:'white'}" stroke-width="3.6"/></g>`
+  return `<g pointer-events="none" stroke-linecap="round"><path d="${line}" stroke="${style.ink}" stroke-width="9"/><path d="${line}" stroke="${fillOf(style)}" stroke-width="3.6"/></g>`
 }
 // Rough text width, enough to size the legend box around its rows.
 const textWidth=(text:string,size:number)=>text.length*size*.56
@@ -308,7 +327,7 @@ const textWidth=(text:string,size:number)=>text.length*size*.56
 // several), the station symbols in use and the visible zones.
 export function legend(p:Project,d:Drawing,style:Theme,transfers:boolean,v:Settings){
   const l=p.legend!,font=fonts[style.font],ink=style.ink,muted=mix(ink,style.paper,.42)
-  const fill=style.dark?style.paper:'white'
+  const fill=fillOf(style)
   const routes=d.routes.filter(r=>r.stops.length>1)
   const modes=[...new Set(routes.map(r=>r.mode))]
   const grouped=l.byMode!==false&&modes.length>1
@@ -318,7 +337,7 @@ export function legend(p:Project,d:Drawing,style:Theme,transfers:boolean,v:Setti
   const routeRow=(r:Route)=>{
     const color=d.colors.get(r.id)!,m=modeStyle(p,r.mode),width=Math.min(style.width*m.width/100,9)
     const w=Math.min(badgeWidth(r)*.74,34)
-    row(`<rect x="0" y="-9.5" width="${w}" height="19" rx="${Math.min(style.badge,6)}" fill="${color}"/><text x="${w/2}" dy=".35em" text-anchor="middle" font-size="11.5" font-weight="850" fill="${textColor(color)}">${esc(r.code)}</text>`+
+    row(`<g transform="translate(${w/2} 0)">${routeBadge({...style,badge:Math.min(style.badge,6)},r,p,color,w,19,11.5)}</g>`+
       `<path d="M${w+7} 0H52" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-dasharray="${dashArray(m.pattern,width)}"/>`,r.name)
   }
   if(grouped)for(const mode of modes){heading(mode);routes.filter(r=>r.mode===mode).forEach(routeRow)}

@@ -11,9 +11,10 @@ import {
 } from 'lucide'
 import {esc,sign,stopSymbol} from './render.ts'
 import {slider,colorField} from './baseUI.ts'
-import {fonts,landmarks,themes,themeFor,lineColor,modeStyle,dashArray,type Landmark,type ModeStyle,type MapTheme} from './styles.ts'
+import {routeInk,paperArt,shapedInterchange} from './bespoke.ts'
+import {fonts,landmarks,themes,themeFor,lineColor,modeStyle,fillOf,dashArray,type Landmark,type ModeStyle,type MapTheme} from './styles.ts'
 import {colors} from './colorPicker.ts'
-import {type Project,type Route,type Settings,type Zone,type Lettering,serves,countStops,textColor,modes,serviceDays,runsOn} from './model.ts'
+import {type Project,type Route,type Settings,type Zone,type Lettering,serves,countStops,textColor,modes,serviceDays,runsOn,pt} from './model.ts'
 const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,moon:Moon,pointer:MousePointer2,bend:Spline,styles:Palette,landmark:MapPin,line:Line,stop:CircleDot,text:Type,zone:Pentagon,erase:Eraser,undo:Undo2,redo:Redo2,
   saved:CloudCheck,unsaved:CloudOff,save:Save,download:Download,down:ChevronDown,right:ChevronRight,add:Plus,minus:Minus,fit:Maximize,eye:Eye,hide:EyeOff,more:Ellipsis,
   Bus:BusFront,
@@ -190,40 +191,46 @@ export function modePanel(p:Project,active:string){
         </div>`:''}</div>`
     }).join('')}</div>`
 }
+// A style card's preview: three routes, two stops, an interchange and a label, drawn by the style itself.
+function stylePreview(key:string,t:ReturnType<typeof themeFor>){
+  const [a,b,c]=t.palette,w=t.width*.78,mark=(x:number,y:number,color:string)=>`<g transform="translate(${x} ${y}) scale(.78)">${stopSymbol(t,color)}</g>`
+  const lines=routeInk(t,[pt(122,80),pt(122,-4)],b,w,'none',1)+routeInk(t,[pt(151,82),pt(151,67),pt(221,-3)],c,w,'none',2)+routeInk(t,[pt(-4,53),pt(57,53),pt(87,23),pt(224,23)],a,w,'none',0)
+  const interchange=shapedInterchange(t)
+  const caps=t.bespoke?.caps?' style="text-transform:uppercase"':'',tracking=t.bespoke?.tracking?` letter-spacing="${t.bespoke.tracking}"`:''
+  return `<svg style="background:${t.paper}" viewBox="0 0 220 78" aria-hidden="true">${paperArt(t,{x:0,y:0,w:220,h:78},'card-'+key)}
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">${lines}</g>${mark(36,53,a)}${mark(195,23,a)}
+    <g transform="translate(122 23) scale(.75)">${interchange||`<circle r="10.5" fill="${fillOf(t)}" stroke="${t.ink}" stroke-width="3.4"/>`}</g>
+    <text x="13" y="30" font-size="${14*(t.bespoke?.textScale||1)}" font-family="${fonts[t.font]}" font-weight="${t.weight}" fill="${t.ink}"${caps}${tracking}>Park St</text></svg>`
+}
 export function styleCards(p:Project,network=false,vehicles=false){
-  const style=themeFor(p)
+  const style=themeFor(p),fixed=!!style.bespoke
   const display=`<div class="fieldlabel">Display</div>
-   <div class="setting">${icon('moon')}Dark mode${toggle('dark','Dark mode',!!p.dark)}</div>
+   <div class="setting${fixed?' muted':''}">${icon('moon')}Dark mode${fixed?'<small>Set by style</small>':''}${toggle('dark','Dark mode',fixed?style.dark:!!p.dark).replace('<button',fixed?'<button disabled':'<button')}</div>
    <div class="setting">${icon('text')}Stop and zone labels${toggle('labels','Stop and zone labels',p.labels)}</div>
    <div class="setting">${icon('line')}Route badges${toggle('codes','Route badges',p.codes)}</div>
    ${network?`<div class="setting">${icon('legend')}Legend${toggle('legend','Legend',!!p.legend?.on)}</div>`:''}
    <div class="setting">${icon('Bus')}Animated vehicles${toggle('vehicles','Animated vehicles',vehicles)}</div>
    <hr><div class="fieldlabel">Appearance</div>`
-  const controls=`<details class="customize" name="appearance"><summary>${icon('settings',17)}Customize style</summary>
+  const badges=slider('Badge size','badgeScale',p.badgeScale??100,150,60)+slider('Mid-route badge density','badgeDensity',p.badgeDensity??0,5,0,'')
+  const modeButton=`<button type="button" class="mode-nav" data-act="mode-styles">${icon('layers',17)}Style by mode${icon('right',16)}</button>`
+  const controls=fixed?`<div class="fixedStyle"><p class="hint">${esc(style.name)} is a fixed style: its colors, fonts and line treatment can't be changed. Choose a preset above to customize.</p>${badges}</div>${modeButton}`:
+    `<details class="customize" name="appearance"><summary>${icon('settings',17)}Customize style</summary>
      <div class="row">${colorField('Paper','paper',style.paper)}${colorField('Text','ink',style.ink)}</div>
-     <label>Route palette<select name="palettePreset"><option value="">Match map style</option>${p.mods?.palette&&!Object.values(themes).some(t=>t.palette.join()===style.palette.join())?'<option selected disabled>Custom</option>':''}${Object.entries(themes).map(([key,t])=>`<option value="${key}" ${p.mods?.palette&&t.palette.join()===style.palette.join()?'selected':''}>${t.name}</option>`).join('')}</select></label>
+     <label>Route palette<select name="palettePreset"><option value="">Match map style</option>${p.mods?.palette&&!Object.values(themes).some(t=>t.palette.join()===style.palette.join())?'<option selected disabled>Custom</option>':''}${Object.entries(themes).filter(([,t])=>!t.bespoke).map(([key,t])=>`<option value="${key}" ${p.mods?.palette&&t.palette.join()===style.palette.join()?'selected':''}>${t.name}</option>`).join('')}</select></label>
      <div class="paletteStrip">${style.palette.map(c=>`<i style="background:${c}"></i>`).join('')}</div>
-     ${slider('Badge size','badgeScale',p.badgeScale??100,150,60)}${slider('Mid-route badge density','badgeDensity',p.badgeDensity??0,5,0,'')}
+     ${badges}
      ${slider('Line width','width',style.width,16,4,'')}${slider('Bend radius','radius',style.radius,80,0,'')}
      <div class="row equal"><label>Stop markers<select name="stop">${options(['ring','tick','disc','square'],style.stop)}</select></label><label>Font<select name="font">${options(Object.keys(fonts),style.font)}</select></label></div>
      ${item('reset-style','reset','Reset style')}</details>
-   <button type="button" class="mode-nav" data-act="mode-styles">${icon('layers',17)}Style by mode${icon('right',16)}</button>`
+   ${modeButton}`
   const simplify=network?`<button type="button" class="mode-nav" data-act="simplify" ${p.routes.length?'':'disabled'}>${icon('straighten',17)}Simplify network${icon('right',16)}</button><hr>`:''
   return simplify+display+`<details class="customize presetPicker" name="appearance">
     <summary>${icon('styles',17)}Map style<span class="styleName">${style.name}</span></summary>
-    <div class="styles">${Object.keys(themes).map(key=>{
+    ${[false,true].map(bespoke=>`${bespoke?'<div class="fieldlabel styleGroup">Fixed styles</div>':''}<div class="styles">${Object.keys(themes).filter(key=>!!themes[key].bespoke===bespoke).map(key=>{
     const current=(p.style||'harbor')===key,t=themeFor(p,key)
-    const [a,b,c]=t.palette,round=t.radius
-    const dot=t.stop==='tick'?`<path d="M0 -8V8" stroke="${a}" stroke-width="4"/>`:t.stop==='square'?`<rect x="-5" y="-5" width="10" height="10" stroke="${t.ink}" stroke-width="2" fill="white"/>`:`<circle r="${t.stop==='disc'?3.5:5}" fill="white" stroke="${t.ink}" stroke-width="${t.stop==='disc'?0:2}"/>`
-    const route=round===0?'M0 53H62L92 23H220':round>30?'M0 53H39C84 53 70 23 115 23H220':'M0 53H57Q62 53 66 49L88 27Q92 23 97 23H220'
-    return `<button type="button" data-act="style" data-style="${key}" aria-pressed="${current}">
-      <svg style="background:${t.paper}" viewBox="0 0 220 78" aria-hidden="true"><g fill="none" stroke-width="${t.width*.78}">
-      <path d="M122 80V-4" stroke="${b}"/><path d="M151 82V67L221 -3" stroke="${c}"/><path d="${route}" stroke="${a}"/></g>
-      <g transform="translate(36 53)">${dot}</g><g transform="translate(195 23)">${dot}</g>
-      <circle cx="122" cy="23" r="8" fill="white" stroke="${t.ink}" stroke-width="2.6"/>
-      <text x="13" y="30" font-size="14" font-family="${fonts[t.font]}" font-weight="${t.weight}" fill="${t.ink}">Park St</text></svg>
-      <span>${t.name}${(current?p.mods:p.savedMods?.[key])?' · Custom':''}${icon('check',17)}</span></button>`
-  }).join('')}</div><p class="hint">Custom route colors are preserved.</p></details>`+controls
+    return `<button type="button" data-act="style" data-style="${key}" aria-pressed="${current}">${stylePreview(key,t)}
+      <span>${t.name}${!t.bespoke&&(current?p.mods:p.savedMods?.[key])?' · Custom':''}${icon('check',17)}</span></button>`
+  }).join('')}</div>`).join('')}<p class="hint">Custom route colors are preserved. Fixed styles show them in the nearest color from their own palette.</p></details>`+controls
 }
 export const help=`<div class="shortcuts">${Object.values(tools).map(([name,key])=>`<div>${name}<kbd>${key}</kbd></div>`).join('')}
 <div>Pan with any tool<kbd>Space + drag</kbd></div><div>Zoom<kbd>Scroll</kbd></div><div>Fit map<kbd>0</kbd></div><div>Finish drawing<kbd>Enter</kbd></div><div>Exit tool<kbd>Esc</kbd></div>

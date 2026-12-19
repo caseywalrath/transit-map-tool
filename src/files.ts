@@ -1,7 +1,8 @@
 import {type Drawing} from './geometry.ts'
 import {scenery} from './scenery.ts'
-import {paper} from './styles.ts'
-import {insetArt,artwork,fontFace,type Camera} from './render.ts'
+import {themeFor} from './styles.ts'
+import {paperArt,ornament} from './bespoke.ts'
+import {insetArt,artwork,fontFaces,type Camera} from './render.ts'
 import {type Settings,type Project} from './model.ts'
 
 export async function exportMap(p:Project,v:Settings,d:Drawing,c:Camera,data:FormData){
@@ -22,12 +23,21 @@ export async function exportMap(p:Project,v:Settings,d:Drawing,c:Camera,data:For
   if(full&&(box.width||box.height)){
     const pad=base?Math.max(40,...p.features.filter(f=>f.visible&&f.exported).map(f=>f.width/2+8)):40
     x=box.x-pad;y=box.y-pad;w=box.width+pad*2;h=box.height+pad*2
+    // A fixed style's ornament gets its own margin, so it never covers the map.
+    const ornament=themeFor(p).bespoke?.ornament,u=Math.min(w,h)/52
+    if(ornament==='frame'){x-=u*2.5;y-=u*2.5;w+=u*5;h+=u*5}
+    else if(ornament){y-=u*8.5;h+=u*8.5}
   }
   const factor=Math.min(format==='svg'?1:ratio,8192/Math.max(w,h))
   const width=Math.ceil(w*factor),height=Math.ceil(h*factor)
+  // A fixed style adds its paper texture under the map and its ornament over the frame.
+  const theme=themeFor(p),area={x,y,w,h}
+  const texture=theme.bespoke&&!transparent?paperArt(theme,area,"exportPaper",factor):''
+  const frame=theme.bespoke?ornament(theme,area,Math.min(w,h)/52,p.name):''
+  const body=texture+art.replace(/ data-(kind|id|i)="[^"]*"/g,'')+frame
   const content=`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${x} ${y} ${w} ${h}" font-family="DM,Arial,sans-serif">
-    <style>${fontFace}</style>${transparent?'':`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${paper(p)}"/>`}
-    ${art.replace(/ data-(kind|id|i)="[^"]*"/g,'')}</svg>`
+    <style>${fontFaces(body)}</style>${transparent?'':`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${theme.paper}"/>`}
+    ${body}</svg>`
   let blob=new Blob([content],{type:'image/svg+xml;charset=utf-8'})
   if(format!=='svg'){
     const image=new Image(),canvas=document.createElement('canvas')

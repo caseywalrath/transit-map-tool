@@ -4,13 +4,14 @@ import {basePanel,featureForm,slider} from './baseUI.ts'
 import {SimplifyRun,presets as simplifyPresets,presetOf,runsOff,type SimplifySettings,type RunStats,type Lines} from './pipeline.ts'
 import {moving,traffic} from './vehicles.ts'
 import {type Font,type Landmark,type ModeStyle,themes,fonts,modeStyle,dashArray,gridName,gridNames,gridIndex,gridSizes,lineColor,themeFor,chooseStyle} from './styles.ts'
+import {paperArt,ornament} from './bespoke.ts'
 import {colors,installColorPicker} from './colorPicker.ts'
 import {straighten,rayPoint} from './straighten.ts'
 import {type Lettering,swapKey,dropTransfers,bounds,modes,runsOn,setServiceDay,type ServiceDay,setService,serves,pt,scale,plus,minus,uid,mean,length,unit,clamp,sample,corridorDemo,newRoute,blank,isProject,removeStop,removeRoute,stopAt,palette,anchorFor,textColor,codeFrom,countStops,
   type Project,type Settings,type Street,type Route,type Note,type Zone,type XY,type Stop,type Inset,insetStyles,insetVisibility} from './model.ts'
 import {layout,rounded,nearest,snap,elbow,coord,badgeWidth,isLoop,world,unworld,type Drawing} from './geometry.ts'
 import {resizeInset,resizeInsetSource,zoomInset} from './insets.ts'
-import {insetSourceHits,insetArt,artwork,grid,tileLayer,esc,fontFace,badgeOffset,drawZone,type Camera,type Selection} from './render.ts'
+import {insetSourceHits,insetArt,artwork,grid,tileLayer,esc,fontFaces,badgeOffset,drawZone,type Camera,type Selection} from './render.ts'
 import {serviceControls,modePanel,modePreview,styleCards,symbols,typeForm,icon,btn,item,sep,badge,header,side,tools,type Tool,toolRow,help,field,routeForm,zoneForm,toggle,inspectorForm,routeSample,action,codeLink,codeHint,options} from './ui.ts'
 import {exportMap} from './files.ts'
 import {readFeed} from './gtfs.ts'
@@ -28,7 +29,7 @@ type Editor={
   discard?:()=>void, guide?:()=>string
 }
 let editor:Editor|undefined,typing:HTMLElement|undefined
-document.head.appendChild(document.createElement('style')).textContent=fontFace
+document.head.appendChild(document.createElement("style")).textContent=fontFaces()
 const prefix='transit-map-v1:'
 const activeKey='transit-current-v1'
 let persistent=true
@@ -318,9 +319,11 @@ function draw(flash?:string){
   svg.dataset.tool=space?'pan':tool
   const {center,w,h,scale:z}=camera
   const bg=single()||!p.street.on?'':tileLayer(p,camera)
-  const f=sel&&terrain(sel.id)
+  const f=sel&&terrain(sel.id),theme=themeFor(p)
+  // A fixed style's paper and frame ornament: the paper fills the view, the ornament keeps to the screen corner.
+  const paperLayer=theme.bespoke?paperArt(theme,{x:center.x-w/2/z,y:center.y-h/2/z,w:w/z,h:h/z},'paper',z):''
   svg.innerHTML=`<g transform="translate(${w/2} ${h/2}) scale(${z}) translate(${-center.x} ${-center.y})">
-    ${bg}${!single()&&tool==='pointer'&&!simplifying?insetSourceHits(p):''}<g id="terrain">${single()?'':scenery(p,true,showVertices?sel?.id:undefined)}</g>${p.dots?grid(p,camera):''}<g id="art">${artwork(p,v,d,sel,flash,true,tool==='bend'||tool==='line',availableConnections)}</g><g id="multi" pointer-events="none">${single()?'':multiOverlay()}</g><g id="vehicles" pointer-events="none"></g><g id="insets">${!single()&&p.insets?.length?insetArt(p,v,d,scenery(p),true,z,editor?.inset??undefined,editor?.source):''}</g><g id="draft" pointer-events="none"></g><g id="handles">${f&&showVertices&&f.visible&&!f.locked&&canEdit(p,'base')?vertices(f,z,corner):''}</g></g>`
+    ${paperLayer}${bg}${!single()&&tool==='pointer'&&!simplifying?insetSourceHits(p):''}<g id="terrain">${single()?'':scenery(p,true,showVertices?sel?.id:undefined)}</g>${p.dots?grid(p,camera):''}<g id="art">${artwork(p,v,d,sel,flash,true,tool==='bend'||tool==='line',availableConnections)}</g><g id="multi" pointer-events="none">${single()?'':multiOverlay()}</g><g id="vehicles" pointer-events="none"></g><g id="insets">${!single()&&p.insets?.length?insetArt(p,v,d,scenery(p),true,z,editor?.inset??undefined,editor?.source):''}</g><g id="draft" pointer-events="none"></g><g id="handles">${f&&showVertices&&f.visible&&!f.locked&&canEdit(p,'base')?vertices(f,z,corner):''}</g></g>${theme.bespoke?ornament(theme,{x:0,y:0,w,h},11,p.name):''}`
   if(tool==='pointer'&&!single()){
     const selected=editor?.reopen===legendSettings?'legend':sel?.id
     if(selected||multi.size)for(const el of svg.querySelectorAll<SVGElement>('[data-kind][data-id],[data-hit]')){
@@ -914,7 +917,8 @@ function styleSettings(){
     else Object.assign(m,{[t.name]:t.value})
     const preview=document.createElement('div')
     preview.innerHTML=styleCards(p)
-    inspector.querySelector('.paletteStrip')!.innerHTML=preview.querySelector('.paletteStrip')!.innerHTML
+    const strip=inspector.querySelector('.paletteStrip'),fresh=preview.querySelector('.paletteStrip')
+    if(strip&&fresh)strip.innerHTML=fresh.innerHTML
     inspector.querySelector('.styles')!.replaceChildren(...preview.querySelector('.styles')!.children)
   }})
 }
