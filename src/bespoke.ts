@@ -76,34 +76,36 @@ export function routeInk(t:MapTheme,points:XY[],color:string,width:number,dash:s
   const b=t.bespoke,line=b?.line
   const path=(d:string,stroke:string,w:number,extra='')=>`<path d="${d}" stroke="${stroke}" stroke-width="${fixed(w)}" ${extra}/>`
   const dashed=dash&&dash!=='none'?`stroke-dasharray="${dash}"`:''
-  if(!b||!line)return path(rounded(points,t.radius),color,width,dashed)
+  // The main stroke of each run is the track that vehicles follow.
+  const track='class="track"'
+  if(!b||!line)return path(rounded(points,t.radius),color,width,`${track} ${dashed}`)
   const d=()=>rounded(points,t.radius)
   switch(line){
     case 'glow':{
       const q=d()
       return path(q,color,width*3.4,`stroke-opacity=".12" ${dashed}`)+path(q,color,width*2,`stroke-opacity=".3" ${dashed}`)+
-        path(q,color,width,dashed)+path(q,mix(color,'#ffffff',.72),Math.max(1.2,width*.3),dashed)
+        path(q,color,width,`${track} ${dashed}`)+path(q,mix(color,'#ffffff',.72),Math.max(1.2,width*.3),dashed)
     }
     case 'gold':{
       const q=d()
-      return path(q,b.gold||t.ink,width+5)+path(q,t.paper,width+1.8)+path(q,color,width,dashed)
+      return path(q,b.gold||t.ink,width+5)+path(q,t.paper,width+1.8)+path(q,color,width,`${track} ${dashed}`)
     }
     case 'frost':{
       const q=d()
-      return path(q,mix(color,'#ffffff',.62),width+4.5)+path(q,color,width,dashed)+path(q,'#ffffff',width*.26,`stroke-opacity=".85" ${dashed}`)
+      return path(q,mix(color,'#ffffff',.62),width+4.5)+path(q,color,width,`${track} ${dashed}`)+path(q,'#ffffff',width*.26,`stroke-opacity=".85" ${dashed}`)
     }
     case 'mono':{
       const pattern=dashed?dash:monoDash(index,width)
-      return path(d(),color,width,pattern?`stroke-dasharray="${pattern}"`:'')
+      return path(d(),color,width,`${track} ${pattern?`stroke-dasharray="${pattern}"`:''}`)
     }
     case 'pixel':
-      return path(polyline(staircase(points,Math.max(6,width*1.1))),color,width,`stroke-linecap="square" stroke-linejoin="miter" shape-rendering="crispEdges" ${dashed}`)
+      return path(polyline(staircase(points,Math.max(6,width*1.1))),color,width,`${track} stroke-linecap="square" stroke-linejoin="miter" shape-rendering="crispEdges" ${dashed}`)
     case 'wobble':
-      return path(polyline(wobble(roundPoints(points,t.radius),1.1,index+1)),color,width,`stroke-opacity=".93" ${dashed}`)
+      return path(polyline(wobble(roundPoints(points,t.radius),1.1,index+1)),color,width,`${track} stroke-opacity=".93" ${dashed}`)
     case 'marker':{
       const q=roundPoints(points,t.radius)
       return path(polyline(q),'#8b8b96',width*.9,'transform="translate(2.6 3.2)" stroke-opacity=".3" stroke-dasharray="1.3 2.3" stroke-linecap="butt"')+
-        path(polyline(wobble(q,1.4,index+1)),color,width,`stroke-opacity=".9" ${dashed}`)+
+        path(polyline(wobble(q,1.4,index+1)),color,width,`${track} stroke-opacity=".9" ${dashed}`)+
         path(polyline(wobble(q,1.9,index+40)),color,width*.5,`stroke-opacity=".38" ${dashed}`)
     }
   }

@@ -34,6 +34,8 @@ export type Bespoke={
   fill?:string, gold?:string,
   water:string, park:string,
   ornament?:'compass'|'titleblock'|'frame'|'rule',
+  // Vehicles run as streaks of light along the lines.
+  pulse?:boolean,
   // accent colors interchange labels and marks; forest draws parks as small trees; hatch rules still water.
   accent?:string, forest?:boolean, hatch?:boolean
 }
@@ -62,7 +64,7 @@ export const themes:Record<string,Theme>={
     bespoke:{paper:'#f1e4c6',dark:false,texture:'grain',vignette:'#7a4a1e',line:'wobble',fill:'#f8efda',water:'#c3cfc0',park:'#d3cf9f',ornament:'compass'}},
   cyberpunk:{name:'Cyberpunk',font:'Orbitron',ink:'#e9f6ff',width:6,radius:16,badge:0,stop:'hex',weight:700,
     palette:['#ff2a6d','#05d9e8','#39ff14','#ffe600','#b026ff','#00fff0','#ff6ec7','#ff8a00','#7a5cff','#00ff9c','#ff4d4d','#d1f7ff'],
-    bespoke:{paper:'#0b0717',dark:true,texture:'neon',line:'glow',badge:'chip',caps:true,tracking:.5,textScale:.84,water:'#10233f',park:'#122a1d'}},
+    bespoke:{paper:'#0b0717',dark:true,texture:'neon',line:'glow',badge:'chip',caps:true,tracking:.5,textScale:.84,water:'#10233f',park:'#122a1d',pulse:true}},
   blueprint:{name:'Blueprint',font:'Share Tech Mono',ink:'#eaf4ff',width:4.5,radius:24,badge:0,stop:'cross',weight:400,
     palette:['#f4f9ff','#d6ecff','#bfe0ff','#fff4cc','#e6dcff','#c9f4ff','#ffe0ec','#ffe3c9','#aac8ec','#d2f5e3','#f0d9c8','#e9eef5'],
     bespoke:{paper:'#123f73',dark:true,texture:'blueprint',line:'mono',badge:'outline',caps:true,tracking:1,water:'#1a4f8a',park:'#174878',ornament:'titleblock'}},
