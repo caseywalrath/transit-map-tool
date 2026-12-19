@@ -2,7 +2,7 @@ import {pt,plus,minus,scale,length,unit,type Route,type XY} from './model.ts'
 
 export type Segment={r:Route,index:number,a:XY,b:XY,lo:number,hi:number,axis:XY,peers:Segment[]}
 export type Band={ids:string[],axis:XY,total:number,gap:number,widths:Map<string,number>,offsets:Map<string,number>}
-type Span=Band & {links:Map<Span,number>,sign:number,approach:Map<string,number>}
+type Span=Band & {links:Map<Span,number>,sign:number,approach:Map<string,number>,ends:string[]}
 type Piece={span:Span,a:XY,b:XY,dir:number}
 export type Run={width:number,points:XY[]}
 const dot=(a:XY,b:XY)=>a.x*b.x+a.y*b.y
@@ -21,7 +21,8 @@ function packLanes(ids:string[],weights:Map<string,number>){
 }
 
 // Split at actual overlap boundaries, including when an express skips a station.
-export function corridors(segments:Map<string,Segment[]>,weights:Map<string,number>){
+// served: the stop positions (pointKey) at which each route calls.
+export function corridors(segments:Map<string,Segment[]>,weights:Map<string,number>,served=new Map<string,Set<string>>()){
   const spans=new Map<string,Span>(),pieces=new Map<string,Piece[]>(),bands=new Map<string,Band>()
   const tracks=new Map<string,XY[]>(),runs=new Map<string,Run[]>()
   for(const [id,edges] of segments){
@@ -37,7 +38,7 @@ export function corridors(segments:Map<string,Segment[]>,weights:Map<string,numb
         let span=spans.get(key)
         if(!span){
           const ids=[...new Set(shared.filter(s=>s.lo<mid&&s.hi>mid).map(s=>s.r.id))]
-          span={axis,ids,...packLanes(ids,weights),sign:0,links:new Map(),approach:new Map()}
+          span={axis,ids,...packLanes(ids,weights),sign:0,links:new Map(),approach:new Map(),ends:[pointKey(start),pointKey(end)]}
           spans.set(key,span)
         }
         const prev=list.at(-1)
@@ -80,8 +81,10 @@ export function corridors(segments:Map<string,Segment[]>,weights:Map<string,numb
         if(!other.sign){other.sign=factor*curr.sign;queue.push(other)}
       }
     }
+    const outside=skipperSides(queue,scores,served)
+    const score=(id:string)=>Math.round((scores.get(id)||0)*1000)
     for(const curr of queue){
-      curr.ids.sort((a,b)=>Math.round(((scores.get(a)||0)-(scores.get(b)||0))*1000))
+      curr.ids.sort((a,b)=>score(a)-score(b)||(outside.get(a)||0)-(outside.get(b)||0))
       if(curr.sign<0)curr.ids.reverse()
     }
   }
@@ -136,4 +139,37 @@ export function corridors(segments:Map<string,Segment[]>,weights:Map<string,numb
     tracks.set(id,path);runs.set(id,routeRuns)
   }
   return {tracks,runs,bands}
+}
+
+// Among routes that tie on approach side, a route that skips stations in the
+// bundle takes an outer lane, so a station's serving lanes stay contiguous.
+// The key is in the bundle's frame: negative sorts first, positive last.
+function skipperSides(queue:Span[],scores:Map<string,number>,served:Map<string,Set<string>>){
+  const stops=new Set<string>()
+  for(const set of served.values())for(const k of set)stops.add(k)
+  const skips=new Map<string,number>()
+  for(const span of queue)for(const k of span.ends){
+    if(!stops.has(k)||!span.ids.some(id=>served.get(id)?.has(k)))continue
+    for(const id of span.ids)if(!served.get(id)?.has(k))skips.set(id,(skips.get(id)||0)+1)
+  }
+  const ids=[...new Set(queue.flatMap(span=>span.ids))]
+  const value=(id:string)=>scores.get(id)||0
+  const sides=new Map<string,number>()
+  // Group the skippers by score; within a tie, the most frequent skipper goes
+  // to the far edge first, alternating, unless the tie is itself at one edge.
+  const groups=new Map<number,string[]>()
+  for(const id of ids)if(skips.has(id)){
+    const key=Math.round(value(id)*1000)
+    groups.set(key,[...(groups.get(key)||[]),id])
+  }
+  for(const [key,list] of groups){
+    const below=ids.some(id=>Math.round(value(id)*1000)<key)
+    const above=ids.some(id=>Math.round(value(id)*1000)>key)
+    list.sort((a,b)=>skips.get(b)!-skips.get(a)!||(a<b?-1:1))
+    list.forEach((id,i)=>{
+      const side=below&&!above?1:above&&!below?-1:i%2?1:-1
+      sides.set(id,side*(skips.size+1-i))
+    })
+  }
+  return sides
 }

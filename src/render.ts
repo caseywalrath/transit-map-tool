@@ -64,14 +64,14 @@ function serviceCodes(s:Stop,d:Drawing,served:Set<string>,pos:XY,anchor:string){
   return `<g ${data('label',s.id)} transform="${at(pos)}">${marks}</g>`
 }
 // On a rounded corner the center of each stripe is slightly inside its vertex.
-function laneMark(d:Drawing,id:string,stop:XY,band:Band,radius:number){
+function lanePoint(d:Drawing,id:string,stop:XY,band:Band,radius:number){
   const expected=plus(stop,scale(normal(band.axis),laneOffset(band,id)))
   let best=Infinity,at=expected,axis=band.axis
   for(const {points} of d.runs.get(id)||[]){
     for(let i=0;i<points.length;i++){
       const v=points[i],dist=length(minus(expected,v))
       if(dist>=best)continue
-      best=dist;at=v
+      best=dist;at=v;axis=band.axis
       if(!i||i===points.length-1)continue
       const a=minus(points[i-1],v),b=minus(points[i+1],v)
       const r=Math.min(radius,length(a)/2,length(b)/2)
@@ -79,19 +79,42 @@ function laneMark(d:Drawing,id:string,stop:XY,band:Band,radius:number){
       axis=minus(unit(b),unit(a))
     }
   }
-  return `translate(${coord(minus(at,stop))}) rotate(${Math.atan2(axis.y,axis.x)*180/Math.PI})`
+  return {at:minus(at,stop),axis:unit(axis)}
+}
+const angle=(q:XY)=>Math.atan2(q.y,q.x)*180/Math.PI
+// One capsule spans the serving lanes. Lanes outside it stay continuous, and a
+// lane inside it that skips the stop is drawn across the capsule, breaking its
+// outline, so it reads as passing over the station.
+function partialStation(d:Drawing,s:Stop,style:Theme,band:Band,served:Set<string>){
+  const order=band.ids,inside=order.map((id,i)=>served.has(id)?i:-1).filter(i=>i>=0)
+  const first=inside[0],last=inside.at(-1)!
+  const fill=style.dark?style.paper:'white'
+  const lanes=order.slice(first,last+1).map(id=>({id,...lanePoint(d,id,s,band,style.radius),width:band.widths.get(id)!}))
+  const step=Math.min(...lanes.filter(l=>served.has(l.id)).map(l=>l.width+band.gap))
+  const r=Math.min(5.8,step*.42),stroke=Math.min(2,step*.28),along=5.5
+  const a=lanes[0],b=lanes.at(-1)!
+  const across=minus(b.at,a.at),mid=scale(plus(a.at,b.at),.5)
+  const rot=length(across)>.01?angle(across)-90:angle(a.axis)
+  // Each end covers its edge lane fully, with a little margin.
+  const cap=(l:{width:number})=>Math.max(r,l.width/2+stroke*.75)
+  const height=length(across)+cap(a)+cap(b)
+  const centre=plus(mid,scale(length(across)>.01?unit(across):pt(0,0),(cap(b)-cap(a))/2))
+  let body=`<rect transform="translate(${coord(centre)}) rotate(${rot})" x="${-along}" y="${-height/2}" width="${along*2}" height="${height}" rx="${Math.min(along,height/2)}" fill="${fill}" stroke="${style.ink}" stroke-width="${stroke}"/>`
+  const reach=along+stroke/2
+  for(const l of lanes){
+    if(served.has(l.id))continue
+    const from=coord(minus(l.at,scale(l.axis,reach))),to=coord(plus(l.at,scale(l.axis,reach)))
+    const dash=dashArray(d.styles.get(l.id)!.pattern,l.width)
+    body+=`<path d="M${from}L${to}" stroke="${d.colors.get(l.id)}" stroke-width="${l.width}" stroke-dasharray="${dash}"/>`
+  }
+  return body
 }
 function station(d:Drawing,s:Stop,style:Theme,multi:boolean,band:Band|undefined,served:Set<string>,color:string){
   const ink=style.ink
   const shared=band&&band.ids.length>1
   const partial=shared&&band.ids.some(id=>!served.has(id))
-  if(partial&&band.ids.some(id=>served.has(id))){
-    // Only cover the lanes that serve this stop. The others stay continuous.
-    return band.ids.filter(id=>served.has(id)).map(id=>{
-      const step=band.widths.get(id)!+band.gap,r=Math.min(5.8,step*.42)
-      return `<rect transform="${laneMark(d,id,s,band,style.radius)}" x="-5.5" y="${-r}" width="11" height="${r*2}" rx="${r}" fill="${style.dark?style.paper:'white'}" stroke="${ink}" stroke-width="${Math.min(2,step*.28)}"/>`
-    }).join('')
-  }
+  if(partial&&band.ids.some(id=>served.has(id)))return partialStation(d,s,style,band,served)
+
   if(multi&&shared){
     const height=Math.max(18,band.total+3)
     return `<rect transform="rotate(${rotation(band)})" x="-7.5" y="${-height/2}" width="15" height="${height}" rx="${style.stop==='square'?2:7.5}" stroke="${ink}" stroke-width="3" fill="${style.dark?style.paper:'white'}"/><circle r="3.5" fill="${ink}"/>`

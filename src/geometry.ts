@@ -42,7 +42,7 @@ export function layout(p:Project,v:Settings){
   })
   const stops=new Map<string,Stop>(),counts=new Map<string,number>()
   const segments=new Map<string,Segment[]>(),groups=new Map<string,Segment[]>()
-  const service=new Map<string,Set<string>>(),passes=new Set<string>()
+  const service=new Map<string,Set<string>>(),passes=new Set<string>(),calls=new Map<string,Set<string>>()
   const project=(pos:XY)=>single?pt(pos.x*v.sx,pos.y*v.sy):pt(pos.x,pos.y)
   const dot=(a:XY,b:XY)=>a.x*b.x+a.y*b.y
   for(const r of routes){
@@ -56,6 +56,7 @@ export function layout(p:Project,v:Settings){
       const q=project(raw)
       const stop={...s,...q}
       if(!s.bend&&!serves(r,s))passes.add(id)
+      if(!s.bend&&serves(r,s))calls.set(r.id,(calls.get(r.id)||new Set()).add(pointKey(q)))
       stops.set(id,stop)
       if(!visited.has(id)&&serves(r,s)){
         counts.set(id,(counts.get(id)||0)+1)
@@ -83,7 +84,7 @@ export function layout(p:Project,v:Settings){
   const styles=new Map(routes.map(r=>[r.id,modeStyle(p,r.mode)]))
   const baseWidth=themeFor(p).width
   const weights=new Map(routes.map(r=>[r.id,baseWidth*styles.get(r.id)!.width/100]))
-  const {tracks,runs,bands}=corridors(segments,weights)
+  const {tracks,runs,bands}=corridors(segments,weights,calls)
   if(!single){
     const attached=new Set(p.routes.flatMap(r=>r.stops))
     for(const s of p.stops)if(!attached.has(s.id)&&!s.bend)stops.set(s.id,s)
