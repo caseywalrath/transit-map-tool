@@ -1761,7 +1761,7 @@ function insertBend(q:XY,t?:Target,dest?:XY){
   return s
 }
 type Target=Selection & {i:number}
-type Drag={inset?:number,source?:boolean,start:XY,client:XY,center:XY,moving:boolean,pan:boolean,target?:Target,original?:XY,stroke?:XY[],finishStroke?:boolean,marquee?:boolean,group?:[XY,XY][]}
+type Drag={inset?:number,source?:boolean,start:XY,client:XY,center:XY,moving:boolean,pan:boolean,target?:Target,original?:XY,stroke?:XY[],finishStroke?:boolean,marquee?:boolean,group?:[XY,XY][],dismiss?:boolean}
 let lastLabelClick:{id:string,time:number}|undefined
 let drag:Drag|undefined
 const fingers=new Map<number,XY>()
@@ -2211,7 +2211,16 @@ menu.addEventListener('keydown',e=>{
   else if(!['Shift','Control','Alt','Meta'].includes(e.key)){closeMenu();svg.focus({preventScroll:true})}
 })
 menu.addEventListener('contextmenu',e=>e.preventDefault())
+// On a narrow screen the sidebar, a menu or the view panel covers part of the map, and a tap
+// meant to put it away often lands on another object. The first press on the map only closes
+// what is open; it can still pan or pinch, but it selects, edits and places nothing.
+function drawerOpen(){
+  return matchMedia('(max-width:930px)').matches&&
+    (document.body.classList.contains('opened')||!!menu.childElementCount||!viewPanel.hidden)
+}
+let dismissedAt=-1e9
 svg.addEventListener('pointerdown',e=>{
+  const dismiss=!fingers.size&&drawerOpen()
   document.body.classList.remove('opened')
   if(inspector.contains(document.activeElement)||viewDock.contains(document.activeElement))svg.focus({preventScroll:true})
   clearTimeout(pressTimer)
@@ -2222,6 +2231,11 @@ svg.addEventListener('pointerdown',e=>{
   const client=pt(e.clientX,e.clientY)
   fingers.set(e.pointerId,client)
   if(fingers.size>=2){pinch=fingerGap();drag=undefined;return}
+  if(dismiss){
+    closeMenu();showViewPanel(false);dismissedAt=performance.now()
+    drag={start:place(e),client,center:camera.center,moving:false,pan:true,dismiss:true}
+    return
+  }
   const target=pick(e)
   // Decide at pointerdown. Only a completed click can select a new drag target.
   const frame=tool==='pointer'&&!editor?.submit&&(e.target as Element).closest<SVGElement>('[data-inset]')
@@ -2328,6 +2342,7 @@ svg.addEventListener('pointerup',e=>{
   if(!prev)return
   const t=prev.target
   svg.dataset.tool=space?'pan':tool
+  if(prev.dismiss)return
   if(prev.marquee){
     $('draft').innerHTML=''
     if(prev.moving)selectArea(prev.start,place(e),e.ctrlKey||e.metaKey)
@@ -2404,6 +2419,8 @@ svg.addEventListener('pointerup',e=>{
   }
 })
 svg.addEventListener('dblclick',e=>{
+  // A tap that only closed a drawer is not half of a double tap.
+  if(performance.now()-dismissedAt<800){e.preventDefault();return}
   const t=pick(e)
   if(tool==='line'||tool==='zone'||tool==='terrain')finish()
   else if((tool==='pointer'||tool==='bend')&&t?.kind==='route'&&!single()&&!space&&editable('transit')){
@@ -2419,7 +2436,7 @@ svg.addEventListener('dblclick',e=>{
 svg.addEventListener('contextmenu',e=>{
   e.preventDefault()
   // A key press or a long touch already opened the menu.
-  if(performance.now()-menuAt<600||drag?.moving)return
+  if(performance.now()-menuAt<600||drag?.moving||drag?.dismiss)return
   openContext(pick(e),e.clientX,e.clientY)
 })
 let lastInsetZoom:{inset:Inset,time:number,history:number}|undefined
