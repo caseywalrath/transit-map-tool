@@ -1338,7 +1338,7 @@ function dragPoint(t:Target):XY|undefined{
   const {kind,id,i}=t
   if(kind==='feature')return terrain(id)?.points[0]
   if(kind==='corner')return terrain(id)?.points[i]
-  if(kind==='midpoint')return pt()
+  if(kind==='midpoint'||kind==='zoneMid')return pt()
   if(kind==='geoLabel')return terrain(id)?.label
   if(kind==='stop')return stop(id)
   if(kind==='size')return pt(i,0)
@@ -1354,6 +1354,12 @@ function addVertex(t:Target,q:XY){
   const pos=f.snap?snap(q,p.grid):q
   f.points.splice(t.i,0,pos);t.kind='corner';corner=t.i;syncCorner(f)
   return pos
+}
+// Insert a zone corner at a + handle; the target becomes that corner so a drag keeps moving it.
+function addZoneVertex(t:Target,q:XY){
+  const z=chosenZone(t.id)!,pos=gridPoint(q)
+  z.points.splice(t.i,0,pt(pos.x,pos.y));t.kind='vertex'
+  return pt(pos.x,pos.y)
 }
 function moveAlong(f:Feature,q:XY){
   const path=document.querySelector<SVGPathElement>('#terrain-'+f.id)!
@@ -1739,6 +1745,7 @@ function contextAction(act:string,el:HTMLElement,keyboard:boolean){
     case 'ctx-reverse':
       if(f){checkpoint();f.points.reverse();f.position=100-f.position;refresh(id);changed()}
       break
+    case 'ctx-zone-add':if(z){checkpoint();addZoneVertex({kind:'zoneMid',id,i},c.q);changed()}break
     case 'ctx-add-vertex':if(f){checkpoint();addVertex({kind:'midpoint',id,i},c.q);changed()}break
     case 'ctx-drop-vertex':if(f){corner=i;dropVertex(f)}break
     case 'ctx-export':if(f){checkpoint();f.exported=!f.exported;refresh(id);changed()}break
@@ -1815,6 +1822,7 @@ svg.addEventListener('pointermove',e=>{
       if(editor?.id&&editor.id!==t.id)closeEditor()
       checkpoint();sel=t
       if(t.kind==='midpoint')drag.original=addVertex(t,drag.start)
+      if(t.kind==='zoneMid')drag.original=addZoneVertex(t,drag.start)
       if(t.kind==='corner')corner=t.i
       else corner=-1
     }
@@ -1897,7 +1905,8 @@ svg.addEventListener('pointerup',e=>{
       const member=e.shiftKey&&t?selectable(t):undefined
       if(member){toggleMulti(member);break}
       if(t?.kind==='extend'){const k=route(t.id);if(k)extend(k,t.i===0);break}
-      if(t?.kind==='corner'||t?.kind==='midpoint'){
+      if(t?.kind==='zoneMid'){checkpoint();addZoneVertex(t,q);changed()}
+      else if(t?.kind==='corner'||t?.kind==='midpoint'){
         if(t.kind==='midpoint'){checkpoint();addVertex(t,q);changed()}
         else {corner=t.i;draw()}
       }

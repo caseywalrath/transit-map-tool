@@ -172,7 +172,11 @@ export function artwork(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:str
       const mid=plus(mean(z.points),z.label)
       zones+=`<g ${data('zone',z.id)}>${drawZone(z.points,z.color)}</g>`
       if(p.labels&&show('zones'))texts+=`<text ${data('zoneLabel',z.id)} transform="${at(mid)}" text-anchor="middle" ${typeface(z,theme,14,750)} fill="${theme.dark?mix(z.color,'#ffffff',.38):z.color}">${esc(z.name)}</text>`
-      if(edit&&sel?.id===z.id)handles+=z.points.map((q,i)=>`<circle ${data('vertex',z.id,i)} transform="${at(q)}" r="6" fill="white" stroke="${z.color}" stroke-width="3"/>`).join('')
+      // Between corners, a + handle adds a corner there: click it, or drag it to place the new corner.
+      if(edit&&sel?.id===z.id)handles+=z.points.map((q,i)=>{
+        const next=z.points[(i+1)%z.points.length]
+        return length(minus(next,q))<30?'':`<g ${data('zoneMid',z.id,i+1)} transform="${at(mean([q,next]))}"><circle r="10" fill="transparent"/><circle r="5" fill="white" stroke="${z.color}" stroke-width="1.6"/><path d="M-3 0H3M0 -3V3" stroke="${z.color}" stroke-width="1.5"/></g>`
+      }).join('')+z.points.map((q,i)=>`<circle ${data('vertex',z.id,i)} transform="${at(q)}" r="6" fill="white" stroke="${z.color}" stroke-width="3"/>`).join('')
     }
     for(const n of p.notes)texts+=drawNote(n,theme)
   }
