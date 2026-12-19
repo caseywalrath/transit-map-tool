@@ -39,7 +39,7 @@ export type Bespoke={
   water:string, park:string,
   ornament?:'compass'|'titleblock'|'frame'|'rule'|'board'|'pcb',
   // How vehicles look and move; the default is a plain colored disc.
-  vehicle?:'pulse'|'rider'|'ring'|'pixel'|'dimension'|'train'|'pencil'|'sled'|'bat'|'petals'|'shapes'|'pieces'|'signal',
+  vehicle?:'pulse'|'knight'|'ring'|'pixel'|'dimension'|'train'|'pencil'|'sled'|'bat'|'petals'|'shapes'|'pieces'|'signal',
   // Editor-only motion over the map, never exported.
   ambient?:'snow'|'petals'|'fog'|'twinkle'|'candle'|'flicker'|'leds',
   // Decorations on the frame and the map.
@@ -88,7 +88,7 @@ export const themes:Record<string,Theme>={
   parchment:{name:'Parchment',font:'IM Fell',ink:'#3b2a1a',width:7,radius:40,badge:3,stop:'ring',weight:400,
     palette:['#9b2f24','#2f4f7a','#4f6b3a','#c08a2e','#6b3f5e','#3f7a78','#b5655a','#a5582a','#2b3a55','#5d7a4a','#7a4b2a','#4a3524'],
     bespoke:{paper:'#f1e4c6',dark:false,texture:'grain',vignette:'#7a4a1e',line:'wobble',fill:'#f8efda',water:'#c3cfc0',park:'#d3cf9f',ornament:'compass',
-      vehicle:'rider',ambient:'candle',furniture:['cartouche','dragons','ships'],hover:'#4a2a10',transition:'scroll'}},
+      vehicle:'knight',ambient:'candle',furniture:['cartouche','dragons','ships'],hover:'#4a2a10',transition:'scroll'}},
   cyberpunk:{name:'Cyberpunk',font:'Orbitron',ink:'#e9f6ff',width:6,radius:16,badge:0,stop:'hex',weight:700,
     palette:['#ff2a6d','#05d9e8','#39ff14','#ffe600','#b026ff','#00fff0','#ff6ec7','#ff8a00','#7a5cff','#00ff9c','#ff4d4d','#d1f7ff'],
     bespoke:{paper:'#0b0717',dark:true,texture:'neon',line:'glow',badge:'chip',caps:true,tracking:.5,textScale:.84,water:'#10233f',park:'#122a1d',

@@ -471,3 +471,22 @@ test('Fixed styles: rendered artwork never repeats an attribute on one element',
     }
   }
 })
+test('Parchment knight lands on each station in turn and never moves backward',async()=>{
+  Object.assign(globalThis,{window:{matchMedia:()=>({matches:false})}})
+  const {landings,hopAt}=await import('../src/vehicles.ts')
+  const part=[{path:{getPointAtLength:(d:number)=>pt(d,0)},len:300}]
+  const stops=[pt(0,0),pt(100,2),pt(205,0),pt(150,60),pt(303,0)].map(at=>({at}))
+  assert.deepEqual(landings(part,300,stops,false),[0,100,204,300])
+  assert.deepEqual(landings(part,300,stops,true),[0,96,200,300])
+  const marks=[0,100,204,300]
+  let was=-1
+  const rests=new Set<number>()
+  for(let i=0;i<=400;i++){
+    const h=hopAt(marks,i/400)
+    const at=h.flight>=0?h.a+(h.b-h.a)*(.5-.5*Math.cos(Math.PI*h.flight)):h.b
+    assert.ok(at>=was-1e-9&&at<=300);was=at
+    if(h.rest>=0)rests.add(at)
+  }
+  assert.deepEqual([...rests].sort((a,b)=>a-b),marks)
+  assert.equal(hopAt(marks,1).b,300)
+})
