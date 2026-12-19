@@ -71,8 +71,7 @@ function mapMenu(p:Project,c:MenuContext){
 function routeMenu(p:Project,r:Route,t:MenuTarget){
   const n=r.stops.length,onLine=t.kind==='route'
   return title(routeBadge(p,r),r.name,`${r.mode} · ${plural(countStops(p,r),'stop')}`)+sections(
-    [entry('ctx-edit','edit','Edit route'),
-      ...onLine?[entry('ctx-add-stop','stop','Add stop here'),entry('ctx-add-bend','bend','Add bend here')]:[]],
+    onLine?[entry('ctx-add-stop','stop','Add stop here'),entry('ctx-add-bend','bend','Add bend here')]:[],
     t.kind==='badge'?[entry('ctx-reset-badge','reset','Reset badge position',{data:`data-i="${t.i}"`,disabled:!length(r.badges[t.i]||{x:0,y:0})}),
       entry('ctx-hide-badge','hide','Hide route badges')]:[],
     [entry('prepend','backward','Extend start',{disabled:!n}),entry('extend','forward',n?'Extend end':'Draw route')],
@@ -95,8 +94,7 @@ function stopMenu(p:Project,s:Stop){
 function zoneMenu(z:Zone,t:MenuTarget){
   const label=t.kind==='zoneLabel'
   return title(swatch(z.color),z.name,z.type)+sections(
-    [entry('ctx-edit','edit','Edit zone'),
-      ...t.kind==='vertex'?[entry('ctx-zone-vertex','minus','Remove corner',{data:`data-i="${t.i}"`,disabled:z.points.length<=3})]:[]],
+    t.kind==='vertex'?[entry('ctx-zone-vertex','minus','Remove corner',{data:`data-i="${t.i}"`,disabled:z.points.length<=3})]:[],
     [entry('duplicate','copy','Duplicate',{hint:label?'':mod('D')}),entry('copy-label','copy','Duplicate label',{hint:label?mod('D'):''}),
       entry('zone-eye','hide','Hide zone')],
     [entry('remove','trash','Delete zone',{hint:del(),danger:true})])
