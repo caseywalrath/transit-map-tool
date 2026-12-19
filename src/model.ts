@@ -16,7 +16,7 @@ export type Street = {on:boolean, lat:number, lon:number, z:number, opacity:numb
 export type Project = {
   version:1, id:string, name:string, routes:Route[], stops:Stop[], zones:Zone[], notes:Note[],
   grid:number, dots:boolean, snap:boolean, labels:boolean, codes:boolean, scenery:boolean, street:Street, style?:string,
-  features:Feature[],locked?:Group[],hidden?:Group[],vehicles?:boolean,dark?:boolean,darkUI?:boolean,mods?:StyleMods,savedMods?:Record<string,StyleMods>
+  features:Feature[],locked?:Group[],hidden?:Group[],vehicles?:boolean,dark?:boolean,mods?:StyleMods,savedMods?:Record<string,StyleMods>
   modeHierarchy?:boolean,modeStyles?:Record<string,ModeStyle>
 }
 export type Settings = {view:'network'|'route', routeId:string, layout:'drawn'|'horizontal'|'vertical', sx:number, sy:number}

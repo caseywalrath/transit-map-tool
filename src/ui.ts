@@ -166,8 +166,8 @@ export function modePanel(p:Project,active:string){
 }
 export function styleCards(p:Project){
   const style=themeFor(p)
-  const controls=`<div class="setting">${icon('moon')}Dark map${toggle('dark','Dark map',!!p.dark)}</div>
-   <p class="hint">${p.darkUI===undefined?'The editor follows the dark map. Change it under View, lower right.':'The editor theme is set separately under View, lower right.'}</p>
+  const controls=`<div class="setting">${icon('moon')}Dark mode${toggle('dark','Dark mode',!!p.dark)}</div>
+   <p class="hint">Applies to the map, its exports and the editor.</p>
    <div class="fieldlabel">Show on map</div>
    <div class="setting">${icon('text')}Stop and zone labels${toggle('labels','Stop and zone labels',p.labels)}</div>
    <div class="setting">${icon('line')}Route badges${toggle('codes','Route badges',p.codes)}</div>

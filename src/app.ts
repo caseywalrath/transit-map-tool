@@ -265,7 +265,7 @@ function extendHandles(r:Route,enter:boolean){
   }).join('')
 }
 function render(flash?:string){
-  document.documentElement.classList.toggle('dark',!!(p.darkUI??p.dark))
+  document.documentElement.classList.toggle('dark',!!p.dark)
   $('workspace').style.background=themeFor(p).paper
   const draft=shape||zoneDraft
   renderHeader(draft?!!draft.points.length:!!undo.length,draft?!!deferredPoints.length:!!redo.length)
@@ -901,7 +901,7 @@ function viewControls(id:string){
     <div class="ticks" aria-hidden="true">${gridNames.map(()=>'<i></i>').join('')}</div>
     <div class="grid-ends" aria-hidden="true"><span>${gridNames[0]}</span><span>${gridNames.at(-1)}</span></div>`+
     setting('dots','grid','Show grid',p.dots)+setting('snap','magnet','Snap to grid',p.snap)+'<hr>'+
-    setting('vehicles','Bus','Animated vehicles',moving(p))+setting('dark-ui','sidebar','Dark interface',!!(p.darkUI??p.dark))
+    setting('vehicles','Bus','Animated vehicles',moving(p))
 }
 // Keep the lower-right controls mounted during redraws so a drag keeps its pointer and focus.
 $('bottom').innerHTML=`<div id="viewDock" class="float">
@@ -924,7 +924,7 @@ function syncGrid(){
     field.setAttribute('aria-valuetext',name)
   }
   for(const label of document.querySelectorAll('[data-grid-name]'))if(label.textContent!==name)label.textContent=name
-  const states={dots:p.dots,snap:p.snap,labels:p.labels,codes:p.codes,vehicles:moving(p),'dark-ui':!!(p.darkUI??p.dark),street:p.street.on}
+  const states={dots:p.dots,snap:p.snap,labels:p.labels,codes:p.codes,vehicles:moving(p),street:p.street.on}
   for(const [key,on] of Object.entries(states)){
     for(const button of document.querySelectorAll(`.switch[data-act="${key}"]`))button.setAttribute('aria-checked',String(on))
   }
@@ -1069,7 +1069,7 @@ document.addEventListener('click',e=>{
     case 'rename':modal('Rename project',field('Project name','name',p.name),'Rename',fd=>{p.name=val(fd,'name');changed()});break
     case 'gtfs':case 'import':filePrompt(act==='gtfs');break
     case 'clear':modal('Clear map?','<p>Remove all routes, stops, zones, labels and basemap features from this project?</p>','Clear map',()=>{
-      checkpoint();cancel();v=defaultView();p={...blank(p.name),id:p.id,grid:p.grid,snap:p.snap,dots:p.dots,style:p.style,dark:p.dark,darkUI:p.darkUI,mods:p.mods,savedMods:p.savedMods,modeHierarchy:p.modeHierarchy,modeStyles:p.modeStyles,vehicles:p.vehicles};changed();home()
+      checkpoint();cancel();v=defaultView();p={...blank(p.name),id:p.id,grid:p.grid,snap:p.snap,dots:p.dots,style:p.style,dark:p.dark,mods:p.mods,savedMods:p.savedMods,modeHierarchy:p.modeHierarchy,modeStyles:p.modeStyles,vehicles:p.vehicles};changed();home()
     });break
     case 'undo':historyChange(true);break
     case 'redo':historyChange(false);break
@@ -1134,13 +1134,10 @@ document.addEventListener('click',e=>{
     case 'vehicles':checkpoint();p.vehicles=!moving(p);changed();break
     case 'dark':case 'reset-style':
       checkpoint()
-      if(act==='dark')p.dark=!p.dark
+      // An older project could set the editor theme separately.
+      if(act==='dark'){p.dark=!p.dark;delete (p as {darkUI?:boolean}).darkUI}
       else delete p.mods
       swapPanel(styleSettings);changed();break
-    case 'dark-ui':
-      checkpoint();p.darkUI=!(p.darkUI??p.dark)
-      if(editor?.reopen===styleSettings)swapPanel(styleSettings)
-      changed();break
     case 'styles':styleSettings();break
     case 'mode-styles':selectedMode='Bus';modeSettings();break
     case 'edit-mode':{
