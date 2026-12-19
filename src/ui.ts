@@ -71,7 +71,7 @@ export function side(p:Project,v:Settings,selected:string){
   const r=original&&{...original,color:lineColor(p,original)}
   const net=`<div class="section"><h2>Routes${btn('add-route','add','Add route','add','',19)}</h2>
   ${p.routes.map(row).join('')||'<button class="empty" data-act="add-route">Draw your first route</button>'}</div>
-  <div class="section"><h2>Service zones <span class="count">${p.zones.length}</span>${btn('add-zone','add','Add service zone','add','',19)}</h2>
+  <div class="section"><h2>Service zones${btn('add-zone','add','Add service zone','add','',19)}</h2>
   ${p.zones.map(row).join('')}</div>`
   const route=r?`<div class="section single"><h2>Route</h2><label class="pick">${badge(r)}<strong>${esc(r.name)}</strong>${icon('down')}<select aria-label="Choose route" id="pickRoute">${p.routes.map(k=>`<option value="${k.id}" ${k.id===r.id?'selected':''}>${esc(k.code)} · ${esc(k.name)}</option>`).join('')}</select></label>
   <div class="layout"><label>Layout</label><select id="layout"><option value="drawn">As drawn</option><option value="horizontal" ${v.layout==='horizontal'?'selected':''}>Horizontal</option><option value="vertical" ${v.layout==='vertical'?'selected':''}>Vertical</option></select>
