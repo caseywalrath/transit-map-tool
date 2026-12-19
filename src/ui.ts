@@ -75,7 +75,7 @@ export function side(p:Project,v:Settings,selected:string,available=new Set<stri
     return `<div class="entry ${r.visible?'':'muted'} ${selected===r.id?'active':''}" data-id="${r.id}">
       <button data-act="${type}-edit" class="entryMain" aria-label="Edit ${esc(r.name)}">
       ${route?badge(r):`<span class="swatch" style="background:${r.color}20;border-color:${r.color}"></span>`}
-      <span class="entryText"><strong>${esc(r.name)}</strong><small>${route?`${vehicleIcon(r.mode,r.color,16)}${esc(r.mode)}`:esc(r.type)}</small></span></button>
+      <span class="entryText"><strong>${esc(r.name)}</strong><small>${route?esc(r.mode):esc(r.type)}</small></span></button>
       ${btn(type+'-eye',r.visible?'eye':'hide',(r.visible?'Hide ':'Show ')+r.name,'tiny')}
       ${btn(type+'-more','right',r.name+' options','tiny','',17)}
     </div>`
@@ -130,7 +130,7 @@ export function routeForm(r:Route,theme:MapTheme){
     ${colors('Line color',r.color,theme)}
     <label class="checkline"><input type="checkbox" name="show" ${r.hideCode?'':'checked'}>Show route badges</label>
     <hr>
-    <div class="row equal"><label><span class="mode-label">Mode${vehicleIcon(r.mode,r.color)}</span><select name="mode">${options(modes,r.mode)}</select></label>${field('Frequency (min)','frequency',r.frequency,9,'type="number" min="1" max="1440"')}</div>
+    <div class="row equal"><label>Mode<select name="mode">${options(modes,r.mode)}</select></label>${field('Frequency (min)','frequency',r.frequency,9,'type="number" min="1" max="1440"')}</div>
     ${serviceControls([r])}`
 }
 export const codeLink=(on:boolean)=>`<button type="button" class="ib codeLink ${on?'chosen':''}" data-act="code-link" aria-pressed="${on}" aria-label="Badge follows the name" data-tip="${on?'Badge follows the name':'Match the badge to the name'}">${icon(on?'link':'unlink',15)}</button>`

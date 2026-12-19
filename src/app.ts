@@ -11,7 +11,7 @@ import {type Lettering,swapKey,dropTransfers,bounds,modes,runsOn,setServiceDay,t
 import {layout,rounded,nearest,snap,elbow,coord,badgeWidth,isLoop,type Drawing} from './geometry.ts'
 import {resizeInset,resizeInsetSource,zoomInset} from './insets.ts'
 import {insetSourceHits,insetArt,artwork,grid,tileLayer,esc,fontFace,badgeOffset,drawZone,type Camera,type Selection} from './render.ts'
-import {serviceControls,modePanel,modePreview,vehicleIcon,styleCards,symbols,typeForm,icon,btn,item,sep,badge,header,side,tools,type Tool,toolRow,help,field,routeForm,zoneForm,toggle,inspectorForm,routeSample,action,codeLink,codeHint,options} from './ui.ts'
+import {serviceControls,modePanel,modePreview,styleCards,symbols,typeForm,icon,btn,item,sep,badge,header,side,tools,type Tool,toolRow,help,field,routeForm,zoneForm,toggle,inspectorForm,routeSample,action,codeLink,codeHint,options} from './ui.ts'
 import {exportMap} from './files.ts'
 import {readFeed} from './gtfs.ts'
 import {contextMenu,resolve,lanePartners,transferOptions,type Draft,type MenuTarget} from './contextMenu.ts'
@@ -662,7 +662,6 @@ function editRoute(exists?:Route){
         if(!exists&&!runsOn(r,v.serviceDay))v.serviceDay=undefined
       }
       syncCodeLink(r)
-      inspector.querySelector('.mode-label .vehicle-icon')!.outerHTML=vehicleIcon(r.mode,color)
       if(!exists)inspector.querySelector('.sample')!.outerHTML=routeSample(p,{...r,color})
       const tag=inspector.querySelector<HTMLElement>('.sample .badge')
       if(tag){
