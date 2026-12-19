@@ -67,25 +67,34 @@ function serviceCodes(s:Stop,d:Drawing,served:Set<string>,pos:XY,anchor:string){
 // and the stripe there runs along the corner's bisector.
 function lanePoint(d:Drawing,id:string,stop:XY,band:Band,radius:number){
   const expected=plus(stop,scale(normal(band.axis),laneOffset(band,id)))
-  let best=Infinity,at=expected,axis=band.axis,sharp=false
-  for(const {points} of d.runs.get(id)||[]){
-    for(let i=0;i<points.length;i++){
-      const v=points[i],dist=length(minus(expected,v))
-      if(dist>=best)continue
-      if(dist>20)continue
-      best=dist;at=v;axis=band.axis;sharp=false
-      if(!i||i===points.length-1)continue
-      const a=minus(points[i-1],v),b=minus(points[i+1],v)
-      const r=Math.min(radius,length(a)/2,length(b)/2)
-      at=plus(v,scale(plus(unit(a),unit(b)),r*.25))
-      axis=minus(unit(b),unit(a))
-      sharp=r<.5&&Math.abs(cross(unit(a),unit(b)))>.01
-    }
-  }
+  // The direction comes from the whole track; a run can break at the vertex
+  // where the line width changes, and then the corner is drawn sharp.
+  const track=d.tracks.get(id)||[]
+  let best=20,k=-1
+  track.forEach((v,i)=>{const dist=length(minus(expected,v));if(dist<best){best=dist;k=i}})
+  if(k<0)return {at:minus(expected,stop),axis:band.axis,sharp:false}
+  const v=track[k],before=track[k-1],after=track[k+1]
+  const a=before&&unit(minus(before,v)),b=after&&unit(minus(after,v))
+  const axis=a&&b?minus(b,a):b||scale(a!,-1)
+  let r=0
+  for(const {points} of d.runs.get(id)||[])points.forEach((q,i)=>{
+    if(i&&i<points.length-1&&length(minus(q,v))<.01)
+      r=Math.min(radius,length(minus(points[i-1],q))/2,length(minus(points[i+1],q))/2)
+  })
+  const at=a&&b?plus(v,scale(plus(a,b),r*.25)):v
+  const sharp=r<.5&&!!(a&&b)&&Math.abs(cross(a,b))>.01
   return {at:minus(at,stop),axis:unit(axis),sharp}
 }
 const cross=(a:XY,b:XY)=>a.x*b.y-a.y*b.x
 const angle=(q:XY)=>Math.atan2(q.y,q.x)*180/Math.PI
+// The cross-section of a shared band at a station. Where every lane turns
+// together it follows the corner; where routes merge or split some lanes turn
+// before or after the stop, so the station sits straight across the band.
+function bandLanes(d:Drawing,s:Stop,band:Band,radius:number){
+  const lanes=band.ids.map(id=>lanePoint(d,id,s,band,radius))
+  const together=lanes.every(l=>Math.abs(cross(l.axis,lanes[0].axis))<.05)
+  return together?lanes:band.ids.map(id=>({at:scale(normal(band.axis),laneOffset(band,id)),axis:band.axis,sharp:false}))
+}
 // One capsule spans the serving lanes. Lanes outside it stay continuous, and a
 // lane inside it that skips the stop is drawn across the capsule, breaking its
 // outline, so it reads as passing over the station.
@@ -93,7 +102,8 @@ function partialStation(d:Drawing,s:Stop,style:Theme,band:Band,served:Set<string
   const order=band.ids,inside=order.map((id,i)=>served.has(id)?i:-1).filter(i=>i>=0)
   const first=inside[0],last=inside.at(-1)!
   const fill=style.dark?style.paper:'white'
-  const lanes=order.slice(first,last+1).map(id=>({id,...lanePoint(d,id,s,band,style.radius),width:band.widths.get(id)!}))
+  const points=bandLanes(d,s,band,style.radius)
+  const lanes=order.slice(first,last+1).map((id,i)=>({id,...points[first+i],width:band.widths.get(id)!}))
   const step=Math.min(...lanes.filter(l=>served.has(l.id)).map(l=>l.width+band.gap))
   const r=Math.min(5.8,step*.42),stroke=Math.min(2,step*.28),along=5.5
   const a=lanes[0],b=lanes.at(-1)!
@@ -122,7 +132,7 @@ function station(d:Drawing,s:Stop,style:Theme,multi:boolean,band:Band|undefined,
   if(multi&&shared){
     // Span the outer lanes where they are drawn, which on a rounded corner is
     // inside the stop's vertex and wider than a straight band.
-    const a=lanePoint(d,band.ids[0],s,band,style.radius),b=lanePoint(d,band.ids.at(-1)!,s,band,style.radius)
+    const points=bandLanes(d,s,band,style.radius),a=points[0],b=points.at(-1)!
     const across=minus(b.at,a.at),centre=scale(plus(a.at,b.at),.5)
     const edges=(band.widths.get(band.ids[0])!+band.widths.get(band.ids.at(-1)!)!)/2
     const height=Math.max(18,length(across)+edges+3)
