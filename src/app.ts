@@ -354,6 +354,18 @@ const forTouch=(s:string)=>s.replace(' Shift flips the bend.','').replace(' Pres
   .replace('Scroll or pinch','Pinch').replace(' Hold Space to move your view.','').replace(/\bClick/g,'Tap').replace(/\bclick/g,'tap')
 // Zoom out, zoom in and fit, as map apps offer them; on a phone pinching replaces the first two.
 $('zoom').innerHTML=btn('out','minus','Zoom out  −')+btn('in','add','Zoom in  +')+sep+btn('fit','fit','Fit map  0')
+// The part of the map a fixed style can decorate, in screen units: room is clear of the floating toolbar
+// (which overlays the map on a phone) and of the controls at the bottom; frame also takes in the strip
+// beside those controls, down to the foot of the map or, on a phone, to the collapsed sheet.
+function clearRoom(w:number,h:number){
+  const box=svg.getBoundingClientRect(),bar=document.getElementById('bar')?.getBoundingClientRect()
+  const floats=[$('zoom'),$('bottom')].map(e=>e.getBoundingClientRect()).filter(r=>r.height>0)
+  const top=bar?.height&&bar.bottom>box.top&&bar.top<box.top+h/3?Math.round(bar.bottom-box.top+6):0
+  const above=floats.length?Math.round(Math.min(...floats.map(r=>r.top))-box.top-6):h-66
+  // On a phone the controls float 10px above the collapsed sheet.
+  const foot=phone()&&floats.length?Math.min(h,Math.round(Math.max(...floats.map(r=>r.bottom))-box.top+10)):h
+  return {room:{x:0,y:top,w,h:Math.max(160,above-top)},frame:{x:0,y:top,w,h:Math.max(160,foot-top)}}
+}
 function draw(flash?:string){
   availableConnections.clear()
   d=layout(p,v)
@@ -365,16 +377,16 @@ function draw(flash?:string){
   const f=sel&&terrain(sel.id),theme=themeFor(p)
   // A fixed style's paper and frame ornament: the paper fills the view, the ornament keeps to the screen corner.
   const paperLayer=theme.bespoke?paperArt(theme,{x:center.x-w/2/z,y:center.y-h/2/z,w:w/z,h:h/z},'paper',z):''
-  // Furniture keeps to the screen and clear of the floating controls at the bottom.
-  const info=furnitureInfo(p,false)
-  const room={x:0,y:0,w,h:Math.max(200,h-66)}
-  const under=theme.bespoke&&!single()?`<g transform="translate(${center.x-w/2/z} ${center.y-h/2/z}) scale(${1/z})" pointer-events="none">${furniture(theme,room,11,info,'under')}</g>`:''
-  const over=theme.bespoke&&!single()?furniture(theme,room,11,info,'over'):''
+  // Furniture keeps to the screen and clear of the floating controls; on a small screen it is drawn smaller.
+  const info=furnitureInfo(p,false),{room,frame}=theme.bespoke?clearRoom(w,h):{room:{x:0,y:0,w,h},frame:{x:0,y:0,w,h}}
+  const u=Math.max(8,Math.min(11,Math.min(w,h*1.3)/52))
+  const under=theme.bespoke&&!single()?`<g transform="translate(${center.x-w/2/z} ${center.y-h/2/z}) scale(${1/z})" pointer-events="none">${furniture(theme,room,u,info,'under')}</g>`:''
+  const over=theme.bespoke&&!single()?furniture(theme,room,u,info,'over'):''
   svg.dataset.style=theme.bespoke?p.style||'':''
   if(theme.bespoke?.hover)svg.style.setProperty('--hover',theme.bespoke.hover);else svg.style.removeProperty('--hover')
   clearTimeout(restTimer)
   svg.innerHTML=`<g id="cam" transform="${camTransform()}">
-    ${paperLayer}${bg}${under}${!single()&&tool==='pointer'&&!simplifying?insetSourceHits(p):''}<g id="terrain">${single()?'':scenery(p,true,showVertices?sel?.id:undefined)}</g>${p.dots?grid(p,camera):''}<g id="art">${artwork(p,v,d,sel,flash,true,tool==='bend'||tool==='line',availableConnections)}</g><g id="multi" pointer-events="none">${single()?'':multiOverlay()}</g><g id="vehicles" pointer-events="none"></g><g id="insets">${!single()&&p.insets?.length?insetArt(p,v,d,scenery(p),true,z,editor?.inset??undefined,editor?.source):''}</g><g id="draft" pointer-events="none"></g><g id="handles">${f&&showVertices&&f.visible&&!f.locked&&canEdit(p,'base')?vertices(f,z,corner):''}</g></g>${theme.bespoke?ornament(theme,{x:0,y:0,w,h},11,p.name):''}${over}`
+    ${paperLayer}${bg}${under}${!single()&&tool==='pointer'&&!simplifying?insetSourceHits(p):''}<g id="terrain">${single()?'':scenery(p,true,showVertices?sel?.id:undefined)}</g>${p.dots?grid(p,camera):''}<g id="art">${artwork(p,v,d,sel,flash,true,tool==='bend'||tool==='line',availableConnections)}</g><g id="multi" pointer-events="none">${single()?'':multiOverlay()}</g><g id="vehicles" pointer-events="none"></g><g id="insets">${!single()&&p.insets?.length?insetArt(p,v,d,scenery(p),true,z,editor?.inset??undefined,editor?.source):''}</g><g id="draft" pointer-events="none"></g><g id="handles">${f&&showVertices&&f.visible&&!f.locked&&canEdit(p,'base')?vertices(f,z,corner):''}</g></g>${theme.bespoke?ornament(theme,frame,u,p.name):''}${over}`
   if(tool==='pointer'&&!single()){
     const selected=editor?.reopen===legendSettings?'legend':sel?.id
     if(selected||multi.size)for(const el of svg.querySelectorAll<SVGElement>('[data-kind][data-id],[data-hit]')){
@@ -384,7 +396,7 @@ function draw(flash?:string){
   }
   flourish(p,d)
   traffic(p,d,z)
-  ambient(moving(p)&&!single()?theme.bespoke?.ambient:undefined)
+  ambient(moving(p)&&!single()?theme.bespoke?.ambient:undefined,room.y)
   if(sel&&!f&&!single()&&tool==='pointer'&&canEdit(p,'labels'))labelHandle(sel.id)
   const picked=sel&&!single()&&tool==='pointer'&&canEdit(p,'transit')?resolve(p,{...sel,i:0}):undefined
   const handleKey=picked?.type==='route'?picked.obj.id:''

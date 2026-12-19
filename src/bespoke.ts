@@ -658,7 +658,9 @@ export function furniture(t:MapTheme,box:Box,u:number,info:FurnitureInfo,layer:'
 function ticketPanel(t:MapTheme,box:Box,u:number,info:FurnitureInfo){
   const list=info.tickets||[],b=t.bespoke!,ink=t.ink,accent=b.accent||ink,fill=fillOf(t),soft=mix(ink,t.paper,.32)
   const face=`font-family="${fontStack(t)}"`,caps=`font-family="${fonts[b.regionFont||t.font]}"`
-  const tw=u*22,px=box.x+box.w-tw-u*3.4,top=box.y+u*3.4,bottom=box.y+box.h-u*3.4,mid=px+tw/2
+  // On a narrow or short screen the tickets would cover much of the map, so the editor shows a small title card alone.
+  const compact=!info.exported&&(box.w<600||box.h<440)
+  const tw=u*(compact?15:22),px=box.x+box.w-tw-u*(compact?2.4:3.4),top=box.y+u*(compact?2.4:3.4),bottom=box.y+box.h-u*3.4,mid=px+tw/2
   const cut=(v:string,n:number)=>escape(v.length>n?v.slice(0,n-1)+'…':v)
   const title=info.title.slice(0,28),size=Math.min(u*2.5,tw/Math.max(4,title.length*.86))
   let out=`<text x="${fixed(mid)}" y="${fixed(top+size)}" text-anchor="middle" ${caps} font-size="${fixed(size)}" letter-spacing="${fixed(size*.16)}" fill="${ink}" style="text-transform:uppercase">${escape(title)}</text>
@@ -667,6 +669,10 @@ function ticketPanel(t:MapTheme,box:Box,u:number,info:FurnitureInfo){
     <path d="M${fixed(mid)} ${fixed(top+size+u*2.6)}l${fixed(u*.5)} ${fixed(u*.5)}l${fixed(-u*.5)} ${fixed(u*.5)}l${fixed(-u*.5)} ${fixed(-u*.5)}Z" fill="${accent}"/>`
   let y=top+size+u*5.6
   const heading=(text:string)=>{out+=`<text x="${fixed(px)}" y="${fixed(y)}" ${caps} font-size="${fixed(u*1.05)}" letter-spacing="${fixed(u*.3)}" fill="${accent}" style="text-transform:uppercase">${text}</text>`;y+=u*1.2}
+  if(compact){
+    const card=`<rect x="${fixed(px-u*1.2)}" y="${fixed(top-u*1.2)}" width="${fixed(tw+u*2.4)}" height="${fixed(size+u*5.4)}" rx="${fixed(u*.3)}" fill="${t.paper}" fill-opacity=".94" stroke="${ink}" stroke-width="${fixed(u*.09)}"/>`
+    return `<g pointer-events="none">${card}${out}</g>`
+  }
   heading('Destinations')
   // In the editor the panel is a compact card of tickets in the corner; an export gives it the full margin.
   const th=u*4.6,step=th+u*.75,footer=info.exported?u*7.2+(bottom-top>u*52?u*6:0):0

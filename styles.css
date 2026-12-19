@@ -310,6 +310,8 @@ p{font-size:13.5px;line-height:1.55;color:#5c6980;margin:10px 0}
  body #bar .ib{width:44px;height:44px;border-radius:11px}
  body #bar.tools{justify-content:space-between;padding:0 6px}
  body #bar.tools .ib svg{width:22px;height:22px}
+ /* On the narrowest phones the tool buttons give up a little width rather than run off the edge. */
+ body #bar.tools .ib{width:auto;flex:0 1 44px;min-width:34px}
  body #bar .chip{flex:0 1 auto;min-width:64px;height:44px}
  body #bar .sep{margin:0 3px}
  #guide:not(:empty){top:72px}
@@ -343,7 +345,7 @@ p{font-size:13.5px;line-height:1.55;color:#5c6980;margin:10px 0}
 @media(max-width:400px){
  #bottom{gap:5px}
 }
-@media(max-width:350px){#bottom .help{display:none}body #bar .ib{width:40px}}
+@media(max-width:350px){#bottom .help{display:none}body #bar .ib{width:40px}body #bar.tools .sep{margin:0 1px}}
 @media(max-width:1160px){
  #inspector{--pad:15px}#inspector .row label{font-size:12px}.quick .item{font-size:12px;gap:4px}#inspector .days{gap:3px}#inspector .days span{font-size:11px}
 }
@@ -627,6 +629,8 @@ svg.adjustStreet #art,svg.adjustStreet #terrain,svg.adjustStreet #insets,svg.adj
 .fixedStyle .hint{margin:6px 0 4px}
 /* Fixed styles: ambient motion, station hover glow and the Cyberpunk label glitch. Editor only. */
 #ambient{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+/* Only where something can hover: on a touch screen a tap leaves :hover behind, which would leave these on. */
+@media(hover:hover){
 #canvas[data-style]:not([data-style=""])[data-tool=pointer] [data-kind=stop]:hover,#canvas[data-style]:not([data-style=""])[data-tool=stop] [data-kind=stop]:hover{filter:drop-shadow(0 0 3px var(--hover)) drop-shadow(0 0 7px var(--hover))}
 #canvas[data-style]:not([data-style=""])[data-tool=pointer] [data-kind=stop]:hover circle:not([fill=transparent]),#canvas[data-style]:not([data-style=""])[data-tool=stop] [data-kind=stop]:hover circle:not([fill=transparent]){stroke:var(--hover)}
 #canvas[data-style=cyberpunk] .label:hover{animation:glitch .42s steps(1) infinite}
@@ -643,6 +647,7 @@ svg.adjustStreet #art,svg.adjustStreet #terrain,svg.adjustStreet #insets,svg.adj
 #canvas[data-style=grandtour][data-tool=pointer] #art:has([data-kind=route]:hover) [data-kind=route]:not(:hover){opacity:.45}
 /* Circuit Board: a hovered trace glows as if carrying current. */
 #canvas[data-style=circuit][data-tool=pointer] [data-kind=route]:hover{filter:brightness(1.25) drop-shadow(0 0 3px var(--hover)) drop-shadow(0 0 8px var(--hover))}
+}
 .styles .season{display:inline-block;margin-left:5px;padding:1px 6px;border-radius:8px;background:#e9f4ff;color:#2f6aa3;font-size:10.5px;font-weight:700;vertical-align:1px}
 /* On a phone menus are action sheets and dialogs rise from the bottom, each within thumb reach. */
 @keyframes sheet-up{from{transform:translateY(100%)}}

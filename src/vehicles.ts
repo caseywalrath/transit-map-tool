@@ -458,7 +458,8 @@ function tick(now:number){
     for(const [id,c] of snow)if(clock-c.time>MELT)snow.delete(id)
     drawSnow()
   }
-  if(count<8){
+  // A small screen has room for fewer vehicles at once.
+  if(count<(innerWidth*innerHeight<500000?4:8)){
     const next=slots.filter(s=>!s.ride&&s.due<=clock).sort((a,b)=>a.due-b.due)[0]
     if(next)depart(next)
   }
