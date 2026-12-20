@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+### Added
+
+- Continuous integration that runs tests, the type check, lint and a build-output check on pull requests and pushes.
+- Playwright browser tests and accessibility checks.
+- A service worker for offline use of the published site.
+- `CONTRIBUTING.md`, `CLAUDE.md` and this changelog.
+
+### Changed
+
+- Interface colors, type, spacing, radii, shadows, motion and z-index values now come from design tokens in `styles.css`; dark mode remaps the tokens.
+- Screen-width breakpoints used from TypeScript live in `src/breakpoints.ts`.
+- The long architecture overview is now a short structure guide; behavior is documented by area in `docs/behavior/`, and screenshots moved to `docs/images/`.
+- Saved projects and preferences use the `transit-map-` key prefix (projects under `transit-map-v1:`).
+
+## [0.1.0]
+
+### Added
+
+- A schematic transit map editor that runs in the browser, with projects saved in local storage and export to SVG, PNG and JPEG.
+- Network and Route views with drawn, horizontal and vertical layouts, transfers, loops and legends.
+- Drawing tools: drag to draw routes, bends, shared stops and corridors with lane ordering, partial service, service zones and multi-select.
+- A contextual header bar and right-click context menus for the map, routes, stops, zones, labels and basemap features.
+- Basemap layers with curved features, landmarks, labels and an optional street map with an adjust mode.
+- Map insets, Route View connections and service filters.
+- Simplify network: stop ranking, 45° straightening, a schematic grid layout and space compression.
+- GTFS and GTFS-Flex import with stop merging, trip patterns and service areas.
+- Mode styles with width, stop size and solid, dashed or dotted strokes, plus a color palette with a range for each color.
+- Ten fixed map styles with bundled fonts, textures, line treatments, vehicles and ambient motion, including Rohan, Circuit Board and Grand Tour.
+- Animated vehicles on routes, and small touches such as dropping stops, self-drawing lines and playful names.
+- Phone support: a docked toolbar, bottom-sheet panels, action-sheet menus, forgiving taps and safe areas.
+- Dark interface, GitHub Pages publishing, a web app manifest and a self-contained offline HTML build.
