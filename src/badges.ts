@@ -110,7 +110,7 @@ function obstacles(p:Project,v:Settings,d:Drawing,extra:Rect[]){
 // segment past the first terminus, turning in 45° steps when that stop's label or the line is in the way.
 export const END_SCALE=1.25
 export type EndBadge={r:Route,pos:XY,from:XY,size:number,box:Rect}
-export function endBadge(p:Project,v:Settings,d:Drawing):EndBadge|undefined{
+export function endBadge(p:Project,v:Settings,d:Drawing,extra:Rect[]=[]):EndBadge|undefined{
   const r=d.routes[0]
   if(!d.single||!p.codes||!r||r.hideCode||!r.code)return
   const track=d.tracks.get(r.id)||[]
@@ -128,7 +128,7 @@ export function endBadge(p:Project,v:Settings,d:Drawing):EndBadge|undefined{
   }
   const turn=(q:XY,deg:number)=>{const a=deg*Math.PI/180;return pt(q.x*Math.cos(a)-q.y*Math.sin(a),q.x*Math.sin(a)+q.y*Math.cos(a))}
   const choices=d.straight?[out]:[0,-45,45,-90,90,-135,135].map(deg=>turn(out,deg))
-  const {hard}=obstacles(p,v,d,[])
+  const {hard}=obstacles(p,v,d,extra)
   const onLine=(box:Rect)=>track.some((q,i)=>i>0&&crosses(track[i-1],q,box))
   const clear=choices.map(at).find(c=>!hard.some(c.box,()=>true)&&!onLine(c.box))
   const {pos,box}=clear||at(out)

@@ -24,7 +24,7 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `src/features.ts` | Basemap feature types, drawing defaults, project migration and validation |
 | `src/scenery.ts` | Curved basemap paths, fills, symbols, labels and vertex handles |
 | `src/baseUI.ts` | Basemap tools, layer stack and feature inspector |
-| `src/connections.ts` | Crossing and shared segment geometry for Route view |
+| `src/connections.ts` | The routes a rider can change to at each stop of a route, for Route view |
 | `src/vehicles.ts` | Route-colored circles and each fixed style's own vehicle, departure scheduling and motion along the rendered tracks |
 | `src/flourish.ts` | Editor-only animations laid over a redraw: new stops drop in and lines draw themselves along new stretches |
 | `src/whimsy.ts` | Names for new stops and routes, and the wording of failure messages |
@@ -66,7 +66,7 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `test/schematic.test.ts` | Straightening, grid layout, segment checks, scaling and warping tests |
 | `test/compress.test.ts` | Compression methods, nearest-stop search and the cached Simplify pipeline |
 | `test/gtfs.test.ts` | GTFS import, stop merging, trip pattern and Flex zone tests |
-| `test/connections.test.ts` | Route view crossings and shared segments, project validation for insets and badges, inset resizing and zoom, source handles and filters, and microtransit schedules |
+| `test/connections.test.ts` | Route view connections and their chips, project validation for insets and badges, inset resizing and zoom, source handles and filters, and microtransit schedules |
 | `test/tools.test.ts` | Editing tools: the 45° lock, straightening, loops, lane swaps and transfer validation |
 | `test/whimsy.test.ts` | Names for new stops and routes, color-name changes, failure messages and vehicle pacing |
 | `test/e2e/` | Playwright browser tests and accessibility checks |

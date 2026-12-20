@@ -23,7 +23,7 @@ export function changeView(id?:string){
   const r=routes.find(r=>r.id===(id||lastRouteView?.routeId||active))||routes.find(r=>r.id===active)||routes[0]
   if(!r){toast(v.serviceDay?'No routes scheduled for this day.':'Add a route first');return}
   cancel();setActive(r.id)
-  const last=lastRouteView&&{layout:lastRouteView.layout,sx:lastRouteView.sx,sy:lastRouteView.sy,flipped:lastRouteView.flipped,connections:lastRouteView.connections,connectionOptions:lastRouteView.connectionOptions}
+  const last=lastRouteView&&{layout:lastRouteView.layout,sx:lastRouteView.sx,sy:lastRouteView.sy,flipped:lastRouteView.flipped,connections:lastRouteView.connections}
   setV({...v,...last,view:'route',routeId:r.id})
   render();fitMap()
 }
