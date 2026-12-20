@@ -11,7 +11,8 @@
     "build": "tsc --noEmit && node build.mjs",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "start": "node serve.mjs",
-    "test": "node --experimental-strip-types --test test/*.test.ts"
+    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "5.2.6",
@@ -33,6 +34,8 @@
     "lucide": "0.468.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.63.0",
     "@types/node": "24.19.5",
     "esbuild": "0.25.11",
     "typescript": "5.9.3"

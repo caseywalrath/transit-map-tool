@@ -3,3 +3,5 @@ node_modules/
 .checks/
 *.log
 .claude/worktrees/
+playwright-report/
+test-results/
