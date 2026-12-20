@@ -21,7 +21,7 @@ export let rolling=false
 export const prefix='transit-map-v1:'
 export const activeKey='transit-current-v1'
 export let persistent=true
-export function initial(){
+function initial(){
   try{
     const raw=localStorage.getItem(prefix+localStorage.getItem(activeKey))
     if(raw){const saved=JSON.parse(raw);if(isProject(saved))return saved as Project}
@@ -40,8 +40,9 @@ export let multi=new Set<string>()
 export let undo:Project[]=[],redo:Project[]=[]
 export let camera:Camera={center:pt(504,312),w:0,h:0,scale:1}
 export let space=false
+export let saveTimer=0
 // An open context menu: its target, the map point and the screen point it was opened at.
-export type Context={t?:Target,q:XY,x:number,y:number}
+type Context={t?:Target,q:XY,x:number,y:number}
 export let ctx:Context|undefined,last:Context|undefined,menuAt=0,pressTimer=0
 export function obj(id:string){
   return terrain(id)||p.routes.find(r=>r.id===id)||p.stops.find(s=>s.id===id)||p.notes.find(n=>n.id===id)||p.zones.find(z=>z.id===id)
@@ -83,3 +84,4 @@ export const setLast=(x:Context|undefined)=>last=x
 export const setMenuAt=(x:number)=>menuAt=x
 export const setPressTimer=(x:number)=>pressTimer=x
 export const setLastRouteView=(x:Settings|undefined)=>lastRouteView=x
+export const setSaveTimer=(x:number)=>saveTimer=x
