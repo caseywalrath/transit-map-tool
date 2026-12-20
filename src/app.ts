@@ -22,17 +22,10 @@ import {contextMenu,resolve,lanePartners,transferOptions,type Draft,type MenuTar
 import {narrow,phone,coarse,reducedMotion,phoneQuery} from './breakpoints.ts'
 import {accent} from './tokens.ts'
 import {getPref,setPref} from './storage.ts'
+import {$,svg,dialog,menu,input,inspector,navigatorPanel,sheet,grab,peekLabel,drawn,mac,bendKey,toast,val} from './dom.ts'
+import {type Editor,type Target,editor,typing,rolling,prefix,activeKey,persistent,p,shape,pending,corner,showVertices,deferredPoints,defaultView,v,d,tool,sel,active,front,zoneDraft,bendRoute,nextBend,batching,multi,undo,redo,camera,space,ctx,last,menuAt,pressTimer,obj,terrain,route,stop,chosenZone,single,lastRouteView,
+  setEditor,setTyping,setRolling,setPersistent,setP,setShape,setPending,setCorner,setShowVertices,setDeferredPoints,setV,setD,setTool,setSel,setActive,setFront,setZoneDraft,setBendRoute,setNextBend,setBatching,setMulti,setUndo,setRedo,setSpace,setCtx,setLast,setMenuAt,setPressTimer,setLastRouteView} from './state.ts'
 
-const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id)! as T
-const svg=document.querySelector<SVGSVGElement>('#canvas')!
-const dialog=$<HTMLDialogElement>('dialog'),menu=$('menu'),input=$<HTMLInputElement>('file')
-const inspector=$<HTMLFormElement>('inspector'),navigatorPanel=$('navigator')
-// Below 930px the sidebar is a drawer over the map, and below 740px a sheet at the bottom that
-// rests as a slim peek bar. There a tap on the map only selects: the bar shows the item's actions
-// and the map stays in view. Settings open from the bar's Settings button, the item's name in the
-// bar, a second tap, or the sheet itself. "opened" means the drawer is out, or the sheet is raised.
-const sheet=$('sidebar'),grab=$('grab'),peekLabel=$('peekTitle')
-const drawn=()=>document.body.classList.contains('opened')
 let quiet=false,barStale=false
 function hushed(f:()=>void){quiet=narrow();try{f()}finally{quiet=false}}
 // The sheet reopens at the height last chosen, half or full.
@@ -49,60 +42,17 @@ function setDrawer(open:boolean){
   barStale=true
   queueMicrotask(()=>{barStale=false;refreshBar()})
 }
-type Editor={
-  id?:string, inset?:number|null, source?:boolean, accent?:string, submit?:string, focus?:string,
-  apply?:(data:FormData,field:HTMLInputElement)=>void, commit?:(data:FormData)=>void,
-  preview?:()=>string, reopen?:()=>void, live?:boolean, back?:()=>void,
-  // A panel that previews on the map puts the map back here when it closes without its submit.
-  discard?:()=>void, guide?:()=>string,
-  // A long panel that opens the phone sheet at full height.
-  tall?:boolean
-}
-let editor:Editor|undefined,typing:HTMLElement|undefined
-// Set while the dice change a name, so a badge that follows the name keeps its number.
-let rolling=false
 document.head.appendChild(document.createElement("style")).textContent=fontFaces()
-const prefix='transit-map-v1:'
-const activeKey='transit-current-v1'
-let persistent=true
-function initial(){
-  try{
-    const raw=localStorage.getItem(prefix+localStorage.getItem(activeKey))
-    if(raw){const saved=JSON.parse(raw);if(isProject(saved))return saved as Project}
-  }catch{persistent=false}
-  return sample()
-}
-let p=prepare(initial())
-let shape:Feature|undefined,pending:Route|undefined,corner=-1,showVertices=true
-let deferredPoints:XY[]=[]
-const defaultView=():Settings=>({view:'network',routeId:'',layout:'drawn',sx:1,sy:1})
-let v=defaultView(),d:Drawing=layout(p,v)
-let tool:Tool='pointer',sel:Selection|undefined,active='',front=false,zoneDraft:Zone|undefined
-let bendRoute='',nextBend=false,batching=false
-// Several selected items, by object id. One item uses sel instead.
-let multi=new Set<string>()
-let undo:Project[]=[],redo:Project[]=[]
-let camera:Camera={center:pt(504,312),w:0,h:0,scale:1},base=1
-let tipTimer=0,toastTimer=0,saveTimer=0,space=false
+let base=1
+let tipTimer=0,saveTimer=0
 let streetAdjust:StreetAdjust|undefined
 let modalSave:(data:FormData)=>void
-// An open context menu: its target, the map point and the screen point it was opened at.
-type Context={t?:Target,q:XY,x:number,y:number}
-let ctx:Context|undefined,last:Context|undefined,menuAt=0,pressTimer=0
-const mac=/Mac|iPhone|iPad/.test(navigator.platform)
-// Alt, or Ctrl (Cmd on Mac, where Ctrl+click opens the context menu), makes the next click a bend.
-const bendKey=(e:MouseEvent)=>e.altKey||(mac?e.metaKey:e.ctrlKey)
-function toast(message:string){
-  $('toast').textContent=message
-  clearTimeout(toastTimer)
-  toastTimer=window.setTimeout(()=>$('toast').textContent='',2600)
-}
 function save(){
   clearTimeout(saveTimer)
   try{
     localStorage.setItem(prefix+p.id,JSON.stringify(p))
-    localStorage.setItem(activeKey,p.id);persistent=true
-  }catch{persistent=false}
+    localStorage.setItem(activeKey,p.id);setPersistent(true)
+  }catch{setPersistent(false)}
   const status=$('status')
   if(status){
     const label=persistent?'Saved on this device':'Not saved'
@@ -112,9 +62,9 @@ function save(){
 }
 function checkpoint(){
   if(batching)return
-  typing=undefined
+  setTyping(undefined)
   undo.push(structuredClone(p));if(undo.length>80)undo.shift()
-  redo=[]
+  setRedo([])
 }
 function changed(flash?:string){
   clearTimeout(saveTimer);saveTimer=window.setTimeout(save,230)
@@ -137,9 +87,9 @@ function historyChange(back:boolean){
   const expandedColors=inspector.querySelector('[data-act=palette]')?.getAttribute('aria-expanded')==='true'
   if(editor&&!editor.submit)closeEditor()
   ;(back?redo:undo).push(p)
-  p=prev;sel=undefined;closeMenu();multi.clear()
-  if(!p.routes.find(r=>r.id===active)&&tool==='line'){tool='pointer';active=''}
-  if(v.view==='route'&&!p.routes.some(r=>r.id===v.routeId))v=defaultView()
+  setP(prev);setSel(undefined);closeMenu();multi.clear()
+  if(!p.routes.find(r=>r.id===active)&&tool==='line'){setTool('pointer');setActive('')}
+  if(v.view==='route'&&!p.routes.some(r=>r.id===v.routeId))setV(defaultView())
   if(editing&&obj(editing)&&(!terrain(editing)||p.scenery&&terrain(editing)?.visible&&!terrain(editing)?.locked))edit(editing)
   else reopen?.()
   if(editor){
@@ -151,19 +101,11 @@ function historyChange(back:boolean){
   changed()
 }
 function openProject(next:Project,fit=true){
-  cancel();p=prepare(next);v=defaultView();lastRouteView=undefined;undo=[];redo=[];active='';save()
+  cancel();setP(prepare(next));setV(defaultView());setLastRouteView(undefined);setUndo([]);setRedo([]);setActive('');save()
   render()
   if(fit)fitMap()
   else home()
 }
-function obj(id:string){
-  return terrain(id)||p.routes.find(r=>r.id===id)||p.stops.find(s=>s.id===id)||p.notes.find(n=>n.id===id)||p.zones.find(z=>z.id===id)
-}
-function terrain(id:string){return p.features.find(f=>f.id===id)}
-function route(id=active){return pending?.id===id?pending:p.routes.find(r=>r.id===id)}
-function stop(id:string){return p.stops.find(s=>s.id===id)}
-function chosenZone(id:string){return p.zones.find(z=>z.id===id)}
-const single=()=>v.view==='route'
 const availableConnections=new Set<string>()
 function resetPanel(){
   if(editor)return
@@ -395,7 +337,7 @@ function syncFit(){
 }
 function draw(flash?:string){
   availableConnections.clear()
-  d=layout(p,v)
+  setD(layout(p,v))
   const spots=[...d.stops.values()]
   extent=spots.length&&!single()?{x:Math.min(...spots.map(q=>q.x)),y:Math.min(...spots.map(q=>q.y)),w:0,h:0}:undefined
   if(extent){extent.w=Math.max(...spots.map(q=>q.x))-extent.x;extent.h=Math.max(...spots.map(q=>q.y))-extent.y}
@@ -459,7 +401,7 @@ function draw(flash?:string){
 function home(){stopMotion();camera.center=pt(504,312);camera.scale=base;draw()}
 // Fits the whole map in view; smooth when the person asked for it, instant when a map opens.
 function fitMap(smooth=false){
-  d=layout(p,v)
+  setD(layout(p,v))
   draw()
   for(const ends of svg.querySelectorAll('.riverEnds'))ends.remove()
   const boxes=[...svg.querySelectorAll<SVGGraphicsElement>('#art,#terrain,#insets .insetFrame,#insets .insetSource')].map(g=>g.getBBox()).filter(b=>b.width||b.height)
@@ -581,9 +523,9 @@ function preview(q?:XY,flip=false,alt=false){
 }
 function cancel(){
   closeEditor()
-  shape=undefined;corner=-1;showVertices=true;pending=undefined;deferredPoints=[]
+  setShape(undefined);setCorner(-1);setShowVertices(true);setPending(undefined);setDeferredPoints([])
   streetAdjust=undefined
-  zoneDraft=undefined;sel=undefined;nextBend=false;bendRoute='';tool='pointer';front=false;closeMenu();multi.clear()
+  setZoneDraft(undefined);setSel(undefined);setNextBend(false);setBendRoute('');setTool('pointer');setFront(false);closeMenu();multi.clear()
   setDrawer(false)
 }
 function finish(){
@@ -594,14 +536,14 @@ function finish(){
   }
   if(tool==='zone'&&zoneDraft){
     if(zoneDraft.points.length<3){toast('Place at least three corners');return}
-    const z=zoneDraft;cancel();checkpoint();p.zones.push(z);sel={id:z.id,kind:'zone'};changed();return
+    const z=zoneDraft;cancel();checkpoint();p.zones.push(z);setSel({id:z.id,kind:'zone'});changed();return
   }
   cancel();render()
 }
 function extend(r:Route,start=false){
   if(!editable('transit'))return
   if(!runsOn(r,v.serviceDay))v.serviceDay=undefined
-  cancel();active=r.id;front=start;tool='line'
+  cancel();setActive(r.id);setFront(start);setTool('line')
   if(!r.visible){checkpoint();r.visible=true;changed()}
   else render()
 }
@@ -609,16 +551,16 @@ function use(t:Tool){
   if(single()&&t!=='pointer')return
   if(['line','bend','stop'].includes(t)&&!editable('transit')||t==='zone'&&!editable('zones')||['text','landmark'].includes(t)&&!editable('labels'))return
   if(editor&&t==='pointer'&&!pending){
-    tool=t;render();return
+    setTool(t);render();return
   }
   cancel()
   if(t==='line'){
     editRoute()
-    tool='line';setDrawer(false)
+    setTool('line');setDrawer(false)
     svg.focus({preventScroll:true});render();return
   }
-  if(t==='zone')zoneDraft={id:uid(),color:palette[(4+p.zones.length)%palette.length],name:'Zone '+(p.zones.length+1),type:'Microtransit',points:[],visible:true,label:pt()}
-  tool=t;render()
+  if(t==='zone')setZoneDraft({id:uid(),color:palette[(4+p.zones.length)%palette.length],name:'Zone '+(p.zones.length+1),type:'Microtransit',points:[],visible:true,label:pt()})
+  setTool(t);render()
 }
 function segmentAt(q:XY,id?:string){
   let best=Infinity,match:{r:Route,index:number,pos:XY}|undefined
@@ -660,7 +602,7 @@ function placeStop(q:XY,target:Selection|undefined,bend:boolean,reverse:boolean)
   const segment=tool==='stop'?segmentAt(q,target?.kind==='route'?target.id:undefined):undefined
   // Clicking the far end of the route closes it into a loop.
   if(tool==='line'&&r&&old&&!pending&&r.stops.length>2&&!r.loop&&old.id===(front?r.stops.at(-1):r.stops[0])){
-    checkpoint();r.loop=true;cancel();sel={kind:'route',id:r.id};toast('Loop closed');changed();return
+    checkpoint();r.loop=true;cancel();setSel({kind:'route',id:r.id});toast('Loop closed');changed();return
   }
   const anchor=tool==='line'&&r&&p.angles?endStop():undefined
   const point=old||(anchor?rayPoint(anchor,q,p.snap?p.grid:0):gridPoint(segment?.pos||q))
@@ -669,9 +611,9 @@ function placeStop(q:XY,target:Selection|undefined,bend:boolean,reverse:boolean)
   if(tool==='line'&&r){
     const a=endStop()
     if(a&&(a.id===s.id||length(minus(s,a))<.01))return
-    nextBend=false
+    setNextBend(false)
     checkpoint()
-    if(pending){p.routes.push(pending);pending=undefined;closeEditor()}
+    if(pending){p.routes.push(pending);setPending(undefined);closeEditor()}
     if(a&&reverse){
       const b=elbow(a,s,!front)[0]
       if(b){const via=stopAt(b,'Bend');via.bend=true;p.stops.push(via);front?r.stops.unshift(via.id):r.stops.push(via.id)}
@@ -708,20 +650,20 @@ function commitStroke(stroke:XY[]){
   if(!r)return
   // A stroke that starts at the first stop extends the start of the route.
   const first=stop(r.stops[0]),last=stop(r.stops.at(-1)!),near=(s:Stop|undefined)=>!!s&&length(minus(s,stroke[0]))*camera.scale<reach(16)
-  if(r.stops.length>1&&near(first)&&!near(last))front=true
-  else if(near(last))front=false
+  if(r.stops.length>1&&near(first)&&!near(last))setFront(true)
+  else if(near(last))setFront(false)
   const tolerance=Math.max(10/camera.scale,p.snap?p.grid/2:0)
   const points=simplify(stroke,tolerance)
   // Without a route to extend, where the stroke begins is the first stop.
   const corners=endStop()?points.slice(1):points
-  checkpoint();batching=true
+  checkpoint();setBatching(true)
   try{
     corners.forEach((q,i)=>{
       const end=i===corners.length-1||!endStop()&&i===0
       placeStop(q,undefined,!end&&!nearStop(q),false)
     })
-  }finally{batching=false}
-  nextBend=false
+  }finally{setBatching(false)}
+  setNextBend(false)
 }
 function modal(title:string,body:string,submit:string,fn:(fd:FormData)=>void){
   closeMenu()
@@ -744,13 +686,12 @@ dialog.addEventListener('submit',e=>{
   dialog.close();modalSave(fd)
 })
 dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()})
-const val=(f:FormData,key:string)=>String(f.get(key)||'').trim()
 function closeEditor(){
   if(!editor)return
   const discard=editor.discard
-  typing=undefined;editor=undefined
+  setTyping(undefined);setEditor(undefined)
   inspector.hidden=true;inspector.replaceChildren();delete inspector.dataset.id
-  navigatorPanel.hidden=false;sel=undefined
+  navigatorPanel.hidden=false;setSel(undefined)
   discard?.()
 }
 // A long panel raises the phone sheet to full height once, when it first opens; a height dragged to
@@ -774,12 +715,12 @@ function backToList(){
 function inspect(title:string,body:string,options:Editor){
   if(options.id||options.apply)cancel()
   else{closeEditor();closeMenu()}
-  editor=options
+  setEditor(options)
   const {id,submit,focus,accent}=options
   if(id){
     inspector.dataset.id=id
-    sel={id,kind:route(id)?'route':stop(id)?'stop':chosenZone(id)?'zone':terrain(id)?'feature':'note'}
-    if(route(id))active=id
+    setSel({id,kind:route(id)?'route':stop(id)?'stop':chosenZone(id)?'zone':terrain(id)?'feature':'note'})
+    if(route(id))setActive(id)
   }
   navigatorPanel.hidden=true;inspector.hidden=false
   inspector.innerHTML=inspectorForm(title,body,submit,accent)
@@ -800,7 +741,7 @@ inspector.addEventListener('submit',e=>{
   commit?.(data)
 })
 installColorPicker(inspector)
-inspector.addEventListener('focusout',()=>{typing=undefined})
+inspector.addEventListener('focusout',()=>{setTyping(undefined)})
 inspector.addEventListener('input',e=>{
   const t=e.target as HTMLInputElement
   if(!editor?.apply||!t.name)return
@@ -808,7 +749,7 @@ inspector.addEventListener('input',e=>{
   if(!inspector.checkValidity())return
   // Coalesce keystrokes while a field has focus.
   if((editor.id||editor.live)&&typing!==t)checkpoint()
-  typing=['text','number','range','color'].includes(t.type)?t:undefined
+  setTyping(['text','number','range','color'].includes(t.type)?t:undefined)
   if(t.dataset.unit!==undefined)t.parentElement!.querySelector('output')!.textContent=t.value+t.dataset.unit
   editor.apply(new FormData(inspector),t)
   if(editor.id||editor.live)changed()
@@ -852,7 +793,7 @@ function editRoute(exists?:Route){
     }
   })
   if(!exists){
-    pending=r;active=r.id
+    setPending(r);setActive(r.id)
     inspector.insertAdjacentHTML('beforeend','<div class="panelFoot"><button type="button" class="button outline" data-act="back">Cancel</button></div>')
   }
 }
@@ -935,7 +876,7 @@ function copyLabel(id:string){
   const copy:Note={...position,id:uid(),text:source.name,size:source.size||14,color:z?.color||themeFor(p).ink,font:source.font,bold:source.bold}
   checkpoint();p.notes.push(copy);editNote(copy,copy);changed()
 }
-function closeMenu(){menu.innerHTML='';menu.className='';menu.removeAttribute('role');ctx=undefined;hideTip()}
+function closeMenu(){menu.innerHTML='';menu.className='';menu.removeAttribute('role');setCtx(undefined);hideTip()}
 // Escape returns focus to the popup's button, or to the map after a map menu.
 function dismissMenu(){
   // The header redraws on each change, so look the button up again by its action.
@@ -1021,9 +962,9 @@ function remove(id:string){
   else if(r)removeRoute(p,r)
   else if(stop(id))removeStop(p,id)
   else{p.notes=p.notes.filter(n=>n.id!==id);p.zones=p.zones.filter(z=>z.id!==id)}
-  sel=undefined
+  setSel(undefined)
   if(r&&r.id===active&&tool==='line')cancel()
-  if(r&&single()){cancel();lastRouteView=v;v=defaultView();home()}
+  if(r&&single()){cancel();setLastRouteView(v);setV(defaultView());home()}
   changed()
 }
 function duplicate(id:string){
@@ -1060,30 +1001,28 @@ function duplicate(id:string){
       name,visible:true,stops:r.stops.map(key=>stops.get(key)!),
       skipped:r.skipped?.map(key=>stops.get(key)!)}
     p.routes.push(added)
-    active=copy.id;sel={kind:'route',id:active}
+    setActive(copy.id);setSel({kind:'route',id:active})
     editRoute(added)
     const section=inspector.querySelector<HTMLDetailsElement>('details.serviceList')
     if(section){section.open=true;section.scrollIntoView({block:'nearest'})}
   }else if(z){
     const copy={...structuredClone(z),id:uid(),name:z.name+' copy',points:z.points.map(q=>plus(q,delta)),visible:true}
-    p.zones.push(copy);sel={kind:'zone',id:copy.id}
+    p.zones.push(copy);setSel({kind:'zone',id:copy.id})
   }else if(note){
     const copy={...note,id:uid(),...plus(note,delta)}
     p.notes.push(copy);editNote(copy,copy)
   }
   changed()
 }
-// The last route view, so the Route view tab returns to the same route and layout.
-let lastRouteView:Settings|undefined
 function changeView(id?:string){
   if(id&&!route(id))return
-  if(!id&&single()){lastRouteView=v;v={...defaultView(),serviceDay:v.serviceDay};cancel();render();fitMap();return}
+  if(!id&&single()){setLastRouteView(v);setV({...defaultView(),serviceDay:v.serviceDay});cancel();render();fitMap();return}
   const routes=p.routes.filter(r=>runsOn(r,v.serviceDay))
   const r=routes.find(r=>r.id===(id||lastRouteView?.routeId||active))||routes.find(r=>r.id===active)||routes[0]
   if(!r){toast(v.serviceDay?'No routes scheduled for this day.':'Add a route first');return}
-  cancel();active=r.id
+  cancel();setActive(r.id)
   const last=lastRouteView&&{layout:lastRouteView.layout,sx:lastRouteView.sx,sy:lastRouteView.sy,flipped:lastRouteView.flipped,connections:lastRouteView.connections,connectionOptions:lastRouteView.connectionOptions}
-  v={...v,...last,view:'route',routeId:r.id}
+  setV({...v,...last,view:'route',routeId:r.id})
   render();fitMap()
 }
 function setting(act:string,ic:string,name:string,enabled:boolean){
@@ -1178,8 +1117,8 @@ function insetSettings(index:number,source=false){
 }
 function newFeature(kind:Kind){
   if(p.locked?.includes('base'))return
-  cancel();shape=feature(kind,1+p.features.filter(f=>f.kind===kind).length)
-  tool='terrain';svg.focus({preventScroll:true});render()
+  cancel();setShape(feature(kind,1+p.features.filter(f=>f.kind===kind).length))
+  setTool('terrain');svg.focus({preventScroll:true});render()
 }
 function editFeature(f:Feature){
   if(f.locked||p.locked?.includes('base'))return
@@ -1210,7 +1149,7 @@ function setRange(key:string,value:number){
 function dropVertex(f:Feature){
   if(corner<0){toast('Select a vertex first');return}
   if(f.points.length<=minimum(f.kind)){toast('Too few points');return}
-  checkpoint();f.points.splice(corner,1);corner=-1;syncCorner(f);changed()
+  checkpoint();f.points.splice(corner,1);setCorner(-1);syncCorner(f);changed()
 }
 function syncCorner(f:Feature){
   const button=inspector.querySelector<HTMLButtonElement>('[data-act=drop-point]')
@@ -1272,7 +1211,7 @@ function downloadProject(){
 }
 function saveCopy(){
   modal('Save a copy',field('Copy name','name',p.name.slice(0,54)+' copy')+'<p class="hint">The copy opens here. The original stays in Open project.</p>','Save copy',fd=>{
-    save();p.id=uid();undo=[];redo=[]
+    save();p.id=uid();setUndo([]);setRedo([])
     p.name=val(fd,'name')
     const ok=save()
     if(!ok)downloadProject()
@@ -1355,7 +1294,7 @@ function simplifyPanel(){
     discard:()=>{
       clearTimeout(state.timer);cancelAnimationFrame(state.frame)
       if(simplifying===state)simplifying=undefined
-      p=state.source;Object.assign(camera,state.camera)
+      setP(state.source);Object.assign(camera,state.camera)
     },
     guide:()=>simplifyGuide(state)})
   simplifying=state
@@ -1423,7 +1362,7 @@ function refreshSimplify(state:Simplifying,full:boolean,refit=false){
   if(originalMap(state.settings)){
     clearTimeout(state.timer)
     state.busy=false;state.stats=undefined;state.handle=undefined;state.comparing=undefined
-    p=state.source;Object.assign(camera,state.camera)
+    setP(state.source);Object.assign(camera,state.camera)
     for(const id of ['simplifyStops','simplifyArea','simplifyLines'])$(id).textContent=''
     render()
     return
@@ -1448,7 +1387,7 @@ function showSimplify(state:Simplifying,lines:boolean,refit:boolean){
   state.stats=stats
   state.handle={at:state.run.centreOnMap(),ring:state.run.coreOnMap()}
   if(state.comparing)return
-  p=project
+  setP(project)
   render()
   if(refit)fitMap()
   simplifyStats(state)
@@ -1480,15 +1419,15 @@ function centreHandle(){
 function compare(on:boolean){
   const st=simplifying
   if(!st||originalMap(st.settings)||!!st.comparing===on)return
-  if(on){st.comparing={...camera};p=st.source;render();fitMap();return}
+  if(on){st.comparing={...camera};setP(st.source);render();fitMap();return}
   Object.assign(camera,st.comparing);st.comparing=undefined
-  p=st.run.run(st.settings,!st.stats?.partial).project
+  setP(st.run.run(st.settings,!st.stats?.partial).project)
   render()
 }
 function applySimplify(state:Simplifying){
   if(originalMap(state.settings))return
   const {project,stats}=state.run.run(state.settings,true)
-  p=state.source;checkpoint();p=project
+  setP(state.source);checkpoint();setP(project)
   changed();fitMap()
   const s=state.settings,squeezed=s.outskirts||s.gaps||s.runs<runsOff
   toast(`Kept ${stats.kept} of ${stats.total} stops`+(squeezed?' · space compressed':'')+(s.lines==='straight'?' · lines straightened':s.lines==='grid'?' · schematic layout':''))
@@ -1506,7 +1445,7 @@ type StreetAdjust={from:Street,wheel:number,history:number,fingers:Map<number,XY
 function startStreetAdjust(){
   if(!p.street.on||single())return
   if(tool!=='pointer'){const adjusting=editor?.reopen===baseSettings;cancel();if(adjusting)baseSettings()}
-  sel=undefined;multi.clear()
+  setSel(undefined);multi.clear()
   streetAdjust={from:{...p.street},wheel:0,history:-1,fingers:new Map()}
   refreshStreetPanel();render()
 }
@@ -1661,7 +1600,7 @@ document.addEventListener('click',e=>{
   if(!el)return
   const act=el.dataset.act!,id=el.closest<HTMLElement>('[data-id]')?.dataset.id||''
   const r=route(id),z=chosenZone(id)
-  last=ctx
+  setLast(ctx)
   closeMenu()
   // Choosing the tool in use again puts it down and goes back to Select, as a phone has no Select button.
   if(act.startsWith('tool-')){const t=act.slice(5) as Tool;use(t===tool&&t!=='pointer'?'pointer':t);return}
@@ -1680,15 +1619,15 @@ document.addEventListener('click',e=>{
     case 'bar-more':barMenu(el,id);break
     case 'deselect':
       if(editor)backToList()
-      else{sel=undefined;corner=-1;multi.clear();render()}
+      else{setSel(undefined);setCorner(-1);multi.clear();render()}
       break
     case 'reroll':{
       const field=inspector.querySelector<HTMLInputElement>('input[name=name]')
       if(!field)break
       const fd=new FormData(inspector),k=editor?.id?route(editor.id):pending
       field.value=k?rerollRoute(p,val(fd,'color'),val(fd,'mode'),field.value,k.id):stopName(p)
-      rolling=true;field.dispatchEvent(new Event('input',{bubbles:true}));rolling=false
-      typing=undefined
+      setRolling(true);field.dispatchEvent(new Event('input',{bubbles:true}));setRolling(false)
+      setTyping(undefined)
       break
     }
     case 'code-link':{
@@ -1728,7 +1667,7 @@ document.addEventListener('click',e=>{
     case 'simplify':simplifyPanel();break
     case 'simplify-centre':if(simplifying){simplifying.run.resetCentre();refreshSimplify(simplifying,true)}break
     case 'clear':modal('Clear map?','<p>Remove all routes, stops, zones, labels and basemap features from this project?</p>','Clear map',()=>{
-      checkpoint();cancel();v=defaultView();lastRouteView=undefined;p={...blank(p.name),id:p.id,grid:p.grid,snap:p.snap,dots:p.dots,style:p.style,dark:p.dark,mods:p.mods,savedMods:p.savedMods,modeHierarchy:p.modeHierarchy,modeStyles:p.modeStyles,vehicles:p.vehicles};changed();home()
+      checkpoint();cancel();setV(defaultView());setLastRouteView(undefined);setP({...blank(p.name),id:p.id,grid:p.grid,snap:p.snap,dots:p.dots,style:p.style,dark:p.dark,mods:p.mods,savedMods:p.savedMods,modeHierarchy:p.modeHierarchy,modeStyles:p.modeStyles,vehicles:p.vehicles});changed();home()
     });break
     case 'undo':historyChange(true);break
     case 'redo':historyChange(false);break
@@ -1742,7 +1681,7 @@ document.addEventListener('click',e=>{
       break
     case 'connections':v.connections=!v.connections;render();fitMap();break
     case 'reset-scale':v.sx=v.sy=1;render();fitMap();break
-    case 'show-stop':sel={kind:'stop',id};draw(id);flyTo(d.stops.get(id)!,Math.max(base,camera.scale),360);setDrawer(false);break
+    case 'show-stop':setSel({kind:'stop',id});draw(id);flyTo(d.stops.get(id)!,Math.max(base,camera.scale),360);setDrawer(false);break
     case 'route-edit':case 'zone-edit':case 'route-more':case 'zone-more':
       if(act==='route-edit'&&multi.size>1){multi.clear()}
       edit(id);break
@@ -1757,11 +1696,11 @@ document.addEventListener('click',e=>{
     }
     case 'from-stop':{const k=route(el.dataset.rid)!;extend(k,k.stops[0]===id&&k.stops.length>1);break}
     case 'extend':case 'prepend':if(r)extend(r,act==='prepend');break
-    case 'vertices':cancel();sel={id,kind:'zone'};render();break
+    case 'vertices':cancel();setSel({id,kind:'zone'});render();break
     case 'duplicate':duplicate(id);break
     case 'copy-label':copyLabel(id);break
-    case 'next-bend':nextBend=!nextBend;render();break
-    case 'bend-route':use('bend');bendRoute=id;sel={id,kind:'route'};render();break
+    case 'next-bend':setNextBend(!nextBend);render();break
+    case 'bend-route':use('bend');setBendRoute(id);setSel({id,kind:'route'});render();break
     case 'make-bend':case 'make-stop':{
       const s=stop(id)!
       checkpoint();s.bend=act==='make-bend'
@@ -1803,7 +1742,7 @@ document.addEventListener('click',e=>{
       editFeature(f);break
     }
     case 'show-vertices':
-      showVertices=!showVertices;corner=-1;el.setAttribute('aria-checked',String(showVertices));draw();break
+      setShowVertices(!showVertices);setCorner(-1);el.setAttribute('aria-checked',String(showVertices));draw();break
     case 'drop-point':dropVertex(terrain(id)!);break
     case 'add-harbor':checkpoint();p.features=harborScenery();p.scenery=true;swapPanel(baseSettings);changed();break
     case 'vehicles':checkpoint();p.vehicles=!moving(p);changed();break
@@ -1925,7 +1864,7 @@ document.addEventListener('input',e=>{
       else changeView()
     }else{
       const selected=sel&&(route(sel.id)||chosenZone(sel.id))
-      if(selected&&!runsOn(selected,v.serviceDay))sel=undefined
+      if(selected&&!runsOn(selected,v.serviceDay))setSel(undefined)
       for(const id of multi){
         const item=route(id)||chosenZone(id)
         if(item&&!runsOn(item,v.serviceDay))multi.delete(id)
@@ -1947,7 +1886,7 @@ document.addEventListener('input',e=>{
     $(t.id+'Out').textContent=t.value+'%';draw()
   }
 })
-document.addEventListener('change',e=>{delete (e.target as HTMLElement).dataset.adjusting;typing=undefined})
+document.addEventListener('change',e=>{delete (e.target as HTMLElement).dataset.adjusting;setTyping(undefined)})
 function labelObject(id:string){
   return stop(id)||chosenZone(id)||p.notes.find(n=>n.id===id)
 }
@@ -1985,10 +1924,9 @@ function insertBend(q:XY,t?:Target,dest?:XY){
   const s=stopAt(pos,'Bend')
   s.bend=true
   p.stops.push(s);seg.r.stops.splice(seg.index,0,s.id)
-  sel={kind:'stop',id:s.id}
+  setSel({kind:'stop',id:s.id})
   return s
 }
-type Target=Selection & {i:number}
 type Drag={inset?:number,source?:boolean,start:XY,client:XY,center:XY,moving:boolean,pan:boolean,target?:Target,original?:XY,stroke?:XY[],finishStroke?:boolean,marquee?:boolean,group?:[XY,XY][],dismiss?:boolean}
 let lastLabelClick:{id:string,time:number}|undefined
 let drag:Drag|undefined
@@ -2043,7 +1981,7 @@ function dragPoint(t:Target):XY|undefined{
 function addVertex(t:Target,q:XY){
   const f=terrain(t.id)!
   const pos=f.snap?snap(q,p.grid):q
-  f.points.splice(t.i,0,pos);t.kind='corner';corner=t.i;syncCorner(f)
+  f.points.splice(t.i,0,pos);t.kind='corner';setCorner(t.i);syncCorner(f)
   return pos
 }
 // Insert a zone corner at a + handle; the target becomes that corner so a drag keeps moving it.
@@ -2098,20 +2036,20 @@ function openContext(t:Target|undefined,x:number,y:number,keyboard=false){
   // Select the item, as a click would, but keep the sidebar on the list until an action needs it.
   if(o&&t&&!editor?.submit&&!multi.has(o.obj.id)){
     if(editor?.id&&editor.id!==o!.obj.id)closeEditor()
-    sel=t;corner=t.kind==='corner'?t.i:-1
+    setSel(t);setCorner(t.kind==='corner'?t.i:-1)
     render()
   }
   const others=keyboard||draft||single()||legendHit?[]:underPointer(x,y,o?.obj.id)
   const body=contextMenu(p,d,t,{single:single(),tool,draft,others})
   menu.className='ctx';menu.setAttribute('role','menu');menu.setAttribute('aria-label',o?'Item actions':'Map actions')
   menu.tabIndex=-1;menu.innerHTML=body
-  ctx={t,q:place({clientX:x,clientY:y}),x,y}
+  setCtx({t,q:place({clientX:x,clientY:y}),x,y})
   if(asSheet(o||legendHit?'':'Map')){menu.focus({preventScroll:true});return}
   const mw=menu.offsetWidth,mh=menu.offsetHeight
   const left=clamp(x+mw>innerWidth-8?x-mw:x,8,innerWidth-mw-8),top=clamp(y+mh>innerHeight-8?y-mh:y,8,innerHeight-mh-8)
   menu.style.left=left+'px';menu.style.top=top+'px'
   menu.style.transformOrigin=`${x>left+mw/2?'right':'left'} ${y>top+mh/2?'bottom':'top'}`
-  ctx={t,q:place({clientX:x,clientY:y}),x,y}
+  setCtx({t,q:place({clientX:x,clientY:y}),x,y})
   const first=menu.querySelector<HTMLButtonElement>('button:enabled')
   if(keyboard&&first)first.focus({preventScroll:true})
   else menu.focus({preventScroll:true})
@@ -2220,7 +2158,7 @@ function openMulti(){
     if(t.name==='msize'&&Number(t.value)>=8&&Number(t.value)<=96)g.notes.forEach(n=>n.size=Number(t.value))
     if(t.name==='mfont'&&t.value)g.notes.forEach(n=>n.font=t.value==='Map default'?undefined:t.value as Font)
   }})
-  multi=keep
+  setMulti(keep)
   inspector.querySelector('.panelBody')!.innerHTML=multiBody()
   inspector.querySelectorAll<HTMLInputElement>('[data-mixed]').forEach(input=>input.indeterminate=true)
   render()
@@ -2270,7 +2208,7 @@ function deleteSelection(){
   const ids=new Set(multi)
   p.notes=p.notes.filter(n=>!ids.has(n.id));p.zones=p.zones.filter(z=>!ids.has(z.id))
   p.features=p.features.filter(f=>f.locked||!ids.has(f.id))
-  multi.clear();sel=undefined
+  multi.clear();setSel(undefined)
   if(editor)closeEditor()
   changed()
 }
@@ -2400,9 +2338,9 @@ function contextAction(act:string,el:HTMLElement,keyboard:boolean){
     case 'ctx-stop':
       // Place one stop as the Add stop tool would, on a nearby line or the grid, then return to selecting.
       if(!editable('transit'))break
-      use('pointer');tool='stop'
+      use('pointer');setTool('stop')
       placeStop(c.q,undefined,false,false)
-      tool='pointer';render()
+      setTool('pointer');render()
       break
     case 'ctx-label':case 'ctx-landmark':
       if(editable('labels'))editNote(gridPoint(c.q),undefined,act==='ctx-landmark')
@@ -2434,7 +2372,7 @@ function contextAction(act:string,el:HTMLElement,keyboard:boolean){
       break
     case 'ctx-zone-add':if(z){checkpoint();addZoneVertex({kind:'zoneMid',id,i},c.q);changed()}break
     case 'ctx-add-vertex':if(f){checkpoint();addVertex({kind:'midpoint',id,i},c.q);changed()}break
-    case 'ctx-drop-vertex':if(f){corner=i;dropVertex(f)}break
+    case 'ctx-drop-vertex':if(f){setCorner(i);dropVertex(f)}break
     case 'ctx-export':if(f){checkpoint();f.exported=!f.exported;refresh(id);changed()}break
     case 'ctx-feature-lock':case 'ctx-feature-hide':{
       if(!f)break
@@ -2443,7 +2381,7 @@ function contextAction(act:string,el:HTMLElement,keyboard:boolean){
       if(lock)f.locked=true
       else f.visible=false
       if(editor?.id===id)closeEditor()
-      sel=undefined;corner=-1;refresh(id)
+      setSel(undefined);setCorner(-1);refresh(id)
       toast(`${f.name} ${lock?'locked':'hidden'}. Find it in Layers.`)
       changed();break
     }
@@ -2672,10 +2610,10 @@ svg.addEventListener('pointerdown',e=>{
   const pan=!marquee&&(e.button===1||space||single()||unselectedBend||tool==='pointer'&&(!original||!!editor?.submit))
   drag={inset,source:!!frame&&frame.hasAttribute('data-source'),finishStroke:e.shiftKey,start:place(e),client,center:camera.center,moving:false,pan,target,original:original&&pt(original.x,original.y),marquee,group}
   // Press and hold stands in for a right-click on touch screens.
-  if(e.pointerType!=='mouse')pressTimer=window.setTimeout(()=>{
+  if(e.pointerType!=='mouse')setPressTimer(window.setTimeout(()=>{
     if(!drag||drag.moving||fingers.size!==1)return
-    fingers.clear();menuAt=performance.now();heldOpen=true;openContext(target,client.x,client.y)
-  },550)
+    fingers.clear();setMenuAt(performance.now());heldOpen=true;openContext(target,client.x,client.y)
+  },550))
 })
 svg.addEventListener('pointermove',e=>{
   const client=pt(e.clientX,e.clientY)
@@ -2702,15 +2640,15 @@ svg.addEventListener('pointermove',e=>{
     if(drag.group)checkpoint()
     else if(!drag.pan&&tool==='pointer'&&t&&drag.original){
       if(editor?.id&&editor.id!==t.id)closeEditor()
-      checkpoint();sel=t
+      checkpoint();setSel(t)
       if(t.kind==='midpoint')drag.original=addVertex(t,drag.start)
       if(t.kind==='zoneMid')drag.original=addZoneVertex(t,drag.start)
-      if(t.kind==='corner')corner=t.i
-      else corner=-1
+      if(t.kind==='corner')setCorner(t.i)
+      else setCorner(-1)
     }
     if(!drag.pan&&tool==='bend'){
       if(t?.kind==='stop'&&stop(t.id)?.bend){
-        checkpoint();sel=t
+        checkpoint();setSel(t)
       }else{
         const s=insertBend(drag.start,t,q)
         if(!s){drag.pan=true}
@@ -2798,7 +2736,7 @@ svg.addEventListener('pointerup',e=>{
   if(prev.inset!==undefined){insetSettings(prev.inset,prev.source);return}
   const q=place(e)
   if(single()){
-    sel=t;draw(t?.id);return
+    setSel(t);draw(t?.id);return
   }
   switch(tool){
     case 'pointer':{
@@ -2821,13 +2759,13 @@ svg.addEventListener('pointerup',e=>{
       if(t?.kind==='zoneMid'){checkpoint();addZoneVertex(t,q);changed()}
       else if(t?.kind==='corner'||t?.kind==='midpoint'){
         if(t.kind==='midpoint'){checkpoint();addVertex(t,q);changed()}
-        else {corner=t.i;draw()}
+        else {setCorner(t.i);draw()}
       }
       else if(t&&editor?.id===t.id)setDrawer(true)
       else if(t){multi.clear();hushed(()=>edit(t.id))}
       else if(multi.size){multi.clear();if(editor)backToList();else render()}
       else if(editor?.id||editor?.inset!==undefined)backToList()
-      else{sel=undefined;draw();resetPanel()}
+      else{setSel(undefined);draw();resetPanel()}
       break
     }
     case 'landmark':editNote(gridPoint(q),undefined,true);break
@@ -2850,14 +2788,14 @@ svg.addEventListener('pointerup',e=>{
       if(!shape)return
       const pts=shape.points,point=shape.snap?snap(q,p.grid):q
       if(presets[shape.kind].area&&pts.length>=3&&length(minus(pts[0],q))*camera.scale<reach(15))finish()
-      else if(!pts.length||length(minus(pts.at(-1)!,point))>1){pts.push(point);deferredPoints=[];render()}
+      else if(!pts.length||length(minus(pts.at(-1)!,point))>1){pts.push(point);setDeferredPoints([]);render()}
       break
     }
     case 'zone':{
       if(!zoneDraft)return
       const pts=zoneDraft.points,point=gridPoint(q)
       if(pts.length>=3&&length(minus(pts[0],q))*camera.scale<reach(15))finish()
-      else if(!pts.length||length(minus(pts.at(-1)!,point))>1){pts.push(point);deferredPoints=[];render()}
+      else if(!pts.length||length(minus(pts.at(-1)!,point))>1){pts.push(point);setDeferredPoints([]);render()}
       break
     }
   }
@@ -2917,7 +2855,7 @@ window.addEventListener('keydown',e=>{
   if(dialog.open||e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return
   const key=e.key.toLowerCase(),ctrl=e.ctrlKey||e.metaKey
   if((key==='contextmenu'||e.shiftKey&&key==='f10')&&(e.target===svg||e.target===document.body)){
-    e.preventDefault();menuAt=performance.now();keyboardMenu();return
+    e.preventDefault();setMenuAt(performance.now());keyboardMenu();return
   }
   if(inspector.contains(e.target as Node)&&(key===' '||key==='enter'))return
   if(ctrl){
@@ -2930,7 +2868,7 @@ window.addEventListener('keydown',e=>{
     }
     return
   }
-  if(key===' '){e.preventDefault();space=true;svg.dataset.tool='pan';return}
+  if(key===' '){e.preventDefault();setSpace(true);svg.dataset.tool='pan';return}
   if(key==='escape'){cancel();render();return}
   if(key==='enter'&&['terrain','zone','line'].includes(tool)){e.preventDefault();finish();return}
   if(key==='delete'||key==='backspace'){
@@ -2948,7 +2886,7 @@ window.addEventListener('keydown',e=>{
   const selected=(Object.keys(tools) as (keyof typeof tools)[]).find(t=>tools[t][1].toLowerCase()===key)
   if(selected&&!e.repeat)use(selected)
 })
-function release(){space=false;svg.dataset.tool=tool}
+function release(){setSpace(false);svg.dataset.tool=tool}
 window.addEventListener('keyup',e=>{if(e.key===' ')release();if(e.key.toLowerCase()==='c')compare(false)})
 window.addEventListener('blur',release)
 window.addEventListener('pagehide',save)
