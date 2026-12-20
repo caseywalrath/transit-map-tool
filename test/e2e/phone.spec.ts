@@ -167,3 +167,21 @@ test('a small wobble on a selected stop does not move it',async({page})=>{
   await touch('touchEnd')
   expect(await where()).not.toBe(before)
 })
+
+test('Rename on the peek bar renames the selection without raising the sheet',async({page})=>{
+  await openApp(page)
+  const [s]=await visibleStops(page)
+  await page.touchscreen.tap(s.x,s.y)
+  const rename=page.locator('#peekActs [data-peek="rename"]')
+  await expect(rename).toBeVisible()
+  await rename.tap()
+  const field=page.locator('.inlineName input')
+  await expect(field).toBeFocused()
+  await field.fill('Museum of Art')
+  await field.press('Enter')
+  await expect(page.locator('#peekTitle')).toContainText('Museum of Art')
+  await expect(page.locator('body')).not.toHaveClass(/\bopened\b/)
+  // Raised, the sheet has its own name field, so the shortcut goes.
+  await page.locator('#grab').tap()
+  await expect(rename).toBeHidden()
+})

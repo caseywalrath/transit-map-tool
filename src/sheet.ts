@@ -5,10 +5,11 @@ import {resolve} from './contextMenu.ts'
 import {narrow,phone,phoneQuery} from './breakpoints.ts'
 import {getPref,setPref} from './storage.ts'
 import {$,svg,inspector,navigatorPanel,sheet,grab,peekLabel,drawn} from './dom.ts'
-import {editor,p,d,sel,camera} from './state.ts'
+import {editor,p,d,sel,camera,terrain} from './state.ts'
 import {flyTo} from './camera.ts'
 import {refreshBar,backToList} from './hooks.ts'
-import {closeInlineName} from './inlineName.ts'
+import {icon} from './ui.ts'
+import {closeInlineName,nameInline} from './inlineName.ts'
 
 export let quiet=false,barStale=false
 export function hushed(f:()=>void){const was=quiet;quiet=was||narrow();try{f()}finally{quiet=was}}
@@ -70,7 +71,26 @@ export function peekTitle(){
     text=name&&name!==head?name+' · '+head:head
   }
   if(peekLabel.textContent!==text){peekLabel.textContent=text;syncSheet()}
+  peekActions()
 }
+// A shortcut beside the peek title: Rename types the selection's name over the map, as a new
+// label's is, without raising the sheet.
+const peekActs=$('peekActs')
+function nameField(){
+  if(!phone()||!editor?.id||!sel)return
+  return inspector.querySelector<HTMLInputElement>(terrain(editor.id)?'input[name=text]':'input[name=name]')??undefined
+}
+function peekActions(){
+  const show=!!nameField()
+  if(peekActs.hidden===!show)return
+  peekActs.hidden=!show;sheet.classList.toggle('withActs',show)
+  peekActs.innerHTML=show?`<button type="button" class="peekAct" data-peek="rename">${icon('edit',15)}Rename</button>`:''
+}
+peekActs.addEventListener('click',e=>{
+  if(!(e.target as Element).closest('[data-peek=rename]'))return
+  const field=nameField(),head=inspector.querySelector('#editorTitle')?.textContent||''
+  if(field)nameInline(field,head.replace(/ settings$/,'')+' name')
+})
 function heights(){
   const peek=grab.offsetHeight||42
   return [peek,Math.min(innerHeight*.5,440),innerHeight-$('header').offsetHeight-64]

@@ -35,8 +35,8 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `src/state.ts` | Shared editor state (project, view, layout, tool, selection, drawing in progress, history, open editor, context menu) read as live bindings and changed through its setters, plus item lookups |
 | `src/dom.ts` | The fixed page elements, the toast and small DOM helpers |
 | `src/hooks.ts` | Late-bound calls from a module into one above it (bound by `src/app.ts`), so modules import each other without cycles |
-| `src/inlineName.ts` | On a phone, the field over the map where a new label or landmark is named while the settings sheet stays down |
-| `src/sheet.ts` | The sidebar as a drawer and as the phone's bottom sheet: heights, dragging, swiping a panel back, the peek title and room for the on-screen keyboard |
+| `src/inlineName.ts` | On a phone, the field over the map where a new label or landmark, or the selection from the peek bar's Rename, is named while the settings sheet stays down |
+| `src/sheet.ts` | The sidebar as a drawer and as the phone's bottom sheet: heights, dragging, swiping a panel back, the peek title and its Rename shortcut, and room for the on-screen keyboard |
 | `src/camera.ts` | Screen and map coordinates, zooming, eased flights, flicks, fitting the map and the Fit button |
 | `src/bar.ts` | The header, its contextual action bar and More menu, the extend handles at a route's ends and the browser theme color |
 | `src/menus.ts` | Popup menus and action sheets, their keyboard and swipe handling, the project menu and tooltips |

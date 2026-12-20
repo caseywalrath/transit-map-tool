@@ -399,6 +399,11 @@ p{font-size:var(--fs-lg);line-height:1.55;color:var(--ink-3);margin:var(--sp-10)
  .grab{display:flex}
  body:not(.opened) .grab{height:var(--peek)}
  body:not(.opened) .peekRow{display:flex}
+ /* A shortcut sits on the peek bar, beside the title and before the chevron. */
+ .peekActs{position:absolute;top:16px;right:40px;z-index:var(--z-sticky);display:flex;gap:var(--sp-6)}
+ .opened .peekActs{display:none}
+ aside.withActs #peekTitle{margin-right:auto;max-width:calc(100% - 120px)}
+ .peekAct{height:26px;padding:0 var(--sp-10) 0 var(--sp-8);gap:var(--sp-4);border-radius:var(--r-pill);background:var(--panel);color:var(--ink-2);font-size:var(--fs-md)}
  #inspector{animation:none}
  #zoom,#bottom{bottom:calc(var(--peek) + 10px)}
  #attribution{bottom:var(--peek)}
