@@ -2,7 +2,7 @@ import {presets,prepare,canEdit,minimum,insertFeature,feature,harborScenery,type
 import {scenery,drawFeature,vertices} from './scenery.ts'
 import {basePanel,featureForm,slider} from './baseUI.ts'
 import {SimplifyRun,presets as simplifyPresets,presetOf,runsOff,type SimplifySettings,type RunStats,type Lines} from './pipeline.ts'
-import {moving,traffic,poke} from './vehicles.ts'
+import {moving,traffic,poke,rescale} from './vehicles.ts'
 import {flourish} from './flourish.ts'
 import {type Font,type Landmark,type ModeStyle,themes,fonts,modeStyle,dashArray,gridName,gridNames,gridIndex,gridSizes,lineColor,themeFor,chooseStyle} from './styles.ts'
 import {paperArt,ornament,furniture,furnitureInfo} from './bespoke.ts'
@@ -482,6 +482,7 @@ function camTransform(){
 }
 function moved(){
   $('cam')?.setAttribute('transform',camTransform())
+  rescale(camera.scale)
   syncFit()
   clearTimeout(restTimer);restTimer=window.setTimeout(()=>draw(),160)
 }

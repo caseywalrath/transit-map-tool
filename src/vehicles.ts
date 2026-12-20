@@ -10,6 +10,9 @@ const movingDisc=(_mode:string,color:string)=>`<circle r="${R+1.4}" fill="#15213
 export const sprite=(mode:string,color:string)=>`<g stroke-linecap="round">${movingDisc(mode,color)}</g>`
 // Map markers are slightly larger than list markers.
 const VEHICLE=1.2
+// A vehicle's size in map units at the current zoom. Its size on screen follows the square root of the
+// zoom: a little larger zoomed in and proportionally smaller zoomed out, never jumping at any zoom.
+const sizeAt=()=>clamp(zoom**-.5,.45,2.6)
 type Kind=NonNullable<Bespoke['vehicle']>|'dot'
 // Themed vehicles carry more detail than a dot, so they are drawn larger.
 const GROW:Partial<Record<Kind,number>>={pieces:1,knight:1.5,ring:1.6,pixel:1.5,train:1.5,pencil:1.4,sled:1.5,bat:1.6,petals:1.4,shapes:1.1}
@@ -354,7 +357,7 @@ function tick(now:number){
   if(now-last<31)return
   clock+=Math.min(.1,(now-last)/1000);last=now
   let count=0
-  const size=clamp(1/zoom,.6,1.9)*VEHICLE*(GROW[kind]||1)
+  const size=sizeAt()*VEHICLE*(GROW[kind]||1)
   for(const s of slots){
     const r=s.ride
     if(!r)continue
@@ -491,7 +494,7 @@ function jump(r:Ride,size:number){
 // Makes the vehicle nearest a tap jump, if there is one within reach of the point. Returns whether one did.
 export function poke(at:XY){
   if(!slots.length)return false
-  const size=clamp(1/zoom,.6,1.9)*VEHICLE*(GROW[kind]||1)
+  const size=sizeAt()*VEHICLE*(GROW[kind]||1)
   let best:Ride|undefined,near=Math.max(12*size,22/zoom)
   for(const s of slots){
     const r=s.ride
@@ -509,7 +512,7 @@ function drawSparks(){
   let g=host.querySelector<SVGGElement>('.sparks')
   if(!sparks.length){g?.remove();return}
   if(!g){g=document.createElementNS(SVG,'g') as SVGGElement;g.setAttribute('class','sparks');host.appendChild(g)}
-  const size=clamp(1/zoom,.6,1.9)
+  const size=sizeAt()
   g.innerHTML=sparks.map(k=>{
     const a=(clock-k.time)/.5,inner=(4+a*5)*size,outer=(6+a*11)*size
     const rays=Array.from({length:8},(_,i)=>{const t=i*Math.PI/4+.3;return `M${(k.x+Math.cos(t)*inner).toFixed(1)} ${(k.y+Math.sin(t)*inner).toFixed(1)}L${(k.x+Math.cos(t)*outer).toFixed(1)} ${(k.y+Math.sin(t)*outer).toFixed(1)}`}).join('')
@@ -522,9 +525,15 @@ function drawSnow(){
   if(kind!=='sled'||!snow.size)return
   const g=document.createElementNS(SVG,'g')
   g.setAttribute('class','snowCaps')
-  const size=clamp(1/zoom,.6,1.9)
+  const size=sizeAt()
   g.innerHTML=[...snow.values()].map(({at})=>`<path transform="translate(${at.x} ${at.y-6.5*size}) scale(${size})" d="M-8.5 0Q-8 -5 -3 -5.6Q0 -8 3.5 -5.6Q8.4 -5 8.5 0Q6 1.6 3.5 .4Q2 2.4 0 .8Q-2.6 2.2 -4 .3Q-6.4 1.6 -8.5 0Z" fill="#ffffff" stroke="#b9d4ea" stroke-width=".7"/>`).join('')
   host.prepend(g)
+}
+// Follows the camera while it moves, so vehicles resize with the pinch instead of after it.
+export function rescale(scale:number){
+  if(scale===zoom)return
+  zoom=scale
+  if(kind==='sled'&&snow.size)drawSnow()
 }
 // Redraws replace SVG paths. Rebind the active rides without restarting their clocks.
 export function traffic(p:Project,d:Drawing,scale:number){
