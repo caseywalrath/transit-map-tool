@@ -205,7 +205,29 @@ function stylePreview(key:string,t:ReturnType<typeof themeFor>){
     <g transform="translate(122 23) scale(.75)">${interchange||`<circle r="10.5" fill="${fillOf(t)}" stroke="${t.ink}" stroke-width="3.4"/>`}</g>
     <text x="13" y="30" font-size="${14*(t.bespoke?.textScale||1)}" font-family="${fonts[t.font]}" font-weight="${t.weight}" fill="${t.ink}"${caps}${tracking}>Park St</text></svg>`
 }
-export function styleCards(p:Project,network=false,vehicles=false){
+// The style gallery: presets, then fixed styles.
+export function stylePicker(p:Project){
+  return [false,true].map(bespoke=>`${bespoke?'<div class="fieldlabel styleGroup">Fixed styles</div>':''}<div class="styles">${Object.keys(themes).filter(key=>!!themes[key].bespoke===bespoke).map(key=>{
+    const current=(p.style||'harbor')===key,t=themeFor(p,key)
+    return `<button type="button" data-act="style" data-style="${key}" aria-pressed="${current}">${stylePreview(key,t)}
+      <span>${t.name}${!t.bespoke&&(current?p.mods:p.savedMods?.[key])?' · Custom':''}${inSeason(t)?'<em class="season">In season</em>':''}${icon('check',17)}</span></button>`
+  }).join('')}</div>`).join('')+'<p class="hint">Custom route colors are preserved. Fixed styles show them in the nearest color from their own palette.</p>'
+}
+const badgeSlider=(p:Project)=>slider('Badge size','badgeScale',p.badgeScale??100,150,60)
+// A preset's own settings: paper, text, palette, badge size, line width, bends, stops and font.
+export function customizeFields(p:Project){
+  const style=themeFor(p)
+  return `<div class="row">${colorField('Paper','paper',style.paper)}${colorField('Text','ink',style.ink)}</div>
+     <label>Route palette<select name="palettePreset"><option value="">Match map style</option>${p.mods?.palette&&!Object.values(themes).some(t=>t.palette.join()===style.palette.join())?'<option selected disabled>Custom</option>':''}${Object.entries(themes).filter(([,t])=>!t.bespoke).map(([key,t])=>`<option value="${key}" ${p.mods?.palette&&t.palette.join()===style.palette.join()?'selected':''}>${t.name}</option>`).join('')}</select></label>
+     <div class="paletteStrip">${style.palette.map(c=>`<i style="background:${c}"></i>`).join('')}</div>
+     ${badgeSlider(p)}
+     ${slider('Line width','width',style.width,16,4,'')}${slider('Bend radius','radius',style.radius,80,0,'')}
+     <div class="row equal"><label>Stop markers<select name="stop">${options(['ring','tick','disc','square'],style.stop)}</select></label><label>Font<select name="font">${options(Object.keys(fonts),style.font)}</select></label></div>
+     ${item('reset-style','reset','Reset style')}`
+}
+// Map options. With asPanels, as on a phone, Map style and Customize style lead to panels of their
+// own instead of opening in place, so neither has to be scrolled to below the rest.
+export function styleCards(p:Project,network=false,vehicles=false,asPanels=false){
   const style=themeFor(p),fixed=!!style.bespoke
   const display=`<div class="fieldlabel">Display</div>
    <div class="setting${fixed?' muted':''}">${icon('moon')}Dark mode${fixed?'<small>Set by style</small>':''}${toggle('dark','Dark mode',fixed?style.dark:!!p.dark).replace('<button',fixed?'<button disabled':'<button')}</div>
@@ -214,33 +236,26 @@ export function styleCards(p:Project,network=false,vehicles=false){
    ${network?`<div class="setting">${icon('legend')}Legend${toggle('legend','Legend',!!p.legend?.on)}</div>`:''}
    <div class="setting">${icon('Bus')}Animated vehicles${toggle('vehicles','Animated vehicles',vehicles)}</div>
    <hr><div class="fieldlabel">Appearance</div>`
-  const badges=slider('Badge size','badgeScale',p.badgeScale??100,150,60)
-  const modeButton=`<button type="button" class="mode-nav" data-act="mode-styles">${icon('layers')}Style by mode${icon('right',16)}</button>`
+  const nav=(act:string,ic:string,name:string,extra='')=>`<button type="button" class="mode-nav" data-act="${act}">${icon(ic)}${name}${extra}${icon('right',16)}</button>`
+  const modeButton=nav('mode-styles','layers','Style by mode')
   const stamp=style.bespoke?.furniture?.includes('stamp')?`<label>Stamp<select name="stamp">${[['','None'],['draft','Draft'],['approved','Approved']].map(([v,n])=>`<option value="${v}" ${(p.stamp||'')===v?'selected':''}>${n}</option>`).join('')}</select></label>`:''
-  const controls=fixed?`<div class="fixedStyle">${stamp}${badges}</div>${modeButton}`:
+  const controls=fixed?`<div class="fixedStyle">${stamp}${badgeSlider(p)}</div>${modeButton}`:
+    asPanels?nav('customize-style','settings','Customize style')+modeButton:
     `<details class="customize" name="appearance"><summary>${icon('settings')}Customize style${icon('right',16)}</summary>
-     <div class="row">${colorField('Paper','paper',style.paper)}${colorField('Text','ink',style.ink)}</div>
-     <label>Route palette<select name="palettePreset"><option value="">Match map style</option>${p.mods?.palette&&!Object.values(themes).some(t=>t.palette.join()===style.palette.join())?'<option selected disabled>Custom</option>':''}${Object.entries(themes).filter(([,t])=>!t.bespoke).map(([key,t])=>`<option value="${key}" ${p.mods?.palette&&t.palette.join()===style.palette.join()?'selected':''}>${t.name}</option>`).join('')}</select></label>
-     <div class="paletteStrip">${style.palette.map(c=>`<i style="background:${c}"></i>`).join('')}</div>
-     ${badges}
-     ${slider('Line width','width',style.width,16,4,'')}${slider('Bend radius','radius',style.radius,80,0,'')}
-     <div class="row equal"><label>Stop markers<select name="stop">${options(['ring','tick','disc','square'],style.stop)}</select></label><label>Font<select name="font">${options(Object.keys(fonts),style.font)}</select></label></div>
-     ${item('reset-style','reset','Reset style')}</details>
+     ${customizeFields(p)}</details>
    ${modeButton}`
   const simplify=network?`<button type="button" class="mode-nav" data-act="simplify" ${p.routes.length?'':'disabled'}>${icon('straighten')}Simplify network${icon('right',16)}</button><hr>`:''
-  return simplify+display+`<details class="customize presetPicker" name="appearance">
-    <summary>${icon('styles')}Map style<span class="styleName">${style.name}</span>${icon('right',16)}</summary>
-    ${[false,true].map(bespoke=>`${bespoke?'<div class="fieldlabel styleGroup">Fixed styles</div>':''}<div class="styles">${Object.keys(themes).filter(key=>!!themes[key].bespoke===bespoke).map(key=>{
-    const current=(p.style||'harbor')===key,t=themeFor(p,key)
-    return `<button type="button" data-act="style" data-style="${key}" aria-pressed="${current}">${stylePreview(key,t)}
-      <span>${t.name}${!t.bespoke&&(current?p.mods:p.savedMods?.[key])?' · Custom':''}${inSeason(t)?'<em class="season">In season</em>':''}${icon('check',17)}</span></button>`
-  }).join('')}</div>`).join('')}<p class="hint">Custom route colors are preserved. Fixed styles show them in the nearest color from their own palette.</p></details>`+controls
+  const name=`<span class="styleName">${style.name}</span>`
+  const picker=asPanels?nav('style-gallery','styles','Map style',name):`<details class="customize presetPicker" name="appearance">
+    <summary>${icon('styles')}Map style${name}${icon('right',16)}</summary>
+    ${stylePicker(p)}</details>`
+  return simplify+display+picker+controls
 }
 // The touch counterpart of the shortcuts: what each gesture does on the map and the panel.
 export const gestures=`<div class="shortcuts">
 <div>Select<kbd>Tap</kbd></div><div>Settings for the selection<kbd>Tap its name in the bar</kbd></div><div>Item and map actions<kbd>Press and hold</kbd></div>
 <div>Move the view<kbd>Drag</kbd></div><div>Zoom<kbd>Pinch</kbd></div><div>Zoom in there<kbd>Double tap empty map</kbd></div><div>Zoom out<kbd>Two-finger tap</kbd></div><div>Fit map<kbd>Fit button</kbd></div>
-<div>Draw a route freehand<kbd>Drag with Draw route</kbd></div><div>Finish drawing<kbd>Done in the bar</kbd></div>
+<div>Place a stop<kbd>Tap, then tap it again</kbd></div><div>Finish drawing<kbd>Done in the bar</kbd></div>
 <div>Raise or lower the panel<kbd>Drag or flick it</kbd></div><div>Open the panel<kbd>Tap its bar</kbd></div></div>`
 export const help=`<div class="shortcuts">${Object.values(tools).map(([name,key])=>`<div>${name}<kbd>${key}</kbd></div>`).join('')}
 <div>Pan with any tool<kbd>Space + drag</kbd></div><div>Zoom<kbd>Scroll or pinch</kbd></div><div>Zoom in there<kbd>Double-click empty map</kbd></div><div>Fit map<kbd>0</kbd></div><div>Finish drawing<kbd>Enter</kbd></div><div>Exit tool<kbd>Esc</kbd></div>

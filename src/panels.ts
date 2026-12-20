@@ -3,10 +3,11 @@
 import {feature,type Kind,type Group} from './features.ts'
 import {basePanel} from './baseUI.ts'
 import {moving} from './vehicles.ts'
-import {type ModeStyle,themes} from './styles.ts'
+import {type ModeStyle,themes,themeFor} from './styles.ts'
+import {phone} from './breakpoints.ts'
 import {bounds,runsOn,pt,insetStyles,insetVisibility} from './model.ts'
 import {esc} from './render.ts'
-import {modePanel,modePreview,styleCards,icon,item,toggle} from './ui.ts'
+import {modePanel,modePreview,styleCards,stylePicker,customizeFields,icon,item,toggle} from './ui.ts'
 import {$,svg,inspector,toast,val} from './dom.ts'
 import {fitMap} from './camera.ts'
 import {streetAdjust,setStreetAdjust} from './streetAdjust.ts'
@@ -39,27 +40,36 @@ export function modeSettings(){
     inspector.querySelector('.mode-card [aria-expanded=true] .mode-preview')!.outerHTML=modePreview(p,selectedMode)
   }})
 }
+function styleApply(fd:FormData,t:HTMLInputElement){
+  if(t.name==='stamp'){
+    if(t.value==='draft'||t.value==='approved')p.stamp=t.value;else delete p.stamp
+    return
+  }
+  const m=p.mods??={}
+  if(p.dark&&t.name==='paper')m.nightPaper=t.value
+  else if(p.dark&&t.name==='ink')m.nightInk=t.value
+  else if(t.name==='palettePreset'){
+    if(t.value)m.palette=[...themes[t.value].palette]
+    else delete m.palette
+  }else if(t.name==='badgeScale')p.badgeScale=Number(t.value)
+  else if(t.name==='width'||t.name==='radius')m[t.name]=Number(t.value)
+  else Object.assign(m,{[t.name]:t.value})
+  const preview=document.createElement('div')
+  preview.innerHTML=customizeFields(p)+stylePicker(p)
+  const strip=inspector.querySelector('.paletteStrip'),fresh=preview.querySelector('.paletteStrip')
+  if(strip&&fresh)strip.innerHTML=fresh.innerHTML
+  inspector.querySelector('.styles')?.replaceChildren(...preview.querySelector('.styles')!.children)
+}
 export function styleSettings(){
-  inspect('Map options',styleCards(p,!single(),moving(p)),{reopen:styleSettings,live:true,tall:true,apply:(fd,t)=>{
-    if(t.name==='stamp'){
-      if(t.value==='draft'||t.value==='approved')p.stamp=t.value;else delete p.stamp
-      return
-    }
-    const m=p.mods??={}
-    if(p.dark&&t.name==='paper')m.nightPaper=t.value
-    else if(p.dark&&t.name==='ink')m.nightInk=t.value
-    else if(t.name==='palettePreset'){
-      if(t.value)m.palette=[...themes[t.value].palette]
-      else delete m.palette
-    }else if(t.name==='badgeScale')p.badgeScale=Number(t.value)
-    else if(t.name==='width'||t.name==='radius')m[t.name]=Number(t.value)
-    else Object.assign(m,{[t.name]:t.value})
-    const preview=document.createElement('div')
-    preview.innerHTML=styleCards(p)
-    const strip=inspector.querySelector('.paletteStrip'),fresh=preview.querySelector('.paletteStrip')
-    if(strip&&fresh)strip.innerHTML=fresh.innerHTML
-    inspector.querySelector('.styles')!.replaceChildren(...preview.querySelector('.styles')!.children)
-  }})
+  inspect('Map options',styleCards(p,!single(),moving(p),phone()),{reopen:styleSettings,live:true,tall:true,apply:styleApply})
+}
+// On a phone, Map style and Customize style are panels of their own, a step down from Map options.
+export function styleGallery(){
+  inspect('Map style',`<div class="presetPicker">${stylePicker(p)}</div>`,{back:styleSettings,reopen:styleGallery,live:true,tall:true,apply:styleApply})
+}
+export function customizeSettings(){
+  if(themeFor(p).bespoke){styleSettings();return}
+  inspect('Customize style',`<div class="customize">${customizeFields(p)}</div>`,{back:styleSettings,reopen:customizeSettings,live:true,tall:true,apply:styleApply})
 }
 export function baseSettings(){
   // Opening the panel cancels any tool, but an adjustment of the street map carries on.

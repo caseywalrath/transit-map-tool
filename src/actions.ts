@@ -21,7 +21,7 @@ import {closeMenu,projectMenu,hideTip} from './menus.ts'
 import {barMenu} from './bar.ts'
 import {cancel,finish,extend,use,segmentAt} from './drawing.ts'
 import {backToList,syncCodeLink,editStop,copyLabel,edit,remove,duplicate,swapPanel,editFeature,dropVertex,refresh,runStraighten,toggleSwap,toggleTransfer} from './editors.ts'
-import {changeView,selectedMode,setSelectedMode,modeSettings,styleSettings,baseSettings,insetSettings,newFeature,changeGroup,legendHome,toggleLegend} from './panels.ts'
+import {changeView,selectedMode,setSelectedMode,modeSettings,styleSettings,styleGallery,customizeSettings,baseSettings,insetSettings,newFeature,changeGroup,legendHome,toggleLegend} from './panels.ts'
 import {picked,afterMulti,openMulti,arrange,mergeStops,deleteSelection} from './multiSelect.ts'
 import {viewDock,viewPanel,showViewPanel} from './viewDock.ts'
 import {contextAction} from './context.ts'
@@ -207,8 +207,10 @@ export function installActions(){
         // An older project could set the editor theme separately.
         if(act==='dark'){p.dark=!p.dark;delete (p as {darkUI?:boolean}).darkUI}
         else {delete p.mods;delete p.badgeScale}
-        swapPanel(styleSettings);changed();break
+        swapPanel(editor?.reopen??styleSettings);changed();break
       case 'styles':styleSettings();break
+      case 'style-gallery':styleGallery();break
+      case 'customize-style':customizeSettings();break
       case 'mode-styles':setSelectedMode('Bus');modeSettings();break
       case 'edit-mode':{
         const mode=el.closest<HTMLElement>('[data-mode]')!.dataset.mode!
@@ -231,7 +233,7 @@ export function installActions(){
         const key=el.dataset.style!
         if((p.style||'harbor')!==key){
           checkpoint();chooseStyle(p,key)
-          swapPanel(styleSettings)
+          swapPanel(editor?.reopen??styleSettings)
           changed()
           const b=themeFor(p).bespoke
           styleTransition(svg,b?.transition||'fade')
