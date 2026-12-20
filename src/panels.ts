@@ -51,7 +51,7 @@ export function styleSettings(){
     else if(t.name==='palettePreset'){
       if(t.value)m.palette=[...themes[t.value].palette]
       else delete m.palette
-    }else if(t.name==='badgeScale'||t.name==='badgeDensity')p[t.name]=Number(t.value)
+    }else if(t.name==='badgeScale')p.badgeScale=Number(t.value)
     else if(t.name==='width'||t.name==='radius')m[t.name]=Number(t.value)
     else Object.assign(m,{[t.name]:t.value})
     const preview=document.createElement('div')

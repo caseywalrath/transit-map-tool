@@ -79,8 +79,6 @@ function routeMenu(p:Project,d:Drawing,r:Route,t:MenuTarget){
   const partners=lanePartners(p,d,r).slice(0,6)
   return title(routeBadge(p,r),r.name,`${r.mode} · ${plural(countStops(p,r),'stop')}`)+sections(
     onLine?[entry('ctx-add-stop','stop','Add stop'),entry('ctx-add-bend','bend','Add bend')]:[],
-    t.kind==='badge'?[entry('ctx-reset-badge','reset','Reset badge position',{data:`data-i="${t.i}"`,disabled:!length(r.badges[t.i]||{x:0,y:0})})]:[],
-    // On the line as well as the badge, so badges hidden from the map can be shown again from it.
     [entry('ctx-badges','eye','Show route badges',{checked:!r.hideCode&&p.codes})],
     [entry('prepend','backward','Extend start',{disabled:!n||!!r.loop}),entry('extend','forward',n?'Extend end':'Draw route',{disabled:!!r.loop})],
     [entry('ctx-straighten','straighten','Straighten route',{disabled:n<2})],

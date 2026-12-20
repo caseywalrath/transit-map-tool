@@ -122,7 +122,6 @@ export function contextAction(act:string,el:HTMLElement,keyboard:boolean){
     case 'ctx-badges':
       if(r){checkpoint();const show=r.hideCode||!p.codes;r.hideCode=!show;if(show)p.codes=true;refresh(id);changed()}
       break
-    case 'ctx-reset-badge':if(r){checkpoint();r.badges[i]=pt();changed()}break
     case 'ctx-stop-label':
       if(s){checkpoint();s.hidden=!s.hidden;if(!s.hidden)p.labels=true;refresh(id);changed()}
       break

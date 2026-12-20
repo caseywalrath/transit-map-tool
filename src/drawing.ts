@@ -156,7 +156,6 @@ export function placeStop(q:XY,target:Selection|undefined,bend:boolean,reverse:b
       const b=elbow(a,s,!front)[0]
       if(b){const via=stopAt(b,'Bend');via.bend=true;p.stops.push(via);front?r.stops.unshift(via.id):r.stops.push(via.id)}
     }
-    if(front)r.badges[0]=pt();else r.badges[1]=pt()
     front?r.stops.unshift(s.id):r.stops.push(s.id)
   }else{
     checkpoint()

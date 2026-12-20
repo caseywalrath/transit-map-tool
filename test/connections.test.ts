@@ -36,7 +36,7 @@ test('crossings without transfer stops project onto both straight layouts',()=>{
 test('insets and badges validate before opening a project',()=>{
   const p=blank('Detail')
   p.insets=[{center:pt(),frame:pt(),zoom:2,width:200,height:120,visible:true}]
-  p.badgeScale=125;p.badgeDensity=3
+  p.badgeScale=125
   assert.ok(isProject(p))
   p.insets[0].style='Lifted'
   assert.ok(isProject(JSON.parse(JSON.stringify(p))))

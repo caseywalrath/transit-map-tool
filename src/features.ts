@@ -1,4 +1,4 @@
-import {pt,uid,type XY,type Lettering,type Project} from './model.ts'
+import {pt,uid,dropBadgePlacement,type XY,type Lettering,type Project} from './model.ts'
 
 export const presets={
   River:    {area:false,color:'#b2defb',width:28,curve:90,opacity:100},
@@ -48,7 +48,7 @@ export function harborScenery(){
 }
 export function prepare(p:Project){
   p.features??=p.scenery?harborScenery():[]
-  return p
+  return dropBadgePlacement(p)
 }
 export function validFeature(f:Feature){
   const inRange=(x:number,max:number)=>Number.isFinite(x)&&x>=0&&x<=max

@@ -10,7 +10,9 @@ export async function exportMap(p:Project,v:Settings,d:Drawing,c:Camera,data:For
   const format=String(data.get('format')),ratio=Number(data.get('resolution'))
   const full=data.get('area')==='full',transparent=data.has('transparent')&&format!=='jpeg'
   const base=!d.single&&data.has('scenery')?scenery(p):''
-  const art=base+artwork(p,v,d)+insetArt(p,v,d,base)
+  // A full export places badges for the whole map at its own size; the current view keeps the badges seen on screen.
+  const view=full?{scale:1}:{scale:c.scale,box:{x:c.center.x-c.w/2/c.scale,y:c.center.y-c.h/2/c.scale,w:c.w/c.scale,h:c.h/c.scale}}
+  const art=base+artwork(p,v,d,undefined,undefined,false,false,undefined,view)+insetArt(p,v,d,base)
   // Measure only visible, exportable artwork, without editor handles or street tiles.
   const measure=document.createElementNS('http://www.w3.org/2000/svg','g')
   measure.setAttribute('visibility','hidden')

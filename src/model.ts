@@ -8,7 +8,7 @@ export type Lettering = {font?:Font,size?:number,bold?:boolean}
 export type Stop = XY & Lettering & {id:string, name:string, label:XY, hidden?:boolean, bend?:boolean, auto?:boolean, anchor?:'start'|'middle'|'end', trips?:number, timepoint?:boolean}
 export type Route = {
   id:string, code:string, name:string, color:string, mode:string, days:string[], frequency:string,
-  visible:boolean, stops:string[], badges:[XY,XY], hideCode?:boolean, skipped?:string[], customColor?:boolean,
+  visible:boolean, stops:string[], hideCode?:boolean, skipped?:string[], customColor?:boolean,
   autoCode?:boolean, loop?:boolean
 }
 export type Zone = Lettering & {days?:string[],id:string, name:string, type:string, color:string, points:XY[], visible:boolean, label:XY}
@@ -19,7 +19,7 @@ export const insetVisibility=['hideStopLabels','hideBadges','hideSourceStopLabel
 export type Inset=Partial<Record<typeof insetVisibility[number],boolean>>&{showSource?:boolean,style?:typeof insetStyles[number],center:XY,frame:XY,width:number,height:number,zoom:number,visible:boolean}
 export type Project = {
   version:1, id:string, name:string, routes:Route[], stops:Stop[], zones:Zone[], notes:Note[],
-  insets?:Inset[],badgeScale?:number,badgeDensity?:number,grid:number, dots:boolean, snap:boolean, labels:boolean, codes:boolean, scenery:boolean, street:Street, style?:string,
+  insets?:Inset[],badgeScale?:number,grid:number, dots:boolean, snap:boolean, labels:boolean, codes:boolean, scenery:boolean, street:Street, style?:string,
   features:Feature[],stamp?:'draft'|'approved',locked?:Group[],hidden?:Group[],vehicles?:boolean,dark?:boolean,mods?:StyleMods,savedMods?:Record<string,StyleMods>
   modeHierarchy?:boolean,modeStyles?:Record<string,ModeStyle>
   legend?:Legend, transfers?:[string,string][], laneSwaps?:string[], angles?:boolean
@@ -63,7 +63,7 @@ export function codeFrom(name:string){
   return words.slice(0,3).map(w=>w[0]).join('').toUpperCase()
 }
 export const newRoute = (n:number):Route=>({id:uid(), code:String(n+1), autoCode:true,
-  name:'Route '+(n+1),color:palette[n%palette.length],mode:'Rail',days:[...week],frequency:'10',visible:true,stops:[],badges:[pt(),pt()]})
+  name:'Route '+(n+1),color:palette[n%palette.length],mode:'Rail',days:[...week],frequency:'10',visible:true,stops:[]})
 export const blank = (name:string):Project=>({version:1,id:uid(),name,routes:[],stops:[],zones:[],notes:[],
   grid:24,dots:true,snap:true,labels:true,codes:true,scenery:true,features:[],
   street:{on:false,lat:39.747,lon:-104.994,z:13,opacity:55}})
@@ -92,9 +92,9 @@ export function sample():Project {
   p.features=harborScenery()
   const above=pt(0,-23),below=pt(0,24),left=pt(-16,0),right=pt(16,0)
   type Entry = [number,number,string,XY?]
-  function route(name:string,mode:string,freq:string,list:Entry[],start:XY,end:XY){
+  function route(name:string,mode:string,freq:string,list:Entry[]){
     const r=newRoute(p.routes.length)
-    Object.assign(r,{name,mode,frequency:freq,badges:[start,end],code:codeFrom(name)})
+    Object.assign(r,{name,mode,frequency:freq,code:codeFrom(name)})
     for(const [x,y,title,label=above] of list){
       let s=p.stops.find(k=>k.name===title)
       if(!s){s=stopAt(pt(x*24,y*24),title);s.label={...label};s.auto=false;p.stops.push(s)}
@@ -106,27 +106,27 @@ export function sample():Project {
     [3,10,'West End'],[7,10,'Oak St',pt(-17,23)],[10,13,'Museum',pt(17,-20)],
     [15,13,'Market St',below],[20,13,'Central',pt(19,-21)],[25,13,'City Hall',below],
     [29,9,'East Park'],[33,9,'Maple St',below],[37,9,'Eastgate',pt(17,-26)]
-  ],pt(-34,0),pt(34,0))
+  ])
   route('Harbor Line','Light rail','8',[
     [12,2,'North Pier'],[16,2,'Hillcrest'],[20,6,'Grand Ave',pt(17,-21)],[20,9,'Library',right],
     [20,13,'Central'],[20,18,'Union Sq',pt(-18,-22)],[20,21,'Southbank',right],
     [17,24,'Marina',below],[13,24,'Pier 6',below]
-  ],pt(-34,0),pt(-34,0))
+  ])
   route('Park Line','Bus','12',[
     [3,20,'Bayview',below],[7,20,'The Docks',below],[10,17,'Mill St',right],[10,13,'Museum'],
     [10,10,'Grove St',pt(16,4)],[14,6,'Garden'],[20,6,'Grand Ave'],[25,6,'Midtown',below],
     [29,2,'High St'],[33,2,'Pine Hill']
-  ],pt(-34,0),pt(34,0))
+  ])
   route('Airport Link','BRT','15',[
     [4,4,'Old Town',pt(17,-8)],[7,7,'Canal St',left],[7,10,'Oak St'],[7,14,'Foundry',left],
     [10,17,'Mill St'],[11,18,'_bend'],[15,18,'South Park',below],[20,18,'Union Sq'],
     [25,18,'Stadium',pt(-17,-22)],[29,22,'Willow',below],[34,22,'Airport',below]
-  ],pt(-27,-27),pt(34,0))
+  ])
   p.stops.find(s=>s.name==='_bend')!.bend=true
   route('East Loop','Light rail','10',[
     [25,24,'Southport',below],[25,21,'Broad St',pt(16,12)],[25,18,'Stadium'],[29,14,'Broadway',pt(0,-26)],
     [34,14,'Expo Center',below],[37,11,'Academy',right],[37,9,'Eastgate'],[37,6,'College',left],[40,3,'Heights',pt(-17,-12)]
-  ],pt(-34,0),pt(0,-34))
+  ])
   p.zones.push({id:uid(),name:'Eastside Flex',type:'Microtransit',color:'#9060f1',visible:true,
     points:[[32,12],[34,12],[36,10],[40,10],[41,11],[41,16],[38,19],[32,19],[31,18],[31,13]].map(([x,y])=>pt(x*24,y*24)),label:pt(0,77)})
   return p
@@ -195,6 +195,13 @@ export function bounds(pts:XY[]){
   const x=Math.min(...xs),y=Math.min(...ys)
   return pts.length?{x,y,w:Math.max(...xs)-x,h:Math.max(...ys)-y}:{x:0,y:0,w:0,h:0}
 }
+// Older projects stored a dragged position for each end-of-line badge and a mid-route badge density.
+// Badges are now placed automatically, so both are dropped when a project opens.
+export function dropBadgePlacement(p:Project){
+  for(const r of p.routes)delete (r as {badges?:unknown}).badges
+  delete (p as {badgeDensity?:unknown}).badgeDensity
+  return p
+}
 export function isProject(v:Project):boolean{
   const pos=(p:XY)=>!!p&&Number.isFinite(p.x)&&Number.isFinite(p.y)
   const str=(s:string)=>typeof s==='string'
@@ -208,7 +215,6 @@ export function isProject(v:Project):boolean{
     (v.insets===undefined||Array.isArray(v.insets)&&v.insets.every(i=>i&&insetVisibility.every(k=>i[k]===undefined||typeof i[k]==='boolean')&&(i.showSource===undefined||typeof i.showSource==='boolean')&&(i.style===undefined||insetStyles.includes(i.style))&&pos(i.center)&&pos(i.frame)&&typeof i.visible==='boolean'&&
       Number.isFinite(i.width)&&i.width>=120&&i.width<=600&&Number.isFinite(i.height)&&i.height>=100&&i.height<=480&&Number.isFinite(i.zoom)&&i.zoom>=1&&i.zoom<=5))&&
     (v.badgeScale===undefined||Number.isFinite(v.badgeScale)&&v.badgeScale>=60&&v.badgeScale<=150)&&
-    (v.badgeDensity===undefined||Number.isInteger(v.badgeDensity)&&v.badgeDensity>=0&&v.badgeDensity<=5)&&
     (v.mods===undefined||validMods(v.mods))&&
     (v.modeHierarchy===undefined||typeof v.modeHierarchy==='boolean')&&
     (v.modeStyles===undefined||!!v.modeStyles&&typeof v.modeStyles==='object'&&!Array.isArray(v.modeStyles)&&
@@ -219,7 +225,7 @@ export function isProject(v:Project):boolean{
       id(f.id)&&str(f.name)&&pos(f.label)&&f.points.every(pos)&&[f.color,f.outline,f.labelColor].every(color)))&&
     v.stops.every(s=>lettering(s)&&id(s.id)&&str(s.name)&&pos(s)&&pos(s.label)&&(!s.anchor||['start','middle','end'].includes(s.anchor))&&(s.trips===undefined||Number.isFinite(s.trips))&&(s.timepoint===undefined||typeof s.timepoint==='boolean'))&&
     v.routes.every(r=>id(r.id)&&str(r.name)&&str(r.code)&&modes.includes(r.mode)&&str(r.frequency)&&color(r.color)&&
-      r.days.every(str)&&r.stops.every(i=>ids.has(i))&&(!r.skipped||r.skipped.every(i=>r.stops.includes(i)))&&r.badges.length===2&&r.badges.every(pos))&&
+      r.days.every(str)&&r.stops.every(i=>ids.has(i))&&(!r.skipped||r.skipped.every(i=>r.stops.includes(i))))&&
     v.zones.every(z=>lettering(z)&&id(z.id)&&str(z.name)&&str(z.type)&&(z.days===undefined||Array.isArray(z.days)&&z.days.every(str))&&color(z.color)&&z.points.length>=3&&z.points.every(pos)&&pos(z.label))&&
     v.notes.every(n=>lettering(n)&&id(n.id)&&pos(n)&&str(n.text)&&Number.isFinite(n.size)&&color(n.color)&&
       (n.symbol===undefined||landmarks.includes(n.symbol)))&&
