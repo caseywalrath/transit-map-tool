@@ -29,7 +29,8 @@ const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,m
   distribute:AlignHorizontalDistributeCenter,merge:Merge,move:Move,dice:Dices}
 export function icon(name:string,size=18){
   if(name==='saved')return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 19a7 7 0 1 1 7.8-10.1A5.1 5.1 0 1 1 17 19H7.5Z"/><path d="m8.5 12.7 2.3 2.3 4.5-4.6"/></svg>`
-  if(name==='strip')return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 12H9M15 12h3"/><circle cx="3.5" cy="12" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="20.5" cy="12" r="2.5"/></svg>`
+  // Route view: a framed strip map, a line with stop ticks in a panel, so it never reads as the More menu's three dots.
+  if(name==='strip')return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M6 14h12M7.5 10v4M12 10v4M16.5 10v4"/></svg>`
   const node=icons[name as keyof typeof icons]||Line
   const children=node[2]!.map(([tag,attrs])=>'<'+tag+' '+Object.entries(attrs).map(([key,v])=>key+'="'+v+'"').join(' ')+'/>').join('')
   return `<svg class="icon i-${name}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${children}</svg>`
