@@ -3,7 +3,7 @@
 import {canEdit,minimum} from './features.ts'
 import {pt,mean,clamp,type XY} from './model.ts'
 import {contextMenu,resolve,type Draft,type MenuTarget} from './contextMenu.ts'
-import {$,svg,menu,toast} from './dom.ts'
+import {svg,menu,toast} from './dom.ts'
 import {place,flyTo,zoomBy} from './camera.ts'
 import {checkpoint,changed} from './projects.ts'
 import {asSheet,hideTip} from './menus.ts'

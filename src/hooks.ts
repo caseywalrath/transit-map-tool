@@ -2,7 +2,6 @@
 // bind(). Calling through here keeps the modules free of import cycles.
 import type {Group,Feature} from './features.ts'
 import type {Route,Stop} from './model.ts'
-import type {Editor} from './state.ts'
 type Hooks={
   refreshBar():void
   draw(flash?:string):void
@@ -11,9 +10,7 @@ type Hooks={
   cancel():void
   closeEditor():void
   editable(group:Group):boolean
-  inspect(title:string,body:string,options:Editor):void
   swapPanel(open:()=>void):void
-  styleSettings():void
   baseSettings():void
   edit(id:string):void
   editRoute(exists?:Route):void
@@ -33,9 +30,7 @@ export const render=(flash?:string)=>h.render(flash)
 export const cancel=()=>h.cancel()
 export const closeEditor=()=>h.closeEditor()
 export const editable=(group:Group)=>h.editable(group)
-export const inspect=(title:string,body:string,options:Editor)=>h.inspect(title,body,options)
 export const swapPanel=(open:()=>void)=>h.swapPanel(open)
-export const styleSettings=()=>h.styleSettings()
 export const baseSettings=()=>h.baseSettings()
 export const edit=(id:string)=>h.edit(id)
 export const editRoute=(exists?:Route)=>h.editRoute(exists)

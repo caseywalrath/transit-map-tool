@@ -1,3 +1,5 @@
+// The editor's entry point: binds the late calls in hooks.ts, renders the sidebar list, the header and
+// the map, installs the listeners in order and starts up. Shared state lives in state.ts.
 import {presets,canEdit} from './features.ts'
 import {scenery,vertices} from './scenery.ts'
 import {moving,traffic} from './vehicles.ts'
@@ -21,15 +23,15 @@ import {streetAdjust,setStreetAdjust,installStreetAdjust} from './streetAdjust.t
 import {save} from './projects.ts'
 import {extendHandles,refreshBar,syncThemeColor} from './bar.ts'
 import {preview,cancel} from './drawing.ts'
-import {closeEditor,inspect,editRoute,editStop,editable,edit,swapPanel,editFeature,installEditors} from './editors.ts'
-import {styleSettings,baseSettings,toggleLegend,legendSettings} from './panels.ts'
+import {closeEditor,editRoute,editStop,editable,edit,swapPanel,editFeature,installEditors} from './editors.ts'
+import {baseSettings,toggleLegend,legendSettings} from './panels.ts'
 import {selectionSummary,multiOverlay} from './multiSelect.ts'
 import {syncGrid} from './viewDock.ts'
 import {labelHandle,installInput,installInsetDrag} from './input.ts'
 import {installActions,installProjectName} from './actions.ts'
 import {bind} from './hooks.ts'
 
-bind({resetPanel,mirrorCaret,legendSettings,toggleLegend,editRoute,editStop,editFeature,refreshBar,draw,selectionSummary,edit,render,cancel,closeEditor,editable,inspect,swapPanel,styleSettings,baseSettings})
+bind({resetPanel,mirrorCaret,legendSettings,toggleLegend,editRoute,editStop,editFeature,refreshBar,draw,selectionSummary,edit,render,cancel,closeEditor,editable,swapPanel,baseSettings})
 
 document.head.appendChild(document.createElement("style")).textContent=fontFaces()
 const availableConnections=new Set<string>()
@@ -145,6 +147,8 @@ function draw(flash?:string){
     }
   }
 }
+// Listeners on the same element run in the order they were added, so the modules' listeners are
+// installed here in a fixed order: street map adjustment and the Simplify center take a map press first.
 installEditors()
 installStreetAdjust()
 installSimplify()
