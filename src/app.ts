@@ -228,7 +228,7 @@ function barState():BarState{
     if(o.type==='route'){
       const r=o.obj,color=lineColor(p,r)
       return {key:'route:'+id,id,label:'Route actions',accent:color,body:chip(badge({...r,color}),r.name,'',tap,'routeChip')+sep+
-        (open?'':action('route-edit','edit','Settings'))+
+        (open||tap?'':action('route-edit','edit','Settings'))+
         action('extend','extend',r.stops.length?'Extend':'Draw route')+action('tool-stop','stop','Add stop')+
         action('bend-route','bend','Bend',{extra:r.stops.length<2?'disabled':''})+sep+
         action('isolate','strip','Route view')+more('More route actions')}
@@ -241,7 +241,7 @@ function barState():BarState{
       const ends=p.routes.filter(r=>runsOn(r,v.serviceDay)&&(r.stops[0]===s.id||r.stops.at(-1)===s.id))
       const badges=serving.slice(0,4).map(r=>badge({...r,color:lineColor(p,r)})).join('')
       return {key:'stop:'+id,id,label:'Stop actions',body:chip('<span class="chipStop"></span>',s.name,badges?`<span class="chipBadges">${badges}</span>`:'',tap)+sep+
-        (open?'':action('route-edit','edit','Settings'))+
+        (open||tap?'':action('route-edit','edit','Settings'))+
         (ends.length&&(!open||ends.length===1)?action('from-stop','extend','Extend from here',{extra:`data-rid="${ends[0].id}"`}):'')+
         (open?'':action('stop-label',s.hidden?'eye':'hide',s.hidden?'Show label':'Hide label'))+
         (serving.length?action('make-bend','bend','Make bend'):'')+sep+more('More stop actions')}
@@ -249,18 +249,18 @@ function barState():BarState{
     if(o.type==='zone'){
       const z=o.obj
       return {key:'zone:'+id,id,label:'Zone actions',accent:z.color,body:chip(swatch(z.color),z.name,esc(z.type),tap)+sep+
-        (open?'':action('zone-edit','edit','Settings'))+action('duplicate','copy','Duplicate')+action('zone-eye','hide','Hide')+sep+more('More zone actions')}
+        (open||tap?'':action('zone-edit','edit','Settings'))+action('duplicate','copy','Duplicate')+action('zone-eye','hide','Hide')+sep+more('More zone actions')}
     }
     if(o.type==='note'){
       const n=o.obj
       return {key:'note:'+id,id,label:n.symbol?'Landmark actions':'Label actions',accent:n.color,body:chip(icon(n.symbol?'landmark':'text',16),n.text||'Label',n.symbol?'Landmark':'Label',tap)+sep+
-        (open?'':action('route-edit','edit','Settings'))+action('duplicate','copy','Duplicate')+
+        (open||tap?'':action('route-edit','edit','Settings'))+action('duplicate','copy','Duplicate')+
         (n.symbol&&!open?action('note-name',n.hidden?'eye':'hide',n.hidden?'Show name':'Hide name'):'')+sep+more('More label actions')}
     }
     if(o.type==='feature'){
       const f=o.obj
       return {key:'feature:'+id,id,label:'Basemap actions',body:chip(icon('layers',16),f.name,esc(f.kind),tap&&!f.locked)+sep+
-        (open?'':action('feature-edit','edit','Settings'))+action('duplicate','copy','Duplicate')+sep+more('More basemap actions')}
+        (open||tap?'':action('feature-edit','edit','Settings'))+action('duplicate','copy','Duplicate')+sep+more('More basemap actions')}
     }
   }
   return {key:'idle',label:'Map tools',body:toolRow(tool)}
