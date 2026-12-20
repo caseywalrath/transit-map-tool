@@ -5,7 +5,7 @@ import {lineColor,themeFor,fonts,mix,dashArray,modeStyle,fillOf,type Landmark as
 import {normal,laneOffset,pointKey,type Band} from './corridors.ts'
 import {runsOn,type Lettering,type Note,type Stop,type XY,type Project,type Settings,type Route,pt,plus,minus,mean,scale,length,unit,textColor,clamp,anchorFor} from './model.ts'
 import {type Drawing,badgeWidth,rounded,coord,world} from './geometry.ts'
-import {placeBadges,type BadgeView,type Rect} from './badges.ts'
+import {placeBadges,endBadge,type BadgeView,type Rect} from './badges.ts'
 import {routeInk,shapedStop,shapedInterchange,squareEnds,badgeShape,dimensionLine,decoFrame,cityMark,chipPad,inside,type CarContext} from './bespoke.ts'
 import {accent} from './tokens.ts'
 declare const FONT_DATA:string
@@ -222,8 +222,15 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
   const cars=theme.bespoke?.line==='cars',terrain=cars&&!d.single?carTerrain(p):undefined
   const show=(g:'transit'|'labels'|'zones')=>d.single||!p.hidden?.includes(g)
   const layer=(g:'transit'|'labels'|'zones',body:string)=>!show(g)||!body?'':edit&&p.locked?.includes(g)?'<g pointer-events="none">'+body+'</g>':body
-  // Connection labels in a route diagram keep their places; route badges go around them.
+  // In Route view the route's one badge comes first; connection labels go around it.
   const taken:Rect[]=[]
+  const start=show('transit')?endBadge(p,v,d):undefined
+  if(start){
+    const {r,pos,from,size,box}=start,color=colors.get(r.id)!,run=d.runs.get(r.id)![0]
+    taken.push(box)
+    paths+=`<g class="endStub" stroke-linecap="round" stroke-linejoin="round" fill="none">${routeInk(theme,[from,pos],color,run.width,dashArray(d.styles.get(r.id)!.pattern,run.width),p.routes.indexOf(r))}</g>`
+    codes+=`<g class="routeBadge endBadge" pointer-events="none" transform="${at(pos)} scale(${size})">${routeBadge(theme,r,p,color,badgeWidth(r),26,15,theme.paper)}</g>`
+  }
   if(d.single&&v.connections){
     const byId=new Map(p.routes.map(r=>[r.id,r]))
     const labels=v.connectionOptions?.get(v.routeId)?.labels

@@ -1,9 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {blank,pt,sample,corridorDemo,isProject,newRoute,stopAt,type Project} from '../src/model.ts'
+import {blank,pt,plus,sample,corridorDemo,isProject,newRoute,stopAt,type Project} from '../src/model.ts'
 import {prepare} from '../src/features.ts'
 import {layout,badgeWidth} from '../src/geometry.ts'
-import {placeBadges,type BadgeView} from '../src/badges.ts'
+import {placeBadges,endBadge,type BadgeView} from '../src/badges.ts'
+import {themes} from '../src/styles.ts'
 const settings={view:'network' as const,routeId:'',layout:'drawn' as const,sx:1,sy:1}
 const place=(p:Project,view:BadgeView)=>placeBadges(p,settings,layout(p,settings),view)
 const rect=(b:{r:{code:string},pos:{x:number,y:number}})=>{const w=badgeWidth(b.r as never)+4;return {x:b.pos.x-w/2,y:b.pos.y-15,w,h:30}}
@@ -69,4 +70,53 @@ test('opening an older project drops end-of-line badge positions and the badge d
   const opened=prepare(saved)
   assert.ok(!('badgeDensity' in opened)&&opened.routes.every(r=>!('badges' in r)))
   assert.ok(isProject(opened))
+})
+const routeView=(p:Project,id:string,layout:'drawn'|'horizontal'|'vertical',flipped=false)=>({view:'route' as const,routeId:id,layout,sx:1,sy:1,flipped})
+test('Route view shows one badge, before the first stop in reading order',()=>{
+  const p=sample(),r=p.routes[0]
+  for(const flipped of [false,true]){
+    const h=routeView(p,r.id,'horizontal',flipped),dh=layout(p,h),b=endBadge(p,h,dh)!
+    const xs=[...dh.stops.values()].filter(s=>!s.bend).map(s=>s.x)
+    assert.ok(b.pos.x<Math.min(...xs)&&Math.abs(b.pos.y-b.from.y)<1e-6,'left of the first stop, on the line')
+    assert.equal(placeBadges(p,h,dh,{scale:1}).length,0)
+    const vv=routeView(p,r.id,'vertical',flipped),dv=layout(p,vv),c=endBadge(p,vv,dv)!
+    const ys=[...dv.stops.values()].filter(s=>!s.bend).map(s=>s.y)
+    assert.ok(c.pos.y<Math.min(...ys)&&Math.abs(c.pos.x-c.from.x)<1e-6,'above the first stop, on the line')
+  }
+})
+test('Route view flips the badge with the diagram, and the drawn layout keeps it off labels and the line',()=>{
+  const p=sample(),r=p.routes[0]
+  const plain=layout(p,routeView(p,r.id,'horizontal')),flipped=layout(p,routeView(p,r.id,'horizontal',true))
+  const first=(d:typeof plain)=>[...d.stops.values()].filter(s=>!s.bend).reduce((a,b)=>b.x<a.x?b:a)
+  assert.notEqual(first(plain).id,first(flipped).id)
+  for(const route of p.routes){
+    const v=routeView(p,route.id,'drawn'),d=layout(p,v),b=endBadge(p,v,d)!
+    const start=d.stops.get(route.stops[0])!
+    assert.ok(Math.abs(b.from.x-start.x)<1e-6&&Math.abs(b.from.y-start.y)<1e-6)
+    const label=plus(start,start.label)
+    assert.ok(!(label.x>b.box.x&&label.x<b.box.x+b.box.w&&label.y>b.box.y&&label.y<b.box.y+b.box.h),`${route.code} covers its first label`)
+  }
+})
+test('Route view badge follows the switches and a loop keeps it at its first stop',()=>{
+  const p=sample(),r=p.routes[0],v=routeView(p,r.id,'drawn')
+  r.hideCode=true;assert.equal(endBadge(p,v,layout(p,v)),undefined);r.hideCode=false
+  p.codes=false;assert.equal(endBadge(p,v,layout(p,v)),undefined);p.codes=true
+  r.loop=true
+  const d=layout(p,v),b=endBadge(p,v,d)!,s=d.stops.get(r.stops[0])!
+  assert.ok(Math.abs(b.from.x-s.x)<1e-6&&Math.abs(b.from.y-s.y)<1e-6)
+})
+test('Route view artwork draws the end badge in every style without repeated attributes',async()=>{
+  Object.assign(globalThis,{FONT_DATA:'',EXTRA_FONTS:{}})
+  const {artwork}=await import('../src/render.ts')
+  for(const key of Object.keys(themes)){
+    const p=sample();p.style=key as typeof p.style
+    const v={...routeView(p,p.routes[0].id,'horizontal'),connections:true}
+    const art=artwork(p,v,layout(p,v))
+    assert.equal((art.match(/class="routeBadge endBadge"/g)||[]).length,1,key)
+    assert.ok(!art.includes('NaN'),key)
+    for(const tag of art.match(/<[a-zA-Z][^<>]*>/g)||[]){
+      const names=[...tag.matchAll(/\s([a-zA-Z:-]+)="/g)].map(m=>m[1])
+      assert.equal(new Set(names).size,names.length,`${key}: ${tag.slice(0,120)}`)
+    }
+  }
 })

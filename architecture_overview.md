@@ -18,7 +18,7 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `src/bespoke.ts` | Drawing for the fixed styles: paper textures, line treatments (glow, gilt casing, frost, hand-drawn wobble, marker, pixel stair steps, blueprint dashes, train-car spaces), stop and badge shapes, the compass, title block, frame and board ornaments, map furniture including the destination-ticket panel, mountain peaks and hills, the blueprint dimension line and the Art Deco legend frame |
 | `src/colorPicker.ts` | Swatches, native color selection, RGB and hex input, and synchronization with the sidebar form |
 | `src/geometry.ts` | Grid, octilinear segments, diagram layouts, label placement and map projection |
-| `src/badges.ts` | Automatic route badge placement along the lines for the current view |
+| `src/badges.ts` | Automatic route badge placement along the lines for the current view, and the single start-of-line badge in Route view |
 | `src/corridors.ts` | Collinear spans, shared lane ordering, variable line widths and transitions |
 | `src/render.ts` | Network SVG, labels, grid and optional background tiles |
 | `src/features.ts` | Basemap feature types, drawing defaults, project migration and validation |
@@ -61,7 +61,7 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `build.mjs` | esbuild browser bundle, licenses and standalone HTML generation |
 | `serve.mjs` | Optional local server for the separate files |
 | `test/geometry.test.ts` | Layout, transfer, validation, route badge and geometry tests |
-| `test/badges.test.ts` | Route badge placement: coverage, clearance, zoom, panning, corridor stacks and the migration of older projects |
+| `test/badges.test.ts` | Route badge placement: coverage, clearance, zoom, panning, corridor stacks, the Route view start badge and the migration of older projects |
 | `test/simplify.test.ts` | Stop scoring, detail levels and shape point thinning tests |
 | `test/schematic.test.ts` | Straightening, grid layout, segment checks, scaling and warping tests |
 | `test/compress.test.ts` | Compression methods, nearest-stop search and the cached Simplify pipeline |

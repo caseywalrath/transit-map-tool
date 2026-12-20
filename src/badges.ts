@@ -104,8 +104,39 @@ function obstacles(p:Project,v:Settings,d:Drawing,extra:Rect[]){
   return {hard,soft}
 }
 
+// In Route view the one route needs no repeats: a single badge marks the start of the line, joined to
+// it by a short stub. In a horizontal or vertical diagram it sits before the stop at the left or top,
+// where reading begins, and moves with Flip direction. In the drawn layout it continues the first
+// segment past the first terminus, turning in 45° steps when that stop's label or the line is in the way.
+export const END_SCALE=1.25
+export type EndBadge={r:Route,pos:XY,from:XY,size:number,box:Rect}
+export function endBadge(p:Project,v:Settings,d:Drawing):EndBadge|undefined{
+  const r=d.routes[0]
+  if(!d.single||!p.codes||!r||r.hideCode||!r.code)return
+  const track=d.tracks.get(r.id)||[]
+  if(track.length<2)return
+  let end=track[0],next=track[1]
+  if(d.straight){
+    const last=track.at(-1)!,first=v.layout==='vertical'?(q:XY)=>q.y:(q:XY)=>q.x
+    if(first(last)<first(end)){end=last;next=track.at(-2)!}
+  }
+  const size=(p.badgeScale??100)/100*END_SCALE,w=badgeWidth(r)*size,h=H*size
+  const out=length(minus(end,next))>.01?unit(minus(end,next)):pt(-1,0)
+  const at=(dir:XY)=>{
+    const pos=plus(end,scale(dir,22+Math.abs(dir.x)*w/2+Math.abs(dir.y)*h/2))
+    return {pos,box:{x:pos.x-w/2-2,y:pos.y-h/2-2,w:w+4,h:h+4}}
+  }
+  const turn=(q:XY,deg:number)=>{const a=deg*Math.PI/180;return pt(q.x*Math.cos(a)-q.y*Math.sin(a),q.x*Math.sin(a)+q.y*Math.cos(a))}
+  const choices=d.straight?[out]:[0,-45,45,-90,90,-135,135].map(deg=>turn(out,deg))
+  const {hard}=obstacles(p,v,d,[])
+  const onLine=(box:Rect)=>track.some((q,i)=>i>0&&crosses(track[i-1],q,box))
+  const clear=choices.map(at).find(c=>!hard.some(c.box,()=>true)&&!onLine(c.box))
+  const {pos,box}=clear||at(out)
+  return {r,pos,from:end,size,box}
+}
+
 export function placeBadges(p:Project,v:Settings,d:Drawing,view:BadgeView,extra:Rect[]=[]):PlacedBadge[]{
-  if(!p.codes)return []
+  if(!p.codes||d.single)return []
   const routes=d.routes.filter(r=>!r.hideCode&&r.code&&d.runs.get(r.id)?.length)
   if(!routes.length)return []
   const size=(p.badgeScale??100)/100,h=H*size+4
