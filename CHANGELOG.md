@@ -6,7 +6,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
-- A Metro city demo in the project menu: Meridian Metro, an invented city with ten routes laid out like a large metro, including a circle line, a weekday express on a shared trunk, an airport express and a walking transfer.
+- On a phone, swipe an open panel to the right to go back. The browser's Back, including Android's Back gesture and Safari's edge swipe, now closes the open panel instead of leaving the page.
+- The project menu's demo item is now named Harbor City and opens the Harbor City sample; the Shared routes demo is removed from the menu.
 - Continuous integration that runs tests, the type check, lint and a build-output check on pull requests and pushes.
 - Playwright browser tests and accessibility checks.
 - A service worker for offline use of the published site.
@@ -16,6 +17,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- Drawing a route no longer draws a freehand stroke when dragging: a drag pans the map, clicks and taps place stops, a touch tap first previews the next stop and a second tap places it, and the last stop placed can be dragged to adjust it.
 - Interface colors, type, spacing, radii, shadows, motion and z-index values now come from design tokens in `styles.css`; dark mode remaps the tokens.
 - Screen-width breakpoints used from TypeScript live in `src/breakpoints.ts`.
 - Editor overlays take the accent color from the stylesheet, so they follow dark mode.

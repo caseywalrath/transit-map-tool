@@ -224,6 +224,18 @@ function station(d:Drawing,s:Stop,style:Theme,multi:boolean,band:Band|undefined,
   const shape=style.stop==='square'?'rect x="-10.5" y="-10.5" width="21" height="21" rx="2"':'circle r="10.5"'
   return `<${shape} fill="${fillOf(style)}" stroke="${ink}" stroke-width="3.4"/>`
 }
+// Where a station's mark is drawn relative to its stop: on a rounded corner or a shared band the mark
+// sits on the drawn lanes rather than on the stop's own point, and the selection ring follows it.
+function stationCentre(d:Drawing,s:Stop,style:Theme,multi:boolean,band:Band|undefined,served:Set<string>):XY{
+  if(!band)return pt(0,0)
+  if(multi||band.ids.length>1&&band.ids.some(id=>served.has(id))&&(band.ids.some(id=>!served.has(id))||style.stop==='city'||style.stop==='via')){
+    if(band.ids.length<2)return pt(0,0)
+    const points=bandLanes(d,s,band,style.radius)
+    return scale(plus(points[0].at,points.at(-1)!.at),.5)
+  }
+  const id=[...served][0]
+  return id&&band.ids.includes(id)?lanePoint(d,id,s,band,style.radius).at:pt(0,0)
+}
 export function stopSymbol(style:Theme,color:string,percent=100,turn=0){
   const shaped=shapedStop(style,color)
   if(shaped)return `<g transform="scale(${percent/100})">${shaped}</g>`
@@ -329,7 +341,7 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
     const band=d.bands.get(pointKey(s)),served=d.service.get(s.id)||new Set<string>()
     const color=colors.get([...served][0])||theme.ink
     stops+=`<g ${data('stop',s.id)} transform="${at(s)}">
-      ${edit?'<circle r="14" fill="transparent"/>':''}${sel?.id===s.id?halo(16):''}
+      ${edit?'<circle r="14" fill="transparent"/>':''}${sel?.id===s.id?`<g transform="translate(${coord(stationCentre(d,s,theme,multi,band,served))})">${halo(16)}</g>`:''}
       <g ${flash===s.id?'class="pop"':''}>${station(d,s,theme,multi,band,served,color)}</g>
     </g>`
     if(!p.labels||s.hidden||count===0)continue

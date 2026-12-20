@@ -23,7 +23,7 @@ import {streetAdjust,setStreetAdjust,installStreetAdjust} from './streetAdjust.t
 import {save} from './projects.ts'
 import {extendHandles,refreshBar,syncThemeColor} from './bar.ts'
 import {preview,cancel} from './drawing.ts'
-import {closeEditor,editRoute,editStop,editable,edit,swapPanel,editFeature,installEditors} from './editors.ts'
+import {backToList,closeEditor,editRoute,editStop,editable,edit,swapPanel,editFeature,installEditors} from './editors.ts'
 import {baseSettings,toggleLegend,legendSettings} from './panels.ts'
 import {selectionSummary,multiOverlay} from './multiSelect.ts'
 import {syncGrid} from './viewDock.ts'
@@ -31,7 +31,7 @@ import {labelHandle,installInput,installInsetDrag} from './input.ts'
 import {installActions,installProjectName} from './actions.ts'
 import {bind} from './hooks.ts'
 
-bind({resetPanel,mirrorCaret,legendSettings,toggleLegend,editRoute,editStop,editFeature,refreshBar,draw,selectionSummary,edit,render,cancel,closeEditor,editable,swapPanel,baseSettings})
+bind({backToList,resetPanel,mirrorCaret,legendSettings,toggleLegend,editRoute,editStop,editFeature,refreshBar,draw,selectionSummary,edit,render,cancel,closeEditor,editable,swapPanel,baseSettings})
 
 document.head.appendChild(document.createElement("style")).textContent=fontFaces()
 function resetPanel(){

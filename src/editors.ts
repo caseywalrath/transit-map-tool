@@ -30,7 +30,31 @@ export function closeEditor(){
   inspector.hidden=true;inspector.replaceChildren();delete inspector.dataset.id
   navigatorPanel.hidden=false;setSel(undefined)
   discard?.()
+  syncHistory()
 }
+// An open panel holds one entry in the browser's history, so the browser's Back (Android's Back
+// button or gesture, Safari's edge swipe, a mouse's back button) steps back from it instead of
+// leaving the page. A panel opened from another replaces it there; the entry goes when the panel
+// closes by any other means.
+let held=false,leaving=false,queued=false
+function syncHistory(){
+  if(queued)return
+  queued=true
+  queueMicrotask(()=>{
+    queued=false
+    if(leaving)return
+    try{
+      if(editor&&!held){history.pushState({panel:true},'');held=true}
+      else if(!editor&&held){leaving=true;held=false;history.back()}
+    }catch{/* A sandboxed frame may refuse history changes. */}
+  })
+}
+addEventListener('popstate',()=>{
+  if(leaving){leaving=false;syncHistory();return}
+  if(!held)return
+  held=false
+  if(editor)backToList()
+})
 export function backToList(){
   const back=editor?.back
   if(!back)raise(undefined)
@@ -54,6 +78,7 @@ export function inspect(title:string,body:string,options:Editor){
   inspector.innerHTML=inspectorForm(title,body,submit,accent)
   if(narrow()&&!quiet)setDrawer(true)
   raise(phone()&&!!options.tall&&drawn()?title:undefined)
+  syncHistory()
   render()
   if(focus){
     const field=inspector.querySelector<HTMLInputElement>(`input[name="${focus}"]`)!

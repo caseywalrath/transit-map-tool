@@ -1,4 +1,4 @@
-// Drawing on the map with the tools: routes stop by stop or by a dragged stroke, stops on lines,
+// Drawing on the map with the tools: routes stop by stop, stops on lines,
 // bends, zones and basemap shapes, the preview under the pointer, and leaving a tool.
 import {minimum,insertFeature} from './features.ts'
 import {drawFeature,vertices} from './scenery.ts'
@@ -26,7 +26,7 @@ export function gridPoint(q:XY){return snap(q,p.snap?p.grid:0)}
 function nearStop(q:XY){
   return [...d.stops.values()].filter(s=>!s.bend).find(s=>length(minus(s,q))*camera.scale<reach(13)||length(minus(s,gridPoint(q)))<.01)
 }
-function endStop(){
+export function endStop(){
   const r=route()
   return r?stop(front?r.stops[0]:r.stops.at(-1)!):undefined
 }
@@ -163,44 +163,6 @@ export function placeStop(q:XY,target:Selection|undefined,bend:boolean,reverse:b
   }
   if(!old)p.stops.push(s)
   changed(s.id)
-}
-// Drag to draw: the stroke is a guide while held, then simplified into bends with a stop where it ends.
-export function previewStroke(points:XY[]){
-  const g=$('draft'),r=route()
-  if(!g||!r)return
-  const a=endStop(),line=[...a?[a]:[],...points]
-  g.innerHTML=`<path d="M${line.map(coord).join('L')}" stroke="${lineColor(p,r)}" stroke-width="${3/camera.scale}" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/>`
-}
-function simplify(points:XY[],tolerance:number):XY[]{
-  if(points.length<3)return points
-  const a=points[0],b=points.at(-1)!
-  let worst=0,at=0
-  for(let i=1;i<points.length-1;i++){
-    const dist=length(minus(points[i],nearest(points[i],a,b)))
-    if(dist>worst){worst=dist;at=i}
-  }
-  if(worst<=tolerance)return [a,b]
-  return [...simplify(points.slice(0,at+1),tolerance).slice(0,-1),...simplify(points.slice(at),tolerance)]
-}
-export function commitStroke(stroke:XY[]){
-  const r=route()
-  if(!r)return
-  // A stroke that starts at the first stop extends the start of the route.
-  const first=stop(r.stops[0]),last=stop(r.stops.at(-1)!),near=(s:Stop|undefined)=>!!s&&length(minus(s,stroke[0]))*camera.scale<reach(16)
-  if(r.stops.length>1&&near(first)&&!near(last))setFront(true)
-  else if(near(last))setFront(false)
-  const tolerance=Math.max(10/camera.scale,p.snap?p.grid/2:0)
-  const points=simplify(stroke,tolerance)
-  // Without a route to extend, where the stroke begins is the first stop.
-  const corners=endStop()?points.slice(1):points
-  checkpoint();setBatching(true)
-  try{
-    corners.forEach((q,i)=>{
-      const end=i===corners.length-1||!endStop()&&i===0
-      placeStop(q,undefined,!end&&!nearStop(q),false)
-    })
-  }finally{setBatching(false)}
-  setNextBend(false)
 }
 export function insertBend(q:XY,t?:Target,dest?:XY){
   const seg=segmentAt(q,bendRoute||(t?.kind==='route'?t.id:undefined))

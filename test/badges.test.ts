@@ -120,17 +120,3 @@ test('Route view artwork draws the end badge in every style without repeated att
     }
   }
 })
-test('the metro city demo is a valid project whose every route draws with a badge',async()=>{
-  const {metroDemo}=await import('../src/metroDemo.ts')
-  const p=metroDemo()
-  assert.ok(isProject(JSON.parse(JSON.stringify(p))))
-  assert.equal(p.routes.length,10)
-  assert.ok(p.routes.some(r=>r.loop)&&p.routes.some(r=>r.skipped?.length)&&p.transfers?.length===1)
-  // Shared stations are one stop, and no two stops sit on the same point.
-  assert.equal(new Set(p.stops.map(s=>s.x+','+s.y)).size,p.stops.length)
-  const d=layout(p,settings)
-  assert.equal(d.routes.length,10)
-  const badges=place(p,{scale:1})
-  for(const r of p.routes)assert.ok(badges.some(b=>b.r.id===r.id),`${r.name} has no badge`)
-  assert.equal(layout(p,{...settings,serviceDay:'Sunday'}).routes.length,9)
-})
