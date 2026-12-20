@@ -398,7 +398,7 @@ test('mountains: drawn areas fill with peaks and Rohan raises ranges on open gro
   assert.ok(presets.Mountains.area&&isProject({...p,features:[m]}))
 })
 
-test('Grand Tour: track splits into whole car spaces clear of stations, with tunnels and ferries',async()=>{
+test('Wien: track splits into whole car spaces clear of stations, with tunnels and ferries',async()=>{
   const {carLayout,routePoints,tickets,furniture,furnitureInfo,furnitureMargin,hill}=await import('../src/bespoke.ts')
   const a=pt(0,0),b=pt(200,0),c=pt(400,0)
   const {cars}=carLayout([a,b,c],0,11,{stops:[{at:a,clear:12},{at:b,clear:12},{at:c,clear:12}]})
@@ -427,7 +427,7 @@ test('Grand Tour: track splits into whole car spaces clear of stations, with tun
   assert.ok(/and \d+ more line/.test(crowded))
   assert.ok(hill(0,0,10,10,1,{ink:'#000000',paper:'#ffffff',shade:0,line:1}).includes('<path'))
 })
-test('Grand Tour: stations sit on ribbons and the car track carries its spaces for vehicles',async()=>{
+test('Wien: stations sit on ribbons and the car track carries its spaces for vehicles',async()=>{
   Object.assign(globalThis,{FONT_DATA:'',EXTRA_FONTS:{}})
   const {artwork}=await import('../src/render.ts')
   const p=sample();p.style='grandtour'
@@ -437,7 +437,7 @@ test('Grand Tour: stations sit on ribbons and the car track carries its spaces f
   assert.ok((art.match(/<rect x="[^"]+" y="[^"]+" width="[^"]+" height="[^"]+" rx="1.5" fill="#f7eed6"/g)||[]).length>=p.stops.filter(s=>!s.bend&&!s.hidden).length*.8)
   assert.ok(!art.includes('NaN'))
 })
-test('Circuit Board: traces bevel their corners, parts keep to open ground and the board carries a title block',async()=>{
+test('Flux: traces bevel their corners, parts keep to open ground and the board carries a title block',async()=>{
   const {chamfer,components,openGround,furniture,furnitureInfo,furnitureMargin,badgeShape}=await import('../src/bespoke.ts')
   const bent=chamfer([pt(0,0),pt(100,0),pt(100,100)],18)
   assert.deepEqual(bent.map(q=>[Math.round(q.x),Math.round(q.y)]),[[0,0],[82,0],[100,18],[100,100]])
@@ -471,7 +471,7 @@ test('Fixed styles: rendered artwork never repeats an attribute on one element',
     }
   }
 })
-test('Parchment knight lands on each station in turn and never moves backward',async()=>{
+test('Vellum knight lands on each station in turn and never moves backward',async()=>{
   Object.assign(globalThis,{window:{matchMedia:()=>({matches:false})}})
   const {landings,hopAt}=await import('../src/vehicles.ts')
   const part=[{path:{getPointAtLength:(d:number)=>pt(d,0)},len:300}]
@@ -508,7 +508,7 @@ test('Rohan landmarks: a dark tower in the east and a white city in the west, wi
   assert.ok(!darkTower(0,0,80,3,s,'#ff0000').includes('NaN')&&!whiteCity(0,0,30,3,s,'#ff0000').includes('NaN'))
   assert.ok(theme.bespoke!.furniture!.includes('landmarks'))
 })
-test('Bauhaus side title stays small on a phone-width editor screen but keeps its poster size elsewhere',async()=>{
+test('Dessau side title stays small on a phone-width editor screen but keeps its poster size elsewhere',async()=>{
   const {furniture,furnitureInfo}=await import('../src/bespoke.ts')
   const p=sample();p.style='bauhaus'
   const theme=themeFor(p),font=(svg:string)=>Number(/font-size="([\d.]+)" font-weight="700"/.exec(svg)![1])

@@ -649,7 +649,7 @@ svg.adjustStreet #art,svg.adjustStreet #terrain,svg.adjustStreet #insets,svg.adj
 .setting small{margin-left:auto;font-size:var(--fs-sm);font-weight:var(--fw-medium);color:var(--muted)}
 .setting small+.switch{margin-left:var(--sp-8)}
 .switch:disabled{opacity:.45;cursor:not-allowed}
-/* Fixed styles: ambient motion, station hover glow and the Cyberpunk label glitch. Editor only. */
+/* Fixed styles: ambient motion, station hover glow and the Chiba label glitch. Editor only. */
 #ambient{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 /* Only where something can hover: on a touch screen a tap leaves :hover behind, which would leave these on. */
 @media(hover:hover){
@@ -663,11 +663,11 @@ svg.adjustStreet #art,svg.adjustStreet #terrain,svg.adjustStreet #insets,svg.adj
   75%{filter:drop-shadow(-2px 0 var(--neon-pink)) drop-shadow(4px 0 var(--neon-cyan));opacity:.7}
 }
 @media (prefers-reduced-motion:reduce){#canvas[data-style=cyberpunk] .label:hover{animation:none;filter:drop-shadow(2px 0 var(--neon-pink)) drop-shadow(-2px 0 var(--neon-cyan))}}
-/* Grand Tour: a hovered line lifts off the board like picked-up car pieces, and the rest of the board fades back. */
+/* Wien: a hovered line lifts off the board like picked-up car pieces, and the rest of the board fades back. */
 #canvas[data-style=grandtour][data-tool=pointer] [data-kind=route]{transition:transform var(--dur-fast),filter var(--dur-fast),opacity var(--dur-fast)}
 #canvas[data-style=grandtour][data-tool=pointer] [data-kind=route]:hover{transform:translate(-1px,-2.5px);filter:drop-shadow(2px 4px 2px var(--board-shadow))}
 #canvas[data-style=grandtour][data-tool=pointer] #art:has([data-kind=route]:hover) [data-kind=route]:not(:hover){opacity:.45}
-/* Circuit Board: a hovered trace glows as if carrying current. */
+/* Flux: a hovered trace glows as if carrying current. */
 #canvas[data-style=circuit][data-tool=pointer] [data-kind=route]:hover{filter:brightness(1.25) drop-shadow(0 0 3px var(--hover)) drop-shadow(0 0 8px var(--hover))}
 }
 .styles .season{display:inline-block;margin-left:var(--sp-6);padding:1px var(--sp-6);border-radius:var(--r-sm);background:var(--info-soft);color:var(--info);font-size:var(--fs-xs);font-weight:var(--fw-semibold);vertical-align:1px}

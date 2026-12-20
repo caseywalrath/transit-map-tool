@@ -18,6 +18,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Interface colors, type, spacing, radii, shadows, motion and z-index values now come from design tokens in `styles.css`; dark mode remaps the tokens.
 - Screen-width breakpoints used from TypeScript live in `src/breakpoints.ts`.
 - Editor overlays take the accent color from the stylesheet, so they follow dark mode.
+- Fixed map styles have allusive names, like the standard styles: Vellum (was Parchment), Chiba (Cyberpunk), Corbusier (Blueprint), Miyamoto (8-bit), Dessau (Bauhaus), Moderne (Midnight Express), Doodle (Sketchbook), Solstice (Winter), Hallows (Halloween), Hanami (Cherry Blossom), Wien (Grand Tour) and Flux (Circuit Board). Rohan keeps its name. Saved projects are unaffected, since they store each style by key.
 - The long architecture overview is now a short structure guide; behavior is documented by area in `docs/behavior/`, and screenshots moved to `docs/images/`.
 - Device preferences (sheet height, export choices, the gesture hint) are stored under a `transit-map-pref:` prefix; values saved under the old bare keys move over once.
 - The editor code in `src/app.ts` is split into modules by area (state, sheet, camera, header bar, menus, projects, drawing, editors, panels, multi-select, input and actions); behavior is unchanged.

@@ -496,7 +496,7 @@ export function tickets(p:Project):Ticket[]{
     return [{from:cities[0].name,to:cities.at(-1)!.name,name:r.name,color:lineColor(p,r),cities:cities.length,cars,points}]
   })
 }
-// The 8-bit score gives points for every station and line on the map.
+// The Miyamoto score gives points for every station and line on the map.
 export const furnitureInfo=(p:Project,exported:boolean):FurnitureInfo=>
   ({title:p.name,stamp:p.stamp,score:p.stops.filter(s=>!s.bend).length*100+p.routes.length*1000,lines:p.routes.length,exported,
     tickets:themeFor(p).bespoke?.furniture?.includes('tickets')?tickets(p):undefined})
@@ -599,7 +599,7 @@ export function furniture(t:MapTheme,box:Box,u:number,info:FurnitureInfo,layer:'
       <text x="${fixed(x+w-u*2.4)}" y="${fixed(row)}" text-anchor="end" fill="#f83800">WORLD</text><text x="${fixed(x+w-u*2.4)}" y="${fixed(row+size)}" text-anchor="end">1-${Math.max(1,info.lines)}</text></g>`
   }
   if(has('start')&&info.exported){
-    // An exported 8-bit map is a title screen.
+    // An exported Miyamoto map is a title screen.
     const size=Math.min(u*3.4,w*.8/Math.max(4,info.title.length*.5))
     out+=`<g pointer-events="none" ${font} text-anchor="middle" style="text-transform:uppercase">
       <text x="${fixed(cx+u*.2)}" y="${fixed(y+u*9.6+u*.2)}" font-size="${fixed(size)}" fill="#f83800">${title}</text>

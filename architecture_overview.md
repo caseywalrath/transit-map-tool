@@ -27,7 +27,7 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `src/vehicles.ts` | Route-colored circles and each fixed style's own vehicle, departure scheduling and motion along the rendered tracks |
 | `src/flourish.ts` | Editor-only animations laid over a redraw: new stops drop in and lines draw themselves along new stretches |
 | `src/whimsy.ts` | Names for new stops and routes, and the wording of failure messages |
-| `src/ambient.ts` | Editor-only ambient motion for fixed styles on a canvas over the map, style-switch transitions and the 8-bit label typewriter |
+| `src/ambient.ts` | Editor-only ambient motion for fixed styles on a canvas over the map, style-switch transitions and the Miyamoto label typewriter |
 | `src/ui.ts` | Header, tool buttons, controls, icons, route list, sidebar editors, route previews and shortcuts |
 | `src/contextMenu.ts` | Right-click menus for the map, routes, stops, zones, labels, basemap features and drawing in progress |
 | `src/app.ts` | Entry point: binds the late calls in `src/hooks.ts`, renders the sidebar list, header and map (`render`, `draw`), installs the modules' listeners in a fixed order and starts up |
