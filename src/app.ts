@@ -174,9 +174,9 @@ function resetPanel(){
 type BarState={key:string,label:string,body:string,id?:string,accent?:string}
 let barKey=''
 // With settings tucked away in a drawer, the selection's name opens them.
-const chip=(lead:string,name:string,sub='',settings=false)=>{
-  const inner=`${lead}<strong>${esc(name)}</strong>${sub?`<small>${sub}</small>`:''}`
-  return settings?`<button type="button" class="chip" data-act="open-settings" aria-label="${esc(name)} settings">${inner}</button>`:`<span class="chip">${inner}</span>`
+const chip=(lead:string,name:string,sub='',settings=false,cls='')=>{
+  const inner=`${lead}<strong>${esc(name)}</strong>${sub?`<small>${sub}</small>`:''}`,c='chip'+(cls?' '+cls:'')
+  return settings?`<button type="button" class="${c}" data-act="open-settings" aria-label="${esc(name)} settings">${inner}</button>`:`<span class="${c}" aria-label="${esc(name)}">${inner}</span>`
 }
 const dot=(color:string)=>`<span class="chipDot" style="background:${color}"></span>`
 const swatch=(color:string)=>`<span class="chipZone" style="--c:${color}"></span>`
@@ -227,7 +227,7 @@ function barState():BarState{
     const id=o.obj.id,open=editor?.id===id&&(!narrow()||drawn()),tap=!open&&narrow()
     if(o.type==='route'){
       const r=o.obj,color=lineColor(p,r)
-      return {key:'route:'+id,id,label:'Route actions',accent:color,body:chip(badge({...r,color}),r.name,'',tap)+sep+
+      return {key:'route:'+id,id,label:'Route actions',accent:color,body:chip(badge({...r,color}),r.name,'',tap,'routeChip')+sep+
         (open?'':action('route-edit','edit','Settings'))+
         action('extend','extend',r.stops.length?'Extend':'Draw route')+action('tool-stop','stop','Add stop')+
         action('bend-route','bend','Bend',{extra:r.stops.length<2?'disabled':''})+sep+
@@ -285,7 +285,7 @@ function renderHeader(undoable:boolean,redoable:boolean){
   const swap=b.key!==barKey
   barKey=b.key
   $('header').innerHTML=header(p,undoable,redoable,persistent,
-    `<div id="bar" class="bar${b.accent?' tinted':''}${b.key==='idle'?' tools':''}" role="toolbar" aria-label="${esc(b.label)}" ${b.id?`data-id="${b.id}"`:''} ${b.accent?`style="--accent:${b.accent}"`:''}>${b.body}</div>`)
+    `<div id="bar" class="bar${b.accent?' tinted':''}${b.key==='idle'?' tools':b.key.startsWith('route:')?' route':''}" role="toolbar" aria-label="${esc(b.label)}" ${b.id?`data-id="${b.id}"`:''} ${b.accent?`style="--accent:${b.accent}"`:''}>${b.body}</div>`)
   const bar=$('bar')
   if(swap){
     ;[...bar.children].forEach((c,i)=>(c as HTMLElement).style.setProperty('--i',String(i)))
