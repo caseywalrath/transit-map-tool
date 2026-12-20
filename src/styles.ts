@@ -57,8 +57,6 @@ export type Bespoke={
   accent?:string, forest?:boolean, hatch?:boolean|'light', stipple?:boolean,
   // regions letters zone names in the accent color, widely spaced, in regionFont when given.
   regions?:boolean, regionFont?:Font,
-  // ribbons sets station names on small swallowtail banners.
-  ribbons?:boolean,
   // pour fills parks with a cross-hatched copper pour.
   pour?:boolean,
   // hills draws mountains, drawn or raised as ranges, as rounded hummocks instead of peaks.
@@ -134,12 +132,12 @@ export const themes:Record<string,Theme>={
       water:'#fdfcf8',park:'#fdfcf8',ornament:'rule',accent:'#b3261e',forest:true,hatch:true,pencil:true,regions:true,
       vehicle:'ring',furniture:['title','ranges','landmarks'],hover:'#b3261e',transition:'scroll'}},
   // A railway board game of around 1900: routes as rows of train-car spaces between city dots,
-  // names on ribbons, a destination-ticket legend and car pieces that lay the track.
-  grandtour:{name:'Wien',font:'Marcellus',ink:'#2b241e',width:11,radius:28,badge:3,stop:'city',weight:400,
+  // names in semibold, a destination-ticket legend and car pieces that lay the track.
+  grandtour:{name:'Wien',font:'Marcellus',ink:'#2b241e',width:11,radius:28,badge:3,stop:'city',weight:600,
     palette:['#c8392e','#2f6aad','#3f8a4a','#e9bb2c','#7b4fa0','#f4efe2','#c4609a','#e07a2c','#2b2723','#9a948a','#8a5a34','#5a4a3c'],
     bespoke:{paper:'#efe2c4',dark:false,texture:'grain',grain:.2,vignette:'#b08a52',line:'cars',badge:'car',fill:'#f7eed6',
       water:'#a7beb5',park:'#dcdbb0',ornament:'board',accent:'#9b3a2e',hatch:'light',stipple:true,hills:true,
-      regions:true,regionFont:'Marcellus SC',ribbons:true,vehicle:'pieces',furniture:['tickets','ranges'],hover:'#9b3a2e',transition:'rails'}},
+      regions:true,regionFont:'Marcellus SC',vehicle:'pieces',furniture:['tickets','ranges'],hover:'#9b3a2e',transition:'rails'}},
   // A printed circuit board: routes as copper traces with 45° corners on green solder mask, plated vias
   // and gold pads for stations, chip badges, silkscreen lettering and parts on open ground.
   circuit:{name:'Flux',font:'Share Tech Mono',ink:'#eef3e6',width:6,radius:18,badge:0,stop:'via',weight:400,

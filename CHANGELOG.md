@@ -26,6 +26,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- Wien sets station names in semibold without the swallowtail ribbons behind them.
+
 - Undo and redo on a narrow screen leave a lowered sheet or closed drawer as it was instead of opening it.
 - On a phone the peek bar drops its chevron and a tap no longer raises the sheet; swipe it up instead. Enter or Space on its handle still opens it.
 - A finger must move 10 px before it drags an item, up from 4 px, so a wobbly tap on a selected stop no longer nudges it. Pans still start at 4 px.

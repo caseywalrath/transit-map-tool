@@ -352,11 +352,8 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
     // Corbusier labels hang from leader lines; Rohan labels open with an illuminated capital.
     if(theme.bespoke?.leaders&&!d.straight&&length(delta)>16)labels+=leader(s,delta,theme)
     const name=theme.bespoke?.initials&&s.name?`<tspan font-size="1.45em" fill="${theme.bespoke.accent||theme.ink}">${esc(s.name.slice(0,1))}</tspan>${esc(s.name.slice(1))}`:esc(s.name)
-    const ribbon=theme.bespoke?.ribbons,push=ribbon?(s.size||(multi?15:14))*.75*(anchor==='start'?1:anchor==='end'?-1:0):0
-    // A banner reaches back past the start of its name, so the name steps out to keep it off the station.
-    const place=`transform="${at(plus(plus(s,delta),pt(h?0:push,0)))}${h?' rotate(-42)':''}"`
-    if(ribbon)labels+=`<g ${data('label',s.id)} ${place}>${banner(s,theme,multi?15:14,anchor)}</g>`
-    labels+=`<text class="label" ${data('label',s.id)} ${place} dy=".34em" text-anchor="${anchor}" fill="${!ribbon&&multi&&theme.bespoke?.accent||theme.ink}" ${typeface(s,theme,multi?15:14,multi?780:theme.weight)} ${ribbon?'':`stroke="${theme.paper}" stroke-opacity=".86" stroke-width="3" stroke-linejoin="round" paint-order="stroke"`}>${name}</text>`
+    const place=`transform="${at(plus(s,delta))}${h?' rotate(-42)':''}"`
+    labels+=`<text class="label" ${data('label',s.id)} ${place} dy=".34em" text-anchor="${anchor}" fill="${multi&&theme.bespoke?.accent||theme.ink}" ${typeface(s,theme,multi?15:14,multi?780:theme.weight)} stroke="${theme.paper}" stroke-opacity=".86" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${name}</text>`
     if(!d.single&&p.codes&&d.passes.has(s.id)&&!hidden('badges',s)&&!hidden('badges',plus(s,delta)))service+=serviceCodes(s,d,served,plus(s,delta),anchor)
   }
   const key=!d.single&&p.legend?.on?legend(p,d,theme,linked.size>0,v):''
@@ -367,14 +364,6 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
     labels:layer('labels',labels),service:layer('labels',service),badges:layer('labels',codes),
     overlay:layer('labels',dimension+key)+handles
   }
-}
-// A cream swallowtail banner behind a station name, sized from the name's length.
-function banner(s:Stop,t:Theme,size:number,anchor:string){
-  const own=!s.font||s.font===t.font,k=(s.size||size)*(own&&t.bespoke?.textScale||1)
-  const w=s.name.length*k*.52+k*1.1,h=k*1.5,x0=anchor==='end'?-w+k*.55:anchor==='middle'?-w/2:-k*.55,x1=x0+w,y0=-h/2,y1=h/2
-  const tail=(e:number,dir:number)=>`M${e-dir*3} ${y0+2.5}H${e+dir*(k*.85)}L${e+dir*k*.45} ${(y0+y1)/2+1.5}L${e+dir*(k*.85)} ${y1+2.5}H${e-dir*3}Z`
-  const fill=t.bespoke?.fill||t.paper,line=`stroke="${t.ink}" stroke-width=".9" stroke-linejoin="round"`
-  return `<path d="${tail(x0,-1)}${tail(x1,1)}" fill="${mix(fill,t.ink,.12)}" ${line}/><rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="${fill}" ${line}/>`
 }
 // A thin leader from the label back to its station, ending in an arrowhead.
 function leader(s:XY,delta:XY,theme:Theme){

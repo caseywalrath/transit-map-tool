@@ -428,14 +428,15 @@ test('Wien: track splits into whole car spaces clear of stations, with tunnels a
   assert.ok(/and \d+ more line/.test(crowded))
   assert.ok(hill(0,0,10,10,1,{ink:'#000000',paper:'#ffffff',shade:0,line:1}).includes('<path'))
 })
-test('Wien: stations sit on ribbons and the car track carries its spaces for vehicles',async()=>{
+test('Wien: station names are semibold with no ribbons, and the car track carries its spaces for vehicles',async()=>{
   Object.assign(globalThis,{FONT_DATA:'',EXTRA_FONTS:{}})
   const {artwork}=await import('../src/render.ts')
   const p=sample();p.style='grandtour'
   const art=artwork(p,settings,layout(p,settings))
   const spaces=[...art.matchAll(/data-cars="([^"]*)"/g)].map(m=>m[1])
   assert.ok(spaces.length>=p.routes.length&&spaces.every(s=>/^[\d.]+,[\d.]+( [\d.]+,[\d.]+)*$/.test(s)))
-  assert.ok((art.match(/<rect x="[^"]+" y="[^"]+" width="[^"]+" height="[^"]+" rx="1.5" fill="#f7eed6"/g)||[]).length>=p.stops.filter(s=>!s.bend&&!s.hidden).length*.8)
+  assert.ok(!/<rect x="[^"]+" y="[^"]+" width="[^"]+" height="[^"]+" rx="1.5" fill="#f7eed6"/.test(art))
+  assert.ok(/class="label"[^>]*font-weight="600"/.test(art))
   assert.ok(!art.includes('NaN'))
 })
 test('Flux: traces bevel their corners, parts keep to open ground and the board carries a title block',async()=>{
