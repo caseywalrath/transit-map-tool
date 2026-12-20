@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- On a phone, Map style and Customize style open as panels of their own instead of expanding in place.
 - On a phone a project opens zoomed in closer than on a larger screen, so its names are legible; Fit shows the whole map.
 - On a phone, swipe an open panel to the right to go back. The browser's Back, including Android's Back gesture and Safari's edge swipe, now closes the open panel instead of leaving the page.
 - The project menu's demo item is now named Harbor City and opens the Harbor City sample; the Shared routes demo is removed from the menu.
@@ -33,6 +34,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- On a touch screen, tapping a button or menu item no longer flashes gray before it acts: the browser's tap highlight is off and hover highlights apply only where a pointer can hover.
 - Route badge and marker text stays readable on light route colors: white while it keeps at least 3:1 contrast (the WCAG minimum for bold text), dark otherwise. Amber, green and cyan badges now take dark text on the map, in exports and in the interface.
 - A click in the sidebar in the first moments after the page loads is no longer ignored.
 
