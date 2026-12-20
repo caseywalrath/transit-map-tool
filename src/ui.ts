@@ -214,7 +214,7 @@ export function styleCards(p:Project,network=false,vehicles=false){
    ${network?`<div class="setting">${icon('legend')}Legend${toggle('legend','Legend',!!p.legend?.on)}</div>`:''}
    <div class="setting">${icon('Bus')}Animated vehicles${toggle('vehicles','Animated vehicles',vehicles)}</div>
    <hr><div class="fieldlabel">Appearance</div>`
-  const badges=slider('Badge size','badgeScale',p.badgeScale??100,150,60)+slider('Mid-route badge density','badgeDensity',p.badgeDensity??0,5,0,'')
+  const badges=slider('Badge size','badgeScale',p.badgeScale??100,150,60)
   const modeButton=`<button type="button" class="mode-nav" data-act="mode-styles">${icon('layers',17)}Style by mode${icon('right',16)}</button>`
   const stamp=style.bespoke?.furniture?.includes('stamp')?`<label>Stamp<select name="stamp">${[['','None'],['draft','Draft'],['approved','Approved']].map(([v,n])=>`<option value="${v}" ${(p.stamp||'')===v?'selected':''}>${n}</option>`).join('')}</select></label>`:''
   const controls=fixed?`<div class="fixedStyle">${stamp}${badges}</div>${modeButton}`:

@@ -1,4 +1,4 @@
-import {corridors,pointKey,type Band,type Segment} from './corridors.ts'
+import {corridors,pointKey,type Segment} from './corridors.ts'
 import {lineColor,modeStyle,themeFor} from './styles.ts'
 import {runsOn,serves,pt,plus,minus,scale,unit,length,clamp,anchorFor,type XY,type Route,type Stop,type Project,type Settings} from './model.ts'
 export const coord=(p:XY)=>p.x+','+p.y
@@ -93,59 +93,16 @@ export function layout(p:Project,v:Settings){
     const attached=new Set(p.routes.flatMap(r=>r.stops))
     for(const s of p.stops)if(!attached.has(s.id)&&!s.bend)stops.set(s.id,s)
   }
-  const badges=badgeLayout(stops,p.codes?routes:[],straight,bands,(p.badgeScale??100)/100)
   for(const [id,s] of stops){
     const band=bands.get(pointKey(s))
     if(band&&band.ids.some(rid=>!service.get(id)?.has(rid)))passes.add(id)
   }
-  if(!straight&&p.labels)autoLabels(stops,tracks,badges.boxes)
+  if(!straight&&p.labels)autoLabels(stops,tracks,[])
   const colors=new Map(routes.map(r=>[r.id,lineColor(p,r)]))
-  return {routes,colors,styles,stops,counts,tracks,runs,bands,service,segments,single,straight,offsets:badges.offsets,sizes:badges.sizes,passes}
+  return {routes,colors,styles,stops,counts,tracks,runs,bands,service,segments,single,straight,passes}
 }
 type Rect={x:number,y:number,w:number,h:number}
 export const badgeWidth=(r:Route)=>Math.max(26,12+r.code.length*9)
-function badgeLayout(stops:Map<string,Stop>,routes:Route[],straight:boolean,bands:Map<string,Band>,size:number){
-  type End={r:Route,end:number,a:XY,pos:XY}
-  const boxes:Rect[]=[],offsets=new Map<string,XY[]>(),sizes=new Map<string,number>()
-  const groups=new Map<string,End[]>()
-  for(const r of routes){
-    if(r.hideCode)continue
-    offsets.set(r.id,[pt(),pt()])
-    for(const end of [0,1]){
-      const a=stops.get(end?r.stops.at(-1)!:r.stops[0])
-      const b=stops.get(end?r.stops.at(-2)!:r.stops[1])
-      if(!a||end&&(a.id===r.stops[0]||isLoop(r)))continue
-      const delta=r.badges[end]
-      const offset=!straight&&length(delta)?delta:b?scale(unit(minus(a,b)),36*Math.max(1,size)):pt(-34,0)
-      const pos=plus(a,offset),key=pointKey(a)+'/'+pointKey(pos)
-      if(!groups.has(key))groups.set(key,[])
-      groups.get(key)!.push({r,end,a,pos})
-    }
-  }
-  for(const group of groups.values()){
-    const {a,pos}=group[0],band=bands.get(pointKey(a))
-    const side=Math.abs(pos.x-a.x)>=Math.abs(pos.y-a.y)
-    const factor=size*(group.length===1?1:group.length>3?.74:.86)
-    const width=Math.max(...group.map(k=>badgeWidth(k.r)))*factor+3,height=26*factor+3
-    if(band)group.sort((u,v)=>(band.ids.indexOf(u.r.id)-band.ids.indexOf(v.r.id))*(side?1:-Math.sign(band.axis.y)))
-    const rows=Math.min(6,group.length)
-    group.forEach(({r,end},i)=>{
-      const row=(i%rows)-(Math.min(rows,group.length-Math.floor(i/rows)*rows)-1)/2
-      const col=Math.floor(i/rows)
-      const start=plus(pos,side?pt(Math.sign(pos.x-a.x)*col*width,row*height):pt(row*width,Math.sign(pos.y-a.y)*col*height))
-      const w=badgeWidth(r)*factor,h=26*factor
-      let at=start
-      for(let n=1;n<routes.length*4&&boxes.some(q=>Math.abs(q.x+q.w/2-at.x)<(q.w+w)/2+1&&Math.abs(q.y+q.h/2-at.y)<(q.h+h)/2+1);n++){
-        const step=(n%2?1:-1)*Math.ceil(n/2)
-        at=plus(start,side?pt(0,step*height):pt(step*width,0))
-      }
-      sizes.set(r.id+':'+end,factor)
-      offsets.get(r.id)![end]=minus(at,a)
-      boxes.push({x:at.x-w/2,y:at.y-h/2,w,h})
-    })
-  }
-  return {boxes,offsets,sizes}
-}
 // Score candidate label bounds against tracks, stops and labels already placed.
 function autoLabels(stops:Map<string,Stop>,tracks:Map<string,XY[]>,taken:Rect[]){
   if(stops.size>350)return
@@ -156,7 +113,7 @@ function autoLabels(stops:Map<string,Stop>,tracks:Map<string,XY[]>,taken:Rect[])
     const h=(s.size||14)+4,w=s.name.length*(s.size||14)*.55+6
     return {x:s.x+delta.x-(anchor==='middle'?w/2:anchor==='end'?w:0),y:s.y+delta.y-h/2,w,h}
   }
-  // Move a default label out of a stack of terminal codes. Keep manual anchors.
+  // Move a default label out of anything already taken. Keep manual anchors.
   for(const [id,s] of stops){
     if(s.bend||s.anchor||s.auto||s.hidden)continue
     const b=box(s,s.label)

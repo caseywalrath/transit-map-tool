@@ -35,14 +35,13 @@ test('straighten keeps shared stops and drops redundant bends',()=>{
   assert.equal(p.stops.length,3)
   assert.deepEqual([p.stops[2].x,p.stops[2].y],[264,120])
 })
-test('a loop closes back to its first stop with one badge',()=>{
+test('a loop closes back to its first stop',()=>{
   const {p,r}=line([[0,0],[240,0],[240,240]])
   r.loop=true
   const d=layout(p,settings)
   const track=d.tracks.get(r.id)!
   assert.ok(length({x:track[0].x-track.at(-1)!.x,y:track[0].y-track.at(-1)!.y})<1e-9)
   assert.equal(d.segments.get(r.id)!.at(-1)!.index,3)
-  assert.equal(length(d.offsets.get(r.id)![1]),0)
   assert.ok(isProject(JSON.parse(JSON.stringify(p))))
   const strip=layout(p,{...settings,view:'route',routeId:r.id,layout:'horizontal'})
   assert.equal(strip.stops.size,4)

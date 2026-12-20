@@ -15,4 +15,15 @@
 
 The editor stores projects in browser local storage under `transit-map-v1:<id>`. The current project ID uses `transit-current-v1`. Undo keeps up to 80 snapshots in memory. Browser storage can be specific to the file location or web origin. Download a project JSON file to back it up or move it between devices.
 
+Route badges sit on their own lines and are placed automatically each time the map draws (`placeBadges` in `src/badges.ts`); there are no badges at the ends of lines and no badge positions to drag. Placement works like this:
+
+- Candidate slots lie along each straight stretch of a line, clear of its corners and ends, at points on a lattice fixed to the map. A stretch too short for a lattice point offers its middle.
+- Stops and stop labels are never covered. Zone labels, landmarks and notes, the legend, inset frames and other routes' crossing lines are avoided while there is room.
+- Every route that can be seen gets at least one badge, starting with the routes that have the fewest free slots, near the middle of the line. More follow wherever the gap since a route's last badge exceeds about 240 screen pixels (and at least six badge widths), so zooming in adds badges and zooming out thins them.
+- Panning reveals or hides badges without moving them, because the slots are fixed to the map and coarse lattice points are tried before finer ones. In the editor a route on screen without a badge takes one in view, in a crowded spot if no clear one is left. Badges are placed again after a pan or zoom comes to rest.
+- Routes running together on a shared corridor stack their badges at one slot, across the corridor in lane order.
+- A full export places badges for the whole map at its own size; exporting the current view keeps the badges seen on screen. Insets place badges for the closest inset's zoom. In Route view, badges go around connection labels.
+
+The Route badges switch under Map options → Display hides them for the whole map, and Show badges on map in Route settings or the route's context menu hides them for one route. Badge size under Customize style scales them.
+
 Route badges, landmark markers and color swatches draw their text in white while white keeps at least 3:1 contrast with the color (the WCAG minimum for bold text), and in dark ink otherwise (`textColor` in `src/model.ts`). Amber, green and cyan routes take dark text; reds, blues, violets and dark colors keep white.

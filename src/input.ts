@@ -5,7 +5,6 @@ import {poke} from './vehicles.ts'
 import {pt,scale,plus,minus,mean,length,clamp,anchorFor,type Note,type XY,type Inset} from './model.ts'
 import {snap} from './geometry.ts'
 import {resizeInset,resizeInsetSource,zoomInset} from './insets.ts'
-import {badgeOffset} from './render.ts'
 import {tools} from './ui.ts'
 import {delay} from './whimsy.ts'
 import {narrow} from './breakpoints.ts'
@@ -84,7 +83,6 @@ function dragPoint(t:Target):XY|undefined{
   if(kind==='note')return p.notes.find(n=>n.id===id)
   if(kind==='vertex')return chosenZone(id)?.points[i]
   if(kind==='zoneLabel')return chosenZone(id)?.label
-  if(kind==='badge')return badgeOffset(route(id)!,i,d)
   if(kind==='legend')return p.legend
 }
 function moveAlong(f:Feature,q:XY){
@@ -252,7 +250,6 @@ export function installInput(){
       else if(f&&t.kind==='corner')f.points[t.i]=f.snap?snap(dest,p.grid):dest
       else if(f&&t.kind==='geoLabel'&&f.follow)moveAlong(f,q)
       else if(t.kind==='size')resizeLabel(t,minus(q,drag.start))
-      else if(t.kind==='badge')route(t.id)!.badges[t.i]=loc
       else if(t.kind==='label'){
         const s=stop(t.id)!
         s.anchor??=anchorFor(drag.original)
@@ -338,12 +335,11 @@ export function installInput(){
         break
       }
       case 'text':
-        if(t&&['label','stop','note','badge','zoneLabel'].includes(t.kind))edit(t.id)
+        if(t&&['label','stop','note','zoneLabel'].includes(t.kind))edit(t.id)
         else editNote(gridPoint(q))
         break
       case 'erase':
         if(t?.kind==='label'){checkpoint();stop(t.id)!.hidden=true;changed()}
-        else if(t?.kind==='badge'){checkpoint();route(t.id)!.hideCode=true;changed()}
         else if(t)remove(t.id)
         break
       case 'line':case 'stop':hushed(()=>placeStop(q,t,nextBend||bendKey(e),e.shiftKey));break

@@ -4,7 +4,8 @@ import {Plane,Hospital,GraduationCap,Landmark,Trees,Trophy,Ship,SquareParking,Sh
 import {lineColor,themeFor,fonts,mix,dashArray,modeStyle,fillOf,type Landmark as SymbolName,type MapTheme as Theme} from './styles.ts'
 import {normal,laneOffset,pointKey,type Band} from './corridors.ts'
 import {runsOn,type Lettering,type Note,type Stop,type XY,type Project,type Settings,type Route,pt,plus,minus,mean,scale,length,unit,textColor,clamp,anchorFor} from './model.ts'
-import {type Drawing,badgeWidth,rounded,coord,world,isLoop} from './geometry.ts'
+import {type Drawing,badgeWidth,rounded,coord,world} from './geometry.ts'
+import {placeBadges,type BadgeView,type Rect} from './badges.ts'
 import {routeInk,shapedStop,shapedInterchange,squareEnds,badgeShape,dimensionLine,decoFrame,cityMark,chipPad,inside,type CarContext} from './bespoke.ts'
 import {accent} from './tokens.ts'
 declare const FONT_DATA:string
@@ -48,7 +49,6 @@ export function sign(symbol:SymbolName,size:number){
   const children=signs[symbol][2]!.map(([tag,attrs])=>'<'+tag+' '+Object.entries(attrs).map(([key,v])=>key+'="'+v+'"').join(' ')+'/>').join('')
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" x="${-size/2}" y="${-size/2}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${children}</svg>`
 }
-export function badgeOffset(r:Route,i:number,d:Drawing){return d.offsets.get(r.id)?.[i]||pt(-34,0)}
 function typeface(n:Lettering,style:Theme,size:number,weight:number){
   const b=style.bespoke,font=n.font||style.font
   // A fixed style's lettering applies only while the label keeps the style's font.
@@ -209,11 +209,12 @@ function carTerrain(p:Project):CarContext['terrain']{
   })
   return q=>seas.some(ring=>inside(q,ring))||rivers.some(f=>near(q,f.points,f.width/2))?'ferry':hills.some(ring=>inside(q,ring))?'tunnel':undefined
 }
-export function artwork(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:string,edit=false,bends=false,available?:Set<string>){
-  const layers=artworkLayers(p,v,d,sel,flash,edit,bends,available)
+// view says how the map is seen, for placing route badges; without it the whole map is seen at its own size.
+export function artwork(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:string,edit=false,bends=false,available?:Set<string>,view:BadgeView={scale:1}){
+  const layers=artworkLayers(p,v,d,sel,flash,edit,bends,available,view)
   return layers.base+layers.labels+layers.service+layers.badges+layers.overlay
 }
-function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:string,edit=false,bends=false,available?:Set<string>){
+function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:string,edit=false,bends=false,available?:Set<string>,view:BadgeView={scale:1}){
   let zones='',hits='',paths='',stops='',texts='',codes='',handles='',labels='',service=''
   const hidden=hiddenInSource(d.single?undefined:p.insets)
   const theme=themeFor(p)
@@ -221,10 +222,12 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
   const cars=theme.bespoke?.line==='cars',terrain=cars&&!d.single?carTerrain(p):undefined
   const show=(g:'transit'|'labels'|'zones')=>d.single||!p.hidden?.includes(g)
   const layer=(g:'transit'|'labels'|'zones',body:string)=>!show(g)||!body?'':edit&&p.locked?.includes(g)?'<g pointer-events="none">'+body+'</g>':body
+  // Connection labels in a route diagram keep their places; route badges go around them.
+  const taken:Rect[]=[]
   if(d.single&&v.connections){
     const byId=new Map(p.routes.map(r=>[r.id,r]))
     const labels=v.connectionOptions?.get(v.routeId)?.labels
-    const tagged=new Set<string>(),boxes:{x:number,y:number,w:number}[]=[]
+    const tagged=new Set<string>()
     for(const {a,b,id,parallel} of connections(p,v,d,available)){
       const r=byId.get(id)!
       paths+=`<path d="M${coord(a)} L${coord(b)}" stroke="${lineColor(p,r)}" stroke-width="6" opacity=".8" stroke-linecap="round"><title>${esc(r.code+' · '+r.name)}</title></path>`
@@ -238,14 +241,13 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
       const start=parallel?mean([a,b]):reverse?a:b
       const gap=Math.max(15,Math.abs(step.x)*w/2+5)*size
       let pos=plus(start,scale(step,gap))
-      for(let attempt=0;attempt<boxes.length*3&&boxes.some(q=>Math.abs(q.x-pos.x)<(q.w+w+6)*size/2&&Math.abs(q.y-pos.y)<29*size);attempt++)
+      for(let attempt=0;attempt<taken.length*3&&taken.some(q=>Math.abs(q.x+q.w/2-pos.x)<(q.w+(w+6)*size)/2&&Math.abs(q.y+q.h/2-pos.y)<29*size);attempt++)
         pos=plus(pos,scale(step,30*size))
-      boxes.push({...pos,w})
+      taken.push({x:pos.x-w*size/2,y:pos.y-13*size,w:w*size,h:26*size})
       paths+=`<path d="M${coord(start)} L${coord(pos)}" stroke="${color}" stroke-width="2"/>`
       codes+=`<g class="connectionLabel" transform="${at(pos)} scale(${size})">${routeBadge(theme,r,p,color,w,26,15,theme.paper)}</g>`
     }
   }
-  const placed:XY[]=[]
   const peers=new Set<string>()
   if(edit&&sel&&colors.has(sel.id))for(const band of d.bands.values()){
     if(band.ids.includes(sel.id))for(const id of band.ids)if(id!==sel.id)peers.add(id)
@@ -276,37 +278,13 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
       ink+=routeInk(theme,run.points,color,run.width,dash,p.routes.indexOf(r),context)
     }
     paths+=`<g ${data('route',r.id)} ${edit&&selected&&!d.single?'class="moveRoute"':''} ${peers.has(r.id)?'opacity=".42"':''} stroke-linecap="round" stroke-linejoin="round" fill="none">${ink}</g>`
-    if(!p.codes||r.hideCode)continue
-    if(p.badgeDensity){
-      const size=(p.badgeScale??100)/100,w=badgeWidth(r),spacing=540/p.badgeDensity
-      let distance=spacing/2
-      for(const run of d.runs.get(r.id)!)for(let i=1;i<run.points.length;i++){
-        const a=run.points[i-1],b=run.points[i],span=length(minus(b,a))
-        const pieces=clamp(Math.round(span/spacing),1,100)
-        for(let piece=0;piece<pieces;piece++){
-        distance+=span/pieces
-        if(distance<spacing*.85||span<(w+20)*size)continue
-        const pos=plus(a,scale(minus(b,a),(piece+.5)/pieces))
-        if(placed.some(q=>length(minus(q,pos))<(w+8)*size))continue
-        let busy=false
-        for(const s of d.stops.values()){
-          if(!s.bend&&(length(minus(s,pos))<w*size/2+15||p.labels&&!s.hidden&&length(minus(plus(s,s.label),pos))<w*size/2+12)){busy=true;break}
-        }
-        if(busy)continue
-        distance=0;placed.push(pos)
-        if(hidden('badges',pos))continue
-        codes+=`<g pointer-events="none" transform="${at(pos)} scale(${size})">${routeBadge(theme,r,p,color,w,26,15,theme.paper)}</g>`
-        }
-      }
+  }
+  if(show('transit')){
+    const size=(p.badgeScale??100)/100
+    for(const {r,pos} of placeBadges(p,v,d,view,taken)){
+      if(hidden('badges',pos))continue
+      codes+=`<g class="routeBadge" pointer-events="none" transform="${at(pos)} scale(${size})">${routeBadge(theme,r,p,colors.get(r.id)!,badgeWidth(r),26,15,theme.paper)}</g>`
     }
-    const ends=[r.stops[0],r.stops.at(-1)]
-    ends.forEach((id,i)=>{
-      if(!id||!d.stops.get(id)||(i===1&&(id===ends[0]||isLoop(r))))return
-      const pos=plus(d.stops.get(id)!,badgeOffset(r,i,d))
-      if(hidden('badges',pos))return
-      const w=badgeWidth(r)
-      codes+=`<g ${data('badge',r.id,i)} transform="${at(pos)} scale(${d.sizes.get(r.id+':'+i)||1})">${routeBadge(theme,r,p,color,w)}</g>`
-    })
   }
   // A walking transfer joins two stations with a hollow bar, and each end
   // becomes an interchange marker.
@@ -442,7 +420,9 @@ export function insetArt(p:Project,v:Settings,d:Drawing,base:string,editing=fals
   if(d.single||!p.insets?.some(i=>i.visible))return ''
   const theme=themeFor(p),key=editing?'liveInset':'exportInset'
   // Each inset reuses the same geometry and selects its own annotation layers.
-  const layers=artworkLayers({...p,insets:undefined,legend:undefined},v,d)
+  // Badges are placed for the closest inset, so each inset shows enough of them.
+  const zoom=Math.max(...p.insets.filter(i=>i.visible).map(i=>i.zoom))
+  const layers=artworkLayers({...p,insets:undefined,legend:undefined},v,d,undefined,undefined,false,false,undefined,{scale:zoom})
   // The overlay holds map-wide marks such as the legend and dimension line, which insets leave out.
   const clean=Object.entries(layers).filter(([name])=>name!=='overlay').map(([name,body])=>
     `<g id="${key}-${name}">${name==='base'?base:''}${body}</g>`).join('').replaceAll('terrain-',key+'-').replace(/ data-(kind|id|i)="[^"]*"/g,'')

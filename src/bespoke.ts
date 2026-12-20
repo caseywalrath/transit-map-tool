@@ -844,9 +844,8 @@ export function openGround(p:Project):Ground[]{
   const at=new Map(p.stops.map(q=>[q.id,q]))
   for(const r of p.routes){
     const q=r.stops.map(id=>at.get(id)).filter(Boolean) as XY[]
+    // Route badges sit on the lines, inside the margin kept around each line.
     for(let i=1;i<q.length;i++)line(q[i-1],q[i],16)
-    // Route badges sit beside the end stations.
-    if(q.length){mark(q[0],58);mark(q.at(-1)!,58)}
   }
   for(const q of p.stops){
     if(q.bend)continue

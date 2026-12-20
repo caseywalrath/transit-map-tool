@@ -17,7 +17,7 @@ import {editor,p,v,multi,camera,terrain,stop,chosenZone,type Target,setSel,setMu
 import {render} from './hooks.ts'
 
 // Multi-select: shift+click toggles an item, shift+drag selects an area.
-const groupKinds=new Set(['stop','label','route','badge','note','zone','zoneLabel','feature','geoLabel'])
+const groupKinds=new Set(['stop','label','route','note','zone','zoneLabel','feature','geoLabel'])
 export function selectable(t:Target){
   if(!groupKinds.has(t.kind))return
   const o=resolve(p,t)

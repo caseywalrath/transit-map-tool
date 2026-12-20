@@ -3,8 +3,8 @@
 // browser's theme color.
 import {minimum} from './features.ts'
 import {lineColor} from './styles.ts'
-import {runsOn,serves,pt,scale,plus,minus,length,unit,countStops,type Route} from './model.ts'
-import {coord,badgeWidth,isLoop} from './geometry.ts'
+import {runsOn,serves,pt,scale,plus,minus,unit,countStops,type Route} from './model.ts'
+import {coord,isLoop} from './geometry.ts'
 import {esc} from './render.ts'
 import {icon,btn,item,sep,badge,header,toolRow,action} from './ui.ts'
 import {resolve} from './contextMenu.ts'
@@ -154,12 +154,7 @@ export function extendHandles(r:Route,enter:boolean){
     const a=d.stops.get(end?ids.at(-1)!:ids[0]),b=d.stops.get(end?ids.at(-2)!:ids[1])
     if(!a)return ''
     const away=b?unit(minus(a,b)):pt(end?1:-1,0)
-    const offset=d.offsets.get(r.id)?.[end]
-    let at=plus(a,scale(away,28))
-    if(offset&&p.codes&&!r.hideCode&&length(offset)){
-      const dir=unit(offset)
-      at=plus(plus(a,offset),scale(dir,Math.abs(dir.x)*badgeWidth(r)/2+Math.abs(dir.y)*13+17))
-    }
+    const at=plus(a,scale(away,28))
     const name=stop(end?ids.at(-1)!:ids[0])?.name||''
     return `<g data-kind="extend" data-id="${r.id}" data-i="${end}" transform="translate(${coord(at)})" role="button" aria-label="Extend from ${esc(name)}"><title>Extend from ${esc(name)}</title>
       <g class="extendHandle${enter?' enter':''}"><circle r="16" fill="transparent"/><circle r="11" fill="${accent}" stroke="white" stroke-width="2.4"/><path d="M-4.6 0H4.6M0 -4.6V4.6" stroke="white" stroke-width="2.2" stroke-linecap="round"/></g></g>`
