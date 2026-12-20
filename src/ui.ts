@@ -1,5 +1,5 @@
 import {
-  Lock,LockOpen,ChevronUp,ArrowLeftRight,Moon,MousePointer2,Spline,Palette,Route as Line,CircleDot,Type,Pentagon,Eraser,Undo2,Redo2,Cloud as CloudCheck,CloudOff,
+  Lock,LockOpen,Anchor,ChevronUp,ArrowLeftRight,Moon,MousePointer2,Spline,Palette,Route as Line,CircleDot,Type,Pentagon,Eraser,Undo2,Redo2,Cloud as CloudCheck,CloudOff,
   Save,Download,ChevronDown,ChevronRight,Plus,Minus,Maximize,Eye,EyeOff,Ellipsis,BusFront,
   Map,Magnet,Settings2,HelpCircle,X,Check,Trash2,Copy,Pencil,
   FilePlus2,FolderOpen,Upload,FileJson,Keyboard,PanelLeft,Waypoints,MoveRight,MoveLeft,
@@ -21,7 +21,7 @@ const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,m
   Bus:BusFront,
   map:Map,magnet:Magnet,settings:Settings2,help:HelpCircle,close:X,check:Check,trash:Trash2,copy:Copy,edit:Pencil,new:FilePlus2,
   folder:FolderOpen,upload:Upload,json:FileJson,keyboard:Keyboard,sidebar:PanelLeft,waypoints:Waypoints,forward:MoveRight,
-  backward:MoveLeft,arrow:ArrowRight,layers:Layers,reset:RotateCcw,grid:Grip,dashed:SquareDashed,network:Network,
+  backward:MoveLeft,arrow:ArrowRight,layers:Layers,reset:RotateCcw,harbor:Anchor,grid:Grip,dashed:SquareDashed,network:Network,
   back:ArrowLeft,focus:Focus,locate:LocateFixed,ring:Circle,click:MousePointerClick,image:FileImage,branch:GitFork,
   pin:MapPin,enter:CornerDownLeft,squares:Grid2X2,pipette:Pipette,
   'zoom-in':ZoomIn,'zoom-out':ZoomOut,'to-front':BringToFront,'to-back':SendToBack,sliders:SlidersHorizontal,

@@ -385,7 +385,7 @@ p{font-size:var(--fs-lg);line-height:1.55;color:var(--ink-3);margin:var(--sp-10)
  aside.dragging{transition:none}
  /* Swiping a panel back: it slides off over the list it returns to. */
  aside.swipingBack #inspector{position:relative;z-index:var(--z-sticky);background:var(--surface);box-shadow:var(--shadow-3)}
- aside.swipingBack #navigator{position:absolute;inset:30px 0 0;opacity:.6}
+ aside.swipingBack #navigator{position:absolute;inset:30px 0 0}
  aside.swipeSettle #inspector{transition:transform var(--dur-base) var(--ease-out)}
  .typing aside{bottom:var(--keyboard);max-height:calc(var(--visible) - 12px);border-radius:var(--r-lg) var(--r-lg) 0 0}
  .grab{display:flex}
