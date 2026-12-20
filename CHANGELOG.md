@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- On a phone, swipe an open panel to the right to go back. The browser's Back, including Android's Back gesture and Safari's edge swipe, now closes the open panel instead of leaving the page.
 - The project menu's demo item is now named Harbor City and opens the Harbor City sample; the Shared routes demo is removed from the menu.
 - Continuous integration that runs tests, the type check, lint and a build-output check on pull requests and pushes.
 - Playwright browser tests and accessibility checks.

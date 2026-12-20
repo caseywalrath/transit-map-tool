@@ -20,6 +20,7 @@ type Hooks={
   toggleLegend():void
   mirrorCaret():void
   resetPanel():void
+  backToList():void
 }
 const h={} as Hooks
 export function bind(fns:Partial<Hooks>){Object.assign(h,fns)}
@@ -40,3 +41,4 @@ export const legendSettings=()=>h.legendSettings()
 export const toggleLegend=()=>h.toggleLegend()
 export const mirrorCaret=()=>h.mirrorCaret()
 export const resetPanel=()=>h.resetPanel()
+export const backToList=()=>h.backToList()

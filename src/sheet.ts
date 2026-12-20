@@ -7,7 +7,7 @@ import {getPref,setPref} from './storage.ts'
 import {$,svg,inspector,navigatorPanel,sheet,grab,peekLabel,drawn} from './dom.ts'
 import {editor,p,d,sel,camera} from './state.ts'
 import {flyTo} from './camera.ts'
-import {refreshBar} from './hooks.ts'
+import {refreshBar,backToList} from './hooks.ts'
 
 export let quiet=false,barStale=false
 export function hushed(f:()=>void){quiet=narrow();try{f()}finally{quiet=false}}
@@ -104,6 +104,45 @@ function sheetDrag(y0:number){
     }
   }
 }
+// A row that scrolls sideways keeps a sideways swipe for itself.
+function sideways(el:Element|null){
+  for(;el&&el!==sheet;el=el.parentElement){
+    const o=getComputedStyle(el).overflowX
+    if((o==='auto'||o==='scroll')&&el.scrollWidth>el.clientWidth+1)return true
+  }
+  return false
+}
+// Swiping an open panel to the right steps back, as in a phone's own settings: the panel follows the
+// finger over what it returns to (the list, or a plain sheet when it returns to another panel) and,
+// released past a third of the way or with a flick, goes back; otherwise it springs home.
+function swipeBack(x0:number){
+  const width=inspector.offsetWidth||innerWidth,trail=[{x:x0,t:performance.now()}]
+  const still=matchMedia('(prefers-reduced-motion: reduce)').matches
+  const toList=!editor?.back
+  sheet.classList.add('swipingBack');if(toList)navigatorPanel.hidden=false
+  let dx=0
+  return {
+    move(x:number){
+      dx=Math.max(0,x-x0)
+      if(!still)inspector.style.transform=`translateX(${dx}px)`
+      trail.push({x,t:performance.now()});while(trail.length>3&&trail[0].t<performance.now()-120)trail.shift()
+    },
+    end(){
+      const a=trail[0],b=trail.at(-1)!,speed=b.t-a.t>0?(b.x-a.x)/(b.t-a.t):0
+      const back=dx>width/3||speed>.5
+      const done=()=>{
+        sheet.classList.remove('swipingBack','swipeSettle')
+        inspector.style.transform=''
+        if(toList&&!back)navigatorPanel.hidden=true
+        if(back)backToList()
+      }
+      if(still||!dx){done();return}
+      sheet.classList.add('swipeSettle')
+      inspector.style.transform=back?`translateX(${width}px)`:''
+      setTimeout(done,220)
+    }
+  }
+}
 // Touch: decide on the first clear movement whether the gesture moves the sheet or scrolls.
 let swallowClick=-1e9
 function scroller(el:Element|null){
@@ -118,24 +157,29 @@ sheet.addEventListener('touchstart',e=>{
   const target=e.target as Element
   if(target.closest('input[type=range],select,textarea,input[type=color]'))return
   const t0=e.touches[0],handle=!!target.closest('#grab,.panelHead')
-  let drag:ReturnType<typeof sheetDrag>|undefined,decided=false
+  let drag:ReturnType<typeof sheetDrag>|undefined,swipe:ReturnType<typeof swipeBack>|undefined,decided=false
   const move=(m:TouchEvent)=>{
     const t=m.touches[0],dx=t.clientX-t0.clientX,dy=t.clientY-t0.clientY
     if(!decided){
       if(Math.hypot(dx,dy)<7)return
       decided=true
-      if(Math.abs(dx)>Math.abs(dy))return stop()
+      if(Math.abs(dx)>Math.abs(dy)){
+        if(dx>0&&editor&&drawn()&&!sideways(target)){swipe=swipeBack(t0.clientX);return}
+        return stop()
+      }
       const box=scroller(target),full=document.body.classList.contains('sheetFull')&&drawn()
       const sheetMoves=handle||(dy>0?!box||box.scrollTop<=0:!full)
       if(!sheetMoves)return stop()
       drag=sheetDrag(t0.clientY)
     }
     if(drag){m.preventDefault();drag.move(t.clientY)}
+    if(swipe){m.preventDefault();swipe.move(t.clientX)}
   }
   const stop=()=>{sheet.removeEventListener('touchmove',move);sheet.removeEventListener('touchend',end);sheet.removeEventListener('touchcancel',end)}
   const end=()=>{
     stop()
     if(drag){drag.end();swallowClick=performance.now()}
+    if(swipe){swipe.end();swallowClick=performance.now()}
   }
   sheet.addEventListener('touchmove',move,{passive:false})
   sheet.addEventListener('touchend',end);sheet.addEventListener('touchcancel',end)
