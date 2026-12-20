@@ -75,7 +75,7 @@ export function side(p:Project,v:Settings,selected:string,available=new Set<stri
     return `<div class="entry ${r.visible?'':'muted'} ${selected===r.id?'active':''}" data-id="${r.id}">
       <button data-act="${type}-edit" class="entryMain" aria-label="Edit ${esc(r.name)}">
       ${route?badge(r):`<span class="swatch" style="background:${r.color}20;border-color:${r.color}"></span>`}
-      <span class="entryText"><strong>${esc(r.name)}</strong><small>${route?esc(r.mode):esc(r.type)}</small></span></button>
+      <span class="entryText"><strong>${esc(r.name)}</strong><small>${route?esc(r.mode)+(r.hideCode?' · Badges hidden':''):esc(r.type)}</small></span></button>
       ${btn(type+'-eye',r.visible?'eye':'hide',(r.visible?'Hide ':'Show ')+r.name,'tiny')}
       ${btn(type+'-more','right',r.name+' options','tiny','',17)}
     </div>`
@@ -128,8 +128,8 @@ export function serviceControls(routes:(Route|Zone)[]){
 export function routeForm(r:Route,theme:MapTheme){
   return `<div class="row badgeRow"><label class="codeField">Badge<span class="codeBox"><input name="code" value="${esc(r.code)}" required maxlength="5" autocomplete="off" aria-describedby="codeHint">${codeLink(!!r.autoCode)}</span></label>${nameField('Name',r.name)}</div>
     <p class="hint" id="codeHint">${codeHint(!!r.autoCode)}</p>
+    <label class="setting badgeSwitch">${icon('eye')}Show badges on map<input type="checkbox" class="switch" role="switch" name="show" ${r.hideCode?'':'checked'}></label>
     ${colors('Line color',r.color,theme)}
-    <label class="checkline"><input type="checkbox" name="show" ${r.hideCode?'':'checked'}>Show route badges</label>
     <hr>
     <div class="row equal"><label>Mode<select name="mode">${options(modes,r.mode)}</select></label>${field('Frequency (min)','frequency',r.frequency,9,'type="number" min="1" max="1440"')}</div>
     ${serviceControls([r])}`

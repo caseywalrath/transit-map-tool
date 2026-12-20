@@ -822,6 +822,8 @@ function editRoute(exists?:Route){
       if(t.name==='mode')name=remodeName(name,r.mode,mode)
       if(name!==val(fd,'name'))inspector.querySelector<HTMLInputElement>('input[name=name]')!.value=name
       Object.assign(r,{name,code,mode,frequency:val(fd,'frequency'),hideCode:!fd.has('show')})
+      // Showing a route's badges also turns badges on for the map, or they would stay hidden.
+      if(t.name==='show'&&!r.hideCode)p.codes=true
       if(t.name==='days'){
         setServiceDay(r,t.value as ServiceDay,t.checked)
         if(!exists&&!runsOn(r,v.serviceDay))v.serviceDay=undefined
@@ -2401,7 +2403,9 @@ function contextAction(act:string,el:HTMLElement,keyboard:boolean){
     case 'ctx-straighten':if(r)runStraighten(r);break
     case 'ctx-swap':if(r&&el.dataset.with)toggleSwap(r.id,el.dataset.with);break
     case 'ctx-legend-reset':if(p.legend){checkpoint();Object.assign(p.legend,legendHome());changed()}break
-    case 'ctx-hide-badge':if(r){checkpoint();r.hideCode=true;refresh(id);changed()}break
+    case 'ctx-badges':
+      if(r){checkpoint();const show=r.hideCode||!p.codes;r.hideCode=!show;if(show)p.codes=true;refresh(id);changed()}
+      break
     case 'ctx-reset-badge':if(r){checkpoint();r.badges[i]=pt();changed()}break
     case 'ctx-stop-label':
       if(s){checkpoint();s.hidden=!s.hidden;if(!s.hidden)p.labels=true;refresh(id);changed()}
