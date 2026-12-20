@@ -972,7 +972,7 @@ function popup(body:string,target:HTMLElement,title=''){
 }
 function projectMenu(el:HTMLElement){
   popup(item('rename','edit','Rename project')+item('save-copy','copy','Save a copy')+'<hr>'+item('new','new','New project')+item('open','folder','Open project')+item('sample','reset','Open demo copy')+item('corridor','branch','Shared routes demo')+'<hr>'+
-    item('json','json','Download project')+item('import','upload','Import project')+item('gtfs','map','Import GTFS')+'<hr>'+
+    item('json','json','Download project')+item('gtfs','map','Import GTFS')+'<hr>'+
     // On a phone the help button gives way to this.
     (phone()?item('help','help','Gestures & tips')+'<hr>':'')+item('clear','trash','Clear map','data-danger="true"'),el,p.name)
 }
@@ -1274,7 +1274,7 @@ function openList(){
       if(isProject(record))projects.push(record)
     }
   }catch{toast(delay('browser storage is out of service.'))}
-  modal('Open project','<div class="projectList">'+projects.map(q=>item('load','folder',q.name,`data-id="${q.id}"`)).join('')+'<hr>'+item('import','upload','Open a JSON file')+'</div>','',()=>{})
+  modal('Open project','<div class="projectList">'+projects.map(q=>item('load','folder',q.name,`data-id="${q.id}"`)).join('')+'<hr>'+item('import','upload','Open a project file')+'</div>','',()=>{})
 }
 function filePrompt(gtfs:boolean){
   input.value='';input.accept=gtfs?'.zip':'.json'
