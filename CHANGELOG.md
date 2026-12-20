@@ -46,6 +46,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- Moving vehicles no longer speed up while a route is being adjusted; a redraw used to advance their clock.
 - On a touch screen, tapping a button or menu item no longer flashes gray before it acts: the browser's tap highlight is off and hover highlights apply only where a pointer can hover.
 - Route badge and marker text stays readable on light route colors: white while it keeps at least 3:1 contrast (the WCAG minimum for bold text), dark otherwise. Amber, green and cyan badges now take dark text on the map, in exports and in the interface.
 - A click in the sidebar in the first moments after the page loads is no longer ignored.
