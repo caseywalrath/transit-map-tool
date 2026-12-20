@@ -14,6 +14,7 @@ import {routeName,recolorName,remodeName} from './whimsy.ts'
 import {lanePartners,transferOptions} from './contextMenu.ts'
 import {narrow,phone} from './breakpoints.ts'
 import {$,svg,inspector,navigatorPanel,drawn,toast,val} from './dom.ts'
+import {nameInline,closeInlineName} from './inlineName.ts'
 import {quiet,setDrawer,raise} from './sheet.ts'
 import {home} from './camera.ts'
 import {checkpoint,changed} from './projects.ts'
@@ -24,6 +25,7 @@ import {type Editor,type Target,editor,rolling,p,defaultView,v,tool,undo,obj,ter
 import {render,baseSettings,legendSettings,toggleLegend,mirrorCaret} from './hooks.ts'
 
 export function closeEditor(){
+  closeInlineName()
   if(!editor)return
   const discard=editor.discard
   setTyping(undefined);setEditor(undefined)
@@ -82,7 +84,9 @@ export function inspect(title:string,body:string,options:Editor){
   render()
   if(focus){
     const field=inspector.querySelector<HTMLInputElement>(`input[name="${focus}"]`)!
-    field.focus({preventScroll:true});field.select();mirrorCaret()
+    // A phone's sheet stayed down for a tap on the map, so the name is typed over the map instead.
+    if(phone()&&!drawn())nameInline(field,title.replace(/ settings$/,'')+' name')
+    else{field.focus({preventScroll:true});field.select();mirrorCaret()}
   }
 }
 export function editRoute(exists?:Route){

@@ -37,6 +37,8 @@ export let tool:Tool='pointer',sel:Selection|undefined,active='',front=false,zon
 export let bendRoute='',nextBend=false,batching=false
 // Several selected items, by object id. One item uses sel instead.
 export let multi=new Set<string>()
+// Picking several items by touch, where there is no Shift key: each tap adds or removes one.
+export let picking=false
 export let undo:Project[]=[],redo:Project[]=[]
 export let camera:Camera={center:pt(504,312),w:0,h:0,scale:1}
 export let space=false
@@ -78,6 +80,7 @@ export const setBendRoute=(x:string)=>bendRoute=x
 export const setNextBend=(x:boolean)=>nextBend=x
 export const setBatching=(x:boolean)=>batching=x
 export const setMulti=(x:Set<string>)=>multi=x
+export const setPicking=(x:boolean)=>picking=x
 export const setUndo=(x:Project[])=>undo=x
 export const setRedo=(x:Project[])=>redo=x
 export const setSpace=(x:boolean)=>space=x

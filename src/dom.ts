@@ -6,7 +6,7 @@ export const inspector=$<HTMLFormElement>('inspector'),navigatorPanel=$('navigat
 // Below 930px the sidebar is a drawer over the map, and below 740px a sheet at the bottom that
 // rests as a slim peek bar. There a tap on the map only selects: the bar shows the item's actions
 // and the map stays in view. Settings open from the bar's Settings button, the item's name in the
-// bar, a second tap, or the sheet itself. "opened" means the drawer is out, or the sheet is raised.
+// bar, a second tap (above 740px), or the sheet itself. "opened" means the drawer is out, or the sheet is raised.
 export const sheet=$('sidebar'),grab=$('grab'),peekLabel=$('peekTitle')
 export const drawn=()=>document.body.classList.contains('opened')
 export const mac=/Mac|iPhone|iPad/.test(navigator.platform)

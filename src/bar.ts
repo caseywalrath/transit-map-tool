@@ -11,7 +11,7 @@ import {resolve} from './contextMenu.ts'
 import {narrow} from './breakpoints.ts'
 import {accent} from './tokens.ts'
 import {$,menu,drawn,mac} from './dom.ts'
-import {editor,persistent,p,shape,pending,deferredPoints,v,d,tool,sel,front,zoneDraft,bendRoute,nextBend,multi,undo,redo,route,stop,single} from './state.ts'
+import {editor,persistent,p,shape,pending,deferredPoints,v,d,tool,sel,front,zoneDraft,bendRoute,nextBend,multi,picking,undo,redo,route,stop,single} from './state.ts'
 import {peekTitle} from './sheet.ts'
 import {streetAdjust} from './streetAdjust.ts'
 import {popup} from './menus.ts'
@@ -65,9 +65,15 @@ function barState():BarState{
     const r=bendRoute?route(bendRoute):undefined
     return {key:'bend',label:'Bend route',accent:r&&lineColor(p,r),body:chip(icon('bend',16),'Bend route',r?esc(r.name):'Any line')+sep+action('cancel','check','Done',{key:'Esc',cls:'outline'})}
   }
+  const done=picking?action('pick-done','check','Done',{key:'Esc',cls:'outline'}):''
   if(multi.size>1&&tool==='pointer'){
-    return {key:'multi',label:'Selection actions',body:chip(icon('select',16),plural(multi.size,'item')+' selected',selectionSummary())+sep+
-      action('multi-delete','trash','Delete')}
+    // While picking, Done takes room from the chip, so its name drops "selected".
+    return {key:'multi',label:'Selection actions',body:chip(icon('select',16),plural(multi.size,'item')+(picking?'':' selected'),`<span>${selectionSummary()}</span>`,false,'multiChip')+sep+
+      action('multi-delete','trash','Delete')+done}
+  }
+  if(picking&&tool==='pointer'){
+    const one=!!sel&&!!resolve(p,{...sel,i:0})
+    return {key:'picking',label:'Selecting items',body:chip(icon('select',16),one?'1 item':'Select',one?'Tap to add more':'Tap items or drag an area')+sep+done}
   }
   const o=sel&&tool==='pointer'?resolve(p,{...sel,i:0}):undefined
   if(o){

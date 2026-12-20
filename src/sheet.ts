@@ -8,6 +8,7 @@ import {$,svg,inspector,navigatorPanel,sheet,grab,peekLabel,drawn} from './dom.t
 import {editor,p,d,sel,camera} from './state.ts'
 import {flyTo} from './camera.ts'
 import {refreshBar,backToList} from './hooks.ts'
+import {closeInlineName} from './inlineName.ts'
 
 export let quiet=false,barStale=false
 export function hushed(f:()=>void){const was=quiet;quiet=was||narrow();try{f()}finally{quiet=was}}
@@ -23,6 +24,7 @@ tall=getPref('sheetHeight')==='full'
 export function setDrawer(open:boolean){
   if(drawn()===open)return
   document.body.classList.toggle('opened',open)
+  if(open)closeInlineName()
   document.body.classList.toggle('sheetFull',open&&tall)
   syncSheet()
   if(open)queueMicrotask(reveal)

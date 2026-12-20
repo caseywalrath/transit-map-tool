@@ -20,10 +20,10 @@ import {closeMenu,dismissMenu,setHeldOpen} from './menus.ts'
 import {touchInput,setTouchInput,reach,gridPoint,preview,cancel,finish,extend,use,placeStop,insertBend,endStop} from './drawing.ts'
 import {addVertex,addZoneVertex,closeEditor,backToList,editStop,editNote,copyLabel,editable,edit,remove,duplicate,setRange,dropVertex} from './editors.ts'
 import {insetSettings,legendSettings} from './panels.ts'
-import {selectable,toggleMulti,deleteSelection,collectGroup,selectArea} from './multiSelect.ts'
+import {selectable,toggleMulti,deleteSelection,collectGroup,selectArea,pick as pickItem,stopPicking} from './multiSelect.ts'
 import {viewDock,viewButton,viewPanel,showViewPanel} from './viewDock.ts'
 import {pickAt,openContext,keyboardMenu} from './context.ts'
-import {editor,p,shape,tool,multi,undo,camera,space,terrain,route,stop,chosenZone,single,type Target,drag,setCorner,setDeferredPoints,setSel,setSpace,setMenuAt,setPressTimer,setDrag,corner,d,sel,zoneDraft,nextBend,menuAt,pressTimer} from './state.ts'
+import {editor,p,shape,tool,multi,picking,undo,camera,space,terrain,route,stop,chosenZone,single,type Target,drag,setCorner,setDeferredPoints,setSel,setSpace,setMenuAt,setPressTimer,setDrag,corner,d,sel,zoneDraft,nextBend,menuAt,pressTimer} from './state.ts'
 import {draw,render,mirrorCaret,resetPanel} from './hooks.ts'
 
 function labelObject(id:string){
@@ -146,6 +146,7 @@ export function installInput(){
     const client=pt(e.clientX,e.clientY)
     fingers.set(e.pointerId,client)
     if(fingers.size>=2){
+      if(drag?.marquee)$('draft').innerHTML=''
       pinch=fingerGap();pinchMid=mean([...fingers.values()]);setDrag(undefined);emptyTap=undefined
       twoTap=fingers.size===2?{t:performance.now(),gap:pinch,mid:pinchMid,moved:false}:undefined
       return
@@ -169,7 +170,8 @@ export function installInput(){
     const group=member&&multi.has(member)?collectGroup(multi):
       movable&&selected&&target&&(moveRoute||moveZone)?collectGroup([target.id]):undefined
     const original=group?place(e):selected&&target?dragPoint(target):undefined
-    const marquee=e.shiftKey&&e.button===0&&tool==='pointer'&&!target&&inset===undefined&&!space&&!single()
+    // While picking, one finger on open map draws the area; two still pan and zoom.
+    const marquee=(e.shiftKey||picking)&&e.button===0&&tool==='pointer'&&!target&&inset===undefined&&!space&&!single()
     const unselectedBend=tool==='bend'&&target?.kind==='stop'&&!!stop(target.id)?.bend&&!selected
     // While drawing a route, the stop just placed can be dragged into place; any other drag pans the map.
     const last=tool==='line'&&e.button===0&&!space&&target?.kind==='stop'&&target.id===endStop()?.id?stop(target.id):undefined
@@ -200,7 +202,8 @@ export function installInput(){
     const q=place(e)
     if(!drag){preview(q,e.shiftKey,bendKey(e));return}
     const delta=minus(client,drag.client)
-    if(!drag.moving&&length(delta)<4)return
+    // A fingertip wobbles, so moving an item by touch waits for a clearer movement than a pan does.
+    if(!drag.moving&&length(delta)<(drag.pan||e.pointerType==='mouse'?4:10))return
     const t=drag.target
     clearTimeout(pressTimer)
     if(!drag.moving){
@@ -290,7 +293,7 @@ export function installInput(){
     }else emptyTap=undefined
     if(prev.marquee){
       $('draft').innerHTML=''
-      if(prev.moving)selectArea(prev.start,place(e),e.ctrlKey||e.metaKey)
+      if(prev.moving)selectArea(prev.start,place(e),e.ctrlKey||e.metaKey||picking)
       return
     }
     if(prev.moving&&prev.pan){candidate=undefined;return}
@@ -304,7 +307,7 @@ export function installInput(){
     switch(tool){
       case 'pointer':{
         if(editor?.submit)break
-        if(t&&['label','note','zoneLabel','geoLabel'].includes(t.kind)&&!e.shiftKey){
+        if(t&&['label','note','zoneLabel','geoLabel'].includes(t.kind)&&!e.shiftKey&&!picking){
           const now=performance.now()
           const again=lastLabelClick?.id===t.id&&now-lastLabelClick.time<550
           lastLabelClick={id:t.id,time:now}
@@ -316,8 +319,8 @@ export function installInput(){
             break
           }
         }else lastLabelClick=undefined
-        const member=e.shiftKey&&t?selectable(t):undefined
-        if(member){toggleMulti(member);break}
+        const member=(e.shiftKey||picking)&&t?selectable(t):undefined
+        if(member){if(picking)hushed(()=>pickItem(member));else toggleMulti(member);break}
         if(t?.kind==='extend'){const k=route(t.id);if(k)extend(k,t.i===0);break}
         if(t?.kind==='zoneMid'){checkpoint();addZoneVertex(t,q);changed()}
         else if(t?.kind==='corner'||t?.kind==='midpoint'){
@@ -326,6 +329,7 @@ export function installInput(){
         }
         else if(t&&editor?.id===t.id){if(!phone())setDrawer(true)}
         else if(t){multi.clear();hushed(()=>edit(t.id))}
+        else if(picking)stopPicking()
         else if(multi.size){multi.clear();if(editor)backToList();else render()}
         else if(editor?.id||editor?.inset!==undefined)backToList()
         else{setSel(undefined);draw();resetPanel()}
@@ -420,6 +424,7 @@ export function installInput(){
       e.preventDefault();showViewPanel(false);viewButton.focus({preventScroll:true});return
     }
     if(viewDock.contains(e.target as Node)&&(e.key===' '||e.key==='Enter'))return
+    if(!dialog.open&&picking&&e.key==='Escape'){e.preventDefault();stopPicking();return}
     if(!dialog.open&&editor&&e.key==='Escape'){e.preventDefault();backToList();return}
     if(simplifying&&!dialog.open&&e.key.toLowerCase()==='c'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();if(!e.repeat)compare(true);return}
     if(dialog.open||e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return

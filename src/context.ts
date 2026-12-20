@@ -7,7 +7,8 @@ import {svg,menu,toast} from './dom.ts'
 import {place,flyTo,zoomBy} from './camera.ts'
 import {checkpoint,changed} from './projects.ts'
 import {asSheet,hideTip} from './menus.ts'
-import {gridPoint,use,placeStop,insertBend,addStopOnRoute} from './drawing.ts'
+import {gridPoint,use,placeStop,insertBend,addStopOnRoute,touchInput} from './drawing.ts'
+import {startPicking} from './multiSelect.ts'
 import {addVertex,addZoneVertex,closeEditor,editNote,editable,owner,dropVertex,refresh,runStraighten,toggleSwap,reorder} from './editors.ts'
 import {legendHome} from './panels.ts'
 import {editor,p,shape,tool,multi,undo,camera,terrain,route,stop,chosenZone,single,type Target,setCorner,setTool,setSel,setCtx,setDrag,pending,d,sel,zoneDraft,nextBend,last,pressTimer} from './state.ts'
@@ -53,7 +54,7 @@ export function openContext(t:Target|undefined,x:number,y:number,keyboard=false)
     render()
   }
   const others=keyboard||draft||single()||legendHit?[]:underPointer(x,y,o?.obj.id)
-  const body=contextMenu(p,d,t,{single:single(),tool,draft,others})
+  const body=contextMenu(p,d,t,{single:single(),tool,draft,others,touch:touchInput})
   menu.className='ctx';menu.setAttribute('role','menu');menu.setAttribute('aria-label',o?'Item actions':'Map actions')
   menu.tabIndex=-1;menu.innerHTML=body
   setCtx({t,q:place({clientX:x,clientY:y}),x,y})
@@ -109,6 +110,7 @@ export function contextAction(act:string,el:HTMLElement,keyboard:boolean){
     case 'ctx-label':case 'ctx-landmark':
       if(editable('labels'))editNote(gridPoint(c.q),undefined,act==='ctx-landmark')
       break
+    case 'ctx-select-more':startPicking();break
     case 'ctx-center':flyTo(c.q,camera.scale,300);break
     case 'ctx-zoom-in':zoomBy(1.5,c.q);break
     case 'ctx-zoom-out':zoomBy(1/1.5,c.q);break

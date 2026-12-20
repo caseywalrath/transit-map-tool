@@ -10,7 +10,7 @@ export type MenuTarget={kind:string,id:string,i:number}
 export type Resolved={type:'route',obj:Route}|{type:'stop',obj:Stop}|{type:'zone',obj:Zone}|{type:'note',obj:Note}|{type:'feature',obj:Feature}
 export type Draft={kind:'route',obj:Route,ready:boolean,undo:boolean,bend:boolean}|
   {kind:'zone',obj:Zone,ready:boolean,undo:boolean}|{kind:'shape',obj:Feature,ready:boolean,undo:boolean}
-export type MenuContext={single:boolean,tool:Tool,draft?:Draft,others:MenuTarget[]}
+export type MenuContext={single:boolean,tool:Tool,draft?:Draft,others:MenuTarget[],touch?:boolean}
 
 const kinds:Record<string,Resolved['type']>={route:'route',badge:'route',extend:'route',stop:'stop',label:'stop',zone:'zone',vertex:'zone',zoneMid:'zone',zoneLabel:'zone',
   note:'note',feature:'feature',corner:'feature',midpoint:'feature',geoLabel:'feature'}
@@ -61,6 +61,7 @@ function mapMenu(p:Project,c:MenuContext){
   const transit=canEdit(p,'transit'),labels=canEdit(p,'labels'),zones=canEdit(p,'zones')
   return sections(
     c.tool==='pointer'?[]:[entry('cancel','pointer','Exit tool',{hint:'Esc'})],
+    c.touch&&c.tool==='pointer'?[entry('ctx-select-more','select','Select items')]:[],
     [entry('ctx-route','line','Draw route here',{disabled:!transit}),entry('ctx-zone','zone','Draw zone here',{disabled:!zones}),
       entry('ctx-stop','stop','Add stop',{disabled:!transit}),
       entry('ctx-label','text','Add label here',{disabled:!labels}),entry('ctx-landmark','landmark','Add landmark here',{disabled:!labels})],
@@ -74,10 +75,10 @@ export function lanePartners(p:Project,d:Drawing,r:Route){
   for(const band of d.bands.values())if(band.ids.includes(r.id))for(const id of band.ids)if(id!==r.id)ids.add(id)
   return p.routes.filter(k=>ids.has(k.id))
 }
-function routeMenu(p:Project,d:Drawing,r:Route,t:MenuTarget){
+function routeMenu(p:Project,d:Drawing,r:Route,t:MenuTarget,top:string[]){
   const n=r.stops.length,onLine=t.kind==='route'
   const partners=lanePartners(p,d,r).slice(0,6)
-  return title(routeBadge(p,r),r.name,`${r.mode} · ${plural(countStops(p,r),'stop')}`)+sections(
+  return title(routeBadge(p,r),r.name,`${r.mode} · ${plural(countStops(p,r),'stop')}`)+sections(top,
     onLine?[entry('ctx-add-stop','stop','Add stop'),entry('ctx-add-bend','bend','Add bend')]:[],
     [entry('ctx-badges','eye','Show route badges',{checked:!r.hideCode&&p.codes})],
     [entry('prepend','backward','Extend start',{disabled:!n||!!r.loop}),entry('extend','forward',n?'Extend end':'Draw route',{disabled:!!r.loop})],
@@ -98,12 +99,12 @@ export function transferOptions(p:Project,s:Stop){
     .sort((a,b)=>length(minus(a,s))-length(minus(b,s))).slice(0,3)
   return {linked:linked.map(id=>p.stops.find(k=>k.id===id)!).filter(Boolean),near}
 }
-function stopMenu(p:Project,s:Stop){
-  if(s.bend)return title(mark('bend'),'Route bend','Shapes the line between stops')+sections(
+function stopMenu(p:Project,s:Stop,top:string[]){
+  if(s.bend)return title(mark('bend'),'Route bend','Shapes the line between stops')+sections(top,
     [entry('make-stop','stop','Convert to stop')],[entry('remove','trash','Delete bend',{hint:del(),danger:true})])
   const routes=p.routes.filter(r=>r.stops.includes(s.id))
   const ends=routes.filter(r=>r.stops[0]===s.id||r.stops.at(-1)===s.id).slice(0,3)
-  return title(mark('stop'),s.name,routes.length?plural(routes.length,'route'):'Not on a route')+sections(
+  return title(mark('stop'),s.name,routes.length?plural(routes.length,'route'):'Not on a route')+sections(top,
     [...ends.map(r=>entry('from-stop','line','Extend '+r.name,{data:`data-rid="${r.id}"`}))],
     [entry('ctx-stop-label',s.hidden?'eye':'hide',s.hidden?'Show label':'Hide label'),
       entry('reset-label','reset','Reset label position',{disabled:!!s.auto}),entry('copy-label','copy','Duplicate label',{hint:mod('D')})],
@@ -120,26 +121,26 @@ function legendMenu(){
   return title(mark('legend'),'Legend','Lists what the map shows')+sections(
     [entry('ctx-legend-reset','reset','Move below the map')],[entry('legend','hide','Hide legend')])
 }
-function zoneMenu(z:Zone,t:MenuTarget){
+function zoneMenu(z:Zone,t:MenuTarget,top:string[]){
   const label=t.kind==='zoneLabel'
-  return title(swatch(z.color),z.name,z.type)+sections(
+  return title(swatch(z.color),z.name,z.type)+sections(top,
     t.kind==='vertex'?[entry('ctx-zone-vertex','minus','Remove corner',{data:`data-i="${t.i}"`,disabled:z.points.length<=3})]:
       t.kind==='zoneMid'?[entry('ctx-zone-add','add','Add corner here',{data:`data-i="${t.i}"`})]:[],
     [entry('duplicate','copy','Duplicate',{hint:label?'':mod('D')}),entry('copy-label','copy','Duplicate label',{hint:label?mod('D'):''}),
       entry('zone-eye','hide','Hide zone')],
     [entry('remove','trash','Delete zone',{hint:del(),danger:true})])
 }
-function noteMenu(n:Note){
+function noteMenu(n:Note,top:string[]){
   const landmark=!!n.symbol,kind=landmark?'landmark':'label'
-  return title(mark(landmark?'landmark':'text'),n.text,landmark?'Landmark':'Text label')+sections(
+  return title(mark(landmark?'landmark':'text'),n.text,landmark?'Landmark':'Text label')+sections(top,
     landmark?[entry('ctx-note-name',n.hidden?'eye':'hide',n.hidden?'Show name':'Hide name')]:[],
     [entry('duplicate','copy','Duplicate',{hint:mod('D')})],
     [entry('remove','trash','Delete '+kind,{hint:del(),danger:true})])
 }
-function featureMenu(p:Project,f:Feature,t:MenuTarget){
+function featureMenu(p:Project,f:Feature,t:MenuTarget,top:string[]){
   const i=p.features.indexOf(f),last=p.features.length-1,kind=f.kind.toLowerCase()
   const order=(to:string,ic:string,label:string,disabled:boolean)=>entry('ctx-order',ic,label,{data:`data-to="${to}"`,disabled})
-  return title(mark(glyph(f.kind)),f.name,f.kind+' · '+plural(f.points.length,'point'))+sections(
+  return title(mark(glyph(f.kind)),f.name,f.kind+' · '+plural(f.points.length,'point'))+sections(top,
     [...t.kind==='corner'?[entry('ctx-drop-vertex','minus','Remove vertex',{hint:del(),data:`data-i="${t.i}"`,disabled:f.points.length<=minimum(f.kind)})]:[],
       ...t.kind==='midpoint'?[entry('ctx-add-vertex','add','Add vertex here',{data:`data-i="${t.i}"`})]:[]],
     [order('front','to-front','Bring to front',i===0),order('forward','up','Bring forward',i===0),
@@ -180,12 +181,14 @@ export function contextMenu(p:Project,d:Drawing,t:MenuTarget|undefined,c:MenuCon
   if(t?.kind==='legend')return `<div class="ctxBody" role="none">${legendMenu()}</div>`
   const o=t&&resolve(p,t)
   let body=''
+  // Touch has no Shift key, so the menu starts picking several items instead.
+  const top=c.touch&&c.tool==='pointer'?[entry('ctx-select-more','select','Select more')]:[]
   if(o&&t)switch(o.type){
-    case 'route':body=routeMenu(p,d,o.obj,t);break
-    case 'stop':body=stopMenu(p,o.obj);break
-    case 'zone':body=zoneMenu(o.obj,t);break
-    case 'note':body=noteMenu(o.obj);break
-    case 'feature':body=featureMenu(p,o.obj,t);break
+    case 'route':body=routeMenu(p,d,o.obj,t,top);break
+    case 'stop':body=stopMenu(p,o.obj,top);break
+    case 'zone':body=zoneMenu(o.obj,t,top);break
+    case 'note':body=noteMenu(o.obj,top);break
+    case 'feature':body=featureMenu(p,o.obj,t,top);break
   }
   // The wrapper's data-id gives every item its object, matching the sidebar's buttons.
   return `<div class="ctxBody" role="none" ${o?`data-id="${o.obj.id}"`:''}>${body||mapMenu(p,c)}</div>`+others(p,c.others)
