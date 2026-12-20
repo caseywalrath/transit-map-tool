@@ -67,3 +67,25 @@ test('Map style and Customize style open as panels of their own',async({page})=>
   await expect(title).toHaveText('Customize style')
   await expect(page.locator('#inspector input[name=width]')).toBeAttached()
 })
+
+test('tapping the map leaves the sheet at the peek bar',async({page})=>{
+  await openApp(page)
+  const body=page.locator('body'),peek=page.locator('#peekTitle')
+  // A point on the first route (here a stop), in page coordinates.
+  const at=await page.evaluate(()=>{
+    const path=document.querySelector<SVGGeometryElement>('#canvas [data-kind="route"] path, #canvas path[data-kind="route"]')!
+    const q=path.getPointAtLength(path.getTotalLength()/2).matrixTransform(path.getScreenCTM()!)
+    return {x:q.x,y:q.y}
+  })
+  await page.touchscreen.tap(at.x,at.y)
+  await expect(peek).toContainText('settings')
+  await expect(body).not.toHaveClass(/\bopened\b/)
+  // A second tap on the selected item leaves the sheet down too.
+  await page.waitForTimeout(600)
+  await page.touchscreen.tap(at.x,at.y)
+  await page.waitForTimeout(300)
+  await expect(body).not.toHaveClass(/\bopened\b/)
+  await page.locator('#grab').tap()
+  await expect(body).toHaveClass(/\bopened\b/)
+  await expect(page.locator('#inspector')).toBeVisible()
+})

@@ -19,6 +19,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- On a phone, tapping the map no longer raises the settings sheet, not even a second tap on the selected item or a new label, landmark or route; the peek bar names the settings and a swipe up opens them.
 - Drawing a route no longer draws a freehand stroke when dragging: a drag pans the map, clicks and taps place stops, a touch tap first previews the next stop and a second tap places it, and the last stop placed can be dragged to adjust it.
 - Interface colors, type, spacing, radii, shadows, motion and z-index values now come from design tokens in `styles.css`; dark mode remaps the tokens.
 - Screen-width breakpoints used from TypeScript live in `src/breakpoints.ts`.

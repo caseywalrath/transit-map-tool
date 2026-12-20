@@ -7,10 +7,10 @@ import {snap} from './geometry.ts'
 import {resizeInset,resizeInsetSource,zoomInset} from './insets.ts'
 import {tools} from './ui.ts'
 import {delay} from './whimsy.ts'
-import {narrow} from './breakpoints.ts'
+import {narrow,phone} from './breakpoints.ts'
 import {accent} from './tokens.ts'
 import {$,svg,dialog,menu,inspector,mac,bendKey,toast} from './dom.ts'
-import {hushed,setDrawer} from './sheet.ts'
+import {hushed,fromMap,setDrawer} from './sheet.ts'
 import {fitMap,place,moved,stopMotion,zoomAt,zoom,zoomBy,fling} from './camera.ts'
 import {simplifying,compare} from './simplifyPanel.ts'
 import {streetAdjust,endStreetAdjust,zoomStreet} from './streetAdjust.ts'
@@ -265,7 +265,7 @@ export function installInput(){
   })
   svg.addEventListener('pointercancel',e=>{clearTimeout(pressTimer);fingers.delete(e.pointerId);setDrag(undefined)})
   svg.addEventListener('pointerleave',e=>{if(!drag&&e.pointerType==='mouse')preview()})
-  svg.addEventListener('pointerup',e=>{
+  svg.addEventListener('pointerup',e=>fromMap(()=>{
     clearTimeout(pressTimer)
     const two=fingers.size===2
     fingers.delete(e.pointerId)
@@ -308,7 +308,7 @@ export function installInput(){
           const now=performance.now()
           const again=lastLabelClick?.id===t.id&&now-lastLabelClick.time<550
           lastLabelClick={id:t.id,time:now}
-          if(again&&editor?.id===t.id){
+          if(again&&editor?.id===t.id&&!phone()){
             setDrawer(true)
             const field=inspector.querySelector<HTMLInputElement>(t.kind==='geoLabel'?'[name=text]':'[name=name]')
             field?.focus({preventScroll:true});field?.select();mirrorCaret()
@@ -324,7 +324,7 @@ export function installInput(){
           if(t.kind==='midpoint'){checkpoint();addVertex(t,q);changed()}
           else {setCorner(t.i);draw()}
         }
-        else if(t&&editor?.id===t.id)setDrawer(true)
+        else if(t&&editor?.id===t.id){if(!phone())setDrawer(true)}
         else if(t){multi.clear();hushed(()=>edit(t.id))}
         else if(multi.size){multi.clear();if(editor)backToList();else render()}
         else if(editor?.id||editor?.inset!==undefined)backToList()
@@ -370,8 +370,8 @@ export function installInput(){
         break
       }
     }
-  })
-  svg.addEventListener('dblclick',e=>{
+  }))
+  svg.addEventListener('dblclick',e=>fromMap(()=>{
     // A tap that only closed a drawer is not half of a double tap.
     if(performance.now()-dismissedAt<800){e.preventDefault();return}
     const t=pick(e)
@@ -380,12 +380,12 @@ export function installInput(){
       // Double-clicking a route adds a bend where it was clicked.
       if(insertBend(place(e),t))changed()
     }
-    else if(editor?.id&&tool==='pointer'&&!single()){
+    else if(editor?.id&&tool==='pointer'&&!single()&&!phone()){
       const field=inspector.querySelector<HTMLInputElement>(terrain(editor.id)?'[name=text]':'[name=name]')
       field?.focus({preventScroll:true});field?.select();mirrorCaret()
     }
     e.preventDefault()
-  })
+  }))
   svg.addEventListener('contextmenu',e=>{
     e.preventDefault()
     // A key press or a long touch already opened the menu.
