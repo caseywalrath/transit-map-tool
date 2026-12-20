@@ -42,6 +42,8 @@ test('an open panel closes with a swipe to the right or the browser Back',async(
   await touch('touchEnd',0)
   await expect(panel).toBeHidden()
   await expect(list).toBeVisible()
+  // A tap just after a drag of the sheet is taken as the end of it, not a press.
+  await page.waitForTimeout(400)
   await open()
   await page.goBack()
   await expect(panel).toBeHidden()
