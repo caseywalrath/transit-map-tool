@@ -2,7 +2,7 @@ import {presets,prepare,canEdit,minimum,insertFeature,feature,harborScenery,type
 import {scenery,drawFeature,vertices} from './scenery.ts'
 import {basePanel,featureForm,slider} from './baseUI.ts'
 import {SimplifyRun,presets as simplifyPresets,presetOf,runsOff,type SimplifySettings,type RunStats,type Lines} from './pipeline.ts'
-import {moving,traffic,poke} from './vehicles.ts'
+import {moving,traffic,poke,rescale} from './vehicles.ts'
 import {flourish} from './flourish.ts'
 import {type Font,type Landmark,type ModeStyle,themes,fonts,modeStyle,dashArray,gridName,gridNames,gridIndex,gridSizes,lineColor,themeFor,chooseStyle} from './styles.ts'
 import {paperArt,ornament,furniture,furnitureInfo} from './bespoke.ts'
@@ -357,10 +357,14 @@ $('zoom').innerHTML=btn('out','minus','Zoom out  −')+btn('in','add','Zoom in  
 // The part of the map a fixed style can decorate, in screen units: room is clear of the floating toolbar
 // (which overlays the map on a phone) and of the controls at the bottom; frame also takes in the strip
 // beside those controls, down to the foot of the map or, on a phone, to the collapsed sheet.
-function clearRoom(w:number,h:number){
+// How far the toolbar reaches down over the top of the map, as it does on a phone, plus a little room.
+function barCover(){
   const box=svg.getBoundingClientRect(),bar=document.getElementById('bar')?.getBoundingClientRect()
+  return bar?.height&&bar.bottom>box.top&&bar.top<box.top+box.height/3?Math.round(bar.bottom-box.top+6):0
+}
+function clearRoom(w:number,h:number){
+  const box=svg.getBoundingClientRect(),top=barCover()
   const floats=[$('zoom'),$('bottom')].map(e=>e.getBoundingClientRect()).filter(r=>r.height>0)
-  const top=bar?.height&&bar.bottom>box.top&&bar.top<box.top+h/3?Math.round(bar.bottom-box.top+6):0
   const above=floats.length?Math.round(Math.min(...floats.map(r=>r.top))-box.top-6):h-66
   // On a phone the controls float 10px above the collapsed sheet.
   const foot=phone()&&floats.length?Math.min(h,Math.round(Math.max(...floats.map(r=>r.bottom))-box.top+10)):h
@@ -375,7 +379,7 @@ function syncFit(){
     const {center,w,h,scale:s}=camera,at=(x:number,y:number)=>pt((x-center.x)*s+w/2,(y-center.y)*s+h/2)
     const a=at(extent.x,extent.y),b=at(extent.x+extent.w,extent.y+extent.h)
     // Clear of the toolbar over the top of the map and the controls at its foot.
-    away=a.x<-4||b.x>w+4||a.y<56||b.y>h-86||!!fitScale&&s<fitScale*.6
+    away=a.x<-4||b.x>w+4||a.y<barCover()||b.y>h-86||!!fitScale&&s<fitScale*.6
   }
   $('zoom').classList.toggle('away',away)
 }
@@ -482,6 +486,7 @@ function camTransform(){
 }
 function moved(){
   $('cam')?.setAttribute('transform',camTransform())
+  rescale(camera.scale)
   syncFit()
   clearTimeout(restTimer);restTimer=window.setTimeout(()=>draw(),160)
 }
@@ -821,6 +826,8 @@ function editRoute(exists?:Route){
       if(t.name==='mode')name=remodeName(name,r.mode,mode)
       if(name!==val(fd,'name'))inspector.querySelector<HTMLInputElement>('input[name=name]')!.value=name
       Object.assign(r,{name,code,mode,frequency:val(fd,'frequency'),hideCode:!fd.has('show')})
+      // Showing a route's badges also turns badges on for the map, or they would stay hidden.
+      if(t.name==='show'&&!r.hideCode)p.codes=true
       if(t.name==='days'){
         setServiceDay(r,t.value as ServiceDay,t.checked)
         if(!exists&&!runsOn(r,v.serviceDay))v.serviceDay=undefined
@@ -971,7 +978,7 @@ function popup(body:string,target:HTMLElement,title=''){
 }
 function projectMenu(el:HTMLElement){
   popup(item('rename','edit','Rename project')+item('save-copy','copy','Save a copy')+'<hr>'+item('new','new','New project')+item('open','folder','Open project')+item('sample','reset','Open demo copy')+item('corridor','branch','Shared routes demo')+'<hr>'+
-    item('json','json','Download project')+item('import','upload','Import project')+item('gtfs','map','Import GTFS')+'<hr>'+
+    item('json','json','Download project')+item('gtfs','map','Import GTFS')+'<hr>'+
     // On a phone the help button gives way to this.
     (phone()?item('help','help','Gestures & tips')+'<hr>':'')+item('clear','trash','Clear map','data-danger="true"'),el,p.name)
 }
@@ -1273,7 +1280,7 @@ function openList(){
       if(isProject(record))projects.push(record)
     }
   }catch{toast(delay('browser storage is out of service.'))}
-  modal('Open project','<div class="projectList">'+projects.map(q=>item('load','folder',q.name,`data-id="${q.id}"`)).join('')+'<hr>'+item('import','upload','Open a JSON file')+'</div>','',()=>{})
+  modal('Open project','<div class="projectList">'+projects.map(q=>item('load','folder',q.name,`data-id="${q.id}"`)).join('')+'<hr>'+item('import','upload','Open a project file')+'</div>','',()=>{})
 }
 function filePrompt(gtfs:boolean){
   input.value='';input.accept=gtfs?'.zip':'.json'
@@ -1647,7 +1654,8 @@ document.addEventListener('click',e=>{
   const r=route(id),z=chosenZone(id)
   last=ctx
   closeMenu()
-  if(act.startsWith('tool-')){use(act.slice(5) as Tool);return}
+  // Choosing the tool in use again puts it down and goes back to Select, as a phone has no Select button.
+  if(act.startsWith('tool-')){const t=act.slice(5) as Tool;use(t===tool&&t!=='pointer'?'pointer':t);return}
   if(act.startsWith('ctx-')){contextAction(act,el,e.detail===0);return}
   if(['load','import'].includes(act))dialog.close()
   switch(act){
@@ -1704,7 +1712,8 @@ document.addEventListener('click',e=>{
     case 'load':openProject(JSON.parse(localStorage.getItem(prefix+id)!));break
     case 'sample':save();openProject(sample(),false);break
     case 'corridor':save();openProject(corridorDemo());break
-    case 'new':save();openProject(blank('Untitled map'));focusProjectName();break
+    // A phone starts new maps on the Large grid, whose points are far enough apart to place with a finger.
+    case 'new':save();openProject({...blank('Untitled map'),grid:phone()?36:24});focusProjectName();break
     case 'rename':focusProjectName();break
     case 'gtfs':case 'import':filePrompt(act==='gtfs');break
     case 'simplify':simplifyPanel();break
@@ -2399,7 +2408,9 @@ function contextAction(act:string,el:HTMLElement,keyboard:boolean){
     case 'ctx-straighten':if(r)runStraighten(r);break
     case 'ctx-swap':if(r&&el.dataset.with)toggleSwap(r.id,el.dataset.with);break
     case 'ctx-legend-reset':if(p.legend){checkpoint();Object.assign(p.legend,legendHome());changed()}break
-    case 'ctx-hide-badge':if(r){checkpoint();r.hideCode=true;refresh(id);changed()}break
+    case 'ctx-badges':
+      if(r){checkpoint();const show=r.hideCode||!p.codes;r.hideCode=!show;if(show)p.codes=true;refresh(id);changed()}
+      break
     case 'ctx-reset-badge':if(r){checkpoint();r.badges[i]=pt();changed()}break
     case 'ctx-stop-label':
       if(s){checkpoint();s.hidden=!s.hidden;if(!s.hidden)p.labels=true;refresh(id);changed()}

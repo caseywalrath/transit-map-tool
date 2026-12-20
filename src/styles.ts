@@ -162,15 +162,16 @@ export function mix(color:string,target:string,amount:number){
     return Math.round(channel(color)*(1-amount)+channel(target)*amount).toString(16).padStart(2,'0')
   }).join('')
 }
-// Pair neighboring color families in each preset, then provide tints and shades.
+// Each base color's range beyond itself: a pale and a light tint, then a dark shade, each set in palette order.
 export function additionalColors(base:string[]){
-  const partner=[6,4,5,2,6,1,7,3,5,2,0,8]
   return [
-    ...base.map((c,i)=>mix(c,base[partner[i]],.48)),
-    ...base.map(c=>mix(c,'#ffffff',.36)),
+    ...base.map(c=>mix(c,'#ffffff',.62)),
+    ...base.map(c=>mix(c,'#ffffff',.32)),
     ...base.map(c=>mix(c,'#101828',.34))
   ]
 }
+// The palette slots in hue order, for showing swatches; new routes still take colors in palette order.
+export const hueOrder=[0,7,3,2,9,5,1,8,4,6,10,11]
 export function parseHex(value:string){
   const hex=value.trim().replace(/^#/,'').toLowerCase()
   return /^[a-f0-9]{6}$/.test(hex)?'#'+hex:undefined

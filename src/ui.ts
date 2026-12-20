@@ -29,7 +29,8 @@ const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,m
   distribute:AlignHorizontalDistributeCenter,merge:Merge,move:Move,dice:Dices}
 export function icon(name:string,size=18){
   if(name==='saved')return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 19a7 7 0 1 1 7.8-10.1A5.1 5.1 0 1 1 17 19H7.5Z"/><path d="m8.5 12.7 2.3 2.3 4.5-4.6"/></svg>`
-  if(name==='strip')return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 12H9M15 12h3"/><circle cx="3.5" cy="12" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="20.5" cy="12" r="2.5"/></svg>`
+  // Route view: one line through two ring stops, framed in a panel, so it never reads as the More menu's three dots.
+  if(name==='strip')return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M6 12h.4M9.6 12h4.8M17.6 12h.4"/><circle cx="8" cy="12" r="1.6"/><circle cx="16" cy="12" r="1.6"/></svg>`
   const node=icons[name as keyof typeof icons]||Line
   const children=node[2]!.map(([tag,attrs])=>'<'+tag+' '+Object.entries(attrs).map(([key,v])=>key+'="'+v+'"').join(' ')+'/>').join('')
   return `<svg class="icon i-${name}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${children}</svg>`
@@ -75,7 +76,7 @@ export function side(p:Project,v:Settings,selected:string,available=new Set<stri
     return `<div class="entry ${r.visible?'':'muted'} ${selected===r.id?'active':''}" data-id="${r.id}">
       <button data-act="${type}-edit" class="entryMain" aria-label="Edit ${esc(r.name)}">
       ${route?badge(r):`<span class="swatch" style="background:${r.color}20;border-color:${r.color}"></span>`}
-      <span class="entryText"><strong>${esc(r.name)}</strong><small>${route?esc(r.mode):esc(r.type)}</small></span></button>
+      <span class="entryText"><strong>${esc(r.name)}</strong><small>${route?esc(r.mode)+(r.hideCode?' · Badges hidden':''):esc(r.type)}</small></span></button>
       ${btn(type+'-eye',r.visible?'eye':'hide',(r.visible?'Hide ':'Show ')+r.name,'tiny')}
       ${btn(type+'-more','right',r.name+' options','tiny','',17)}
     </div>`
@@ -128,8 +129,8 @@ export function serviceControls(routes:(Route|Zone)[]){
 export function routeForm(r:Route,theme:MapTheme){
   return `<div class="row badgeRow"><label class="codeField">Badge<span class="codeBox"><input name="code" value="${esc(r.code)}" required maxlength="5" autocomplete="off" aria-describedby="codeHint">${codeLink(!!r.autoCode)}</span></label>${nameField('Name',r.name)}</div>
     <p class="hint" id="codeHint">${codeHint(!!r.autoCode)}</p>
+    <label class="setting badgeSwitch">${icon('eye')}Show badges on map<input type="checkbox" class="switch" role="switch" name="show" ${r.hideCode?'':'checked'}></label>
     ${colors('Line color',r.color,theme)}
-    <label class="checkline"><input type="checkbox" name="show" ${r.hideCode?'':'checked'}>Show route badges</label>
     <hr>
     <div class="row equal"><label>Mode<select name="mode">${options(modes,r.mode)}</select></label>${field('Frequency (min)','frequency',r.frequency,9,'type="number" min="1" max="1440"')}</div>
     ${serviceControls([r])}`
@@ -216,7 +217,7 @@ export function styleCards(p:Project,network=false,vehicles=false){
   const badges=slider('Badge size','badgeScale',p.badgeScale??100,150,60)+slider('Mid-route badge density','badgeDensity',p.badgeDensity??0,5,0,'')
   const modeButton=`<button type="button" class="mode-nav" data-act="mode-styles">${icon('layers',17)}Style by mode${icon('right',16)}</button>`
   const stamp=style.bespoke?.furniture?.includes('stamp')?`<label>Stamp<select name="stamp">${[['','None'],['draft','Draft'],['approved','Approved']].map(([v,n])=>`<option value="${v}" ${(p.stamp||'')===v?'selected':''}>${n}</option>`).join('')}</select></label>`:''
-  const controls=fixed?`<div class="fixedStyle"><p class="hint">${esc(style.name)} is a fixed style: its colors, fonts and line treatment can't be changed. Choose a preset above to customize.</p>${stamp}${badges}</div>${modeButton}`:
+  const controls=fixed?`<div class="fixedStyle">${stamp}${badges}</div>${modeButton}`:
     `<details class="customize" name="appearance"><summary>${icon('settings',17)}Customize style</summary>
      <div class="row">${colorField('Paper','paper',style.paper)}${colorField('Text','ink',style.ink)}</div>
      <label>Route palette<select name="palettePreset"><option value="">Match map style</option>${p.mods?.palette&&!Object.values(themes).some(t=>t.palette.join()===style.palette.join())?'<option selected disabled>Custom</option>':''}${Object.entries(themes).filter(([,t])=>!t.bespoke).map(([key,t])=>`<option value="${key}" ${p.mods?.palette&&t.palette.join()===style.palette.join()?'selected':''}>${t.name}</option>`).join('')}</select></label>
