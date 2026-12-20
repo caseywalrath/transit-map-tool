@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- A Metro city demo in the project menu: Meridian Metro, an invented city with ten routes laid out like a large metro, including a circle line, a weekday express on a shared trunk, an airport express and a walking transfer.
 - Continuous integration that runs tests, the type check, lint and a build-output check on pull requests and pushes.
 - Playwright browser tests and accessibility checks.
 - A service worker for offline use of the published site.
