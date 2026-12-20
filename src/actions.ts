@@ -4,8 +4,7 @@ import {harborScenery,type Kind,type Group} from './features.ts'
 import {moving} from './vehicles.ts'
 import {gridSizes,themeFor,chooseStyle} from './styles.ts'
 import {styleTransition,typeOut} from './ambient.ts'
-import {metroDemo} from './metroDemo.ts'
-import {runsOn,type ServiceDay,setService,pt,plus,sample,corridorDemo,blank,codeFrom,type Settings} from './model.ts'
+import {runsOn,type ServiceDay,setService,pt,plus,sample,blank,codeFrom,type Settings} from './model.ts'
 import {showConnections} from './connections.ts'
 import {type Tool} from './ui.ts'
 import {stopName,rerollRoute} from './whimsy.ts'
@@ -117,8 +116,6 @@ export function installActions(){
       case 'open':openList();break
       case 'load':openProject(JSON.parse(localStorage.getItem(prefix+id)!));break
       case 'sample':save();openProject(sample(),false);break
-      case 'corridor':save();openProject(corridorDemo());break
-      case 'metro':save();openProject(metroDemo());break
       // A phone starts new maps on the Large grid, whose points are far enough apart to place with a finger.
       case 'new':save();openProject({...blank('Untitled map'),grid:phone()?36:24});focusProjectName();break
       case 'rename':focusProjectName();break

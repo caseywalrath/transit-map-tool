@@ -131,6 +131,7 @@ export function sample():Project {
     points:[[32,12],[34,12],[36,10],[40,10],[41,11],[41,16],[38,19],[32,19],[31,18],[31,13]].map(([x,y])=>pt(x*24,y*24)),label:pt(0,77)})
   return p
 }
+// Juniper Bay: five lines through one shared corridor. Not in the menu; tests use it for shared lanes.
 export function corridorDemo(){
   const p=blank('Juniper Bay')
   function station(x:number,y:number,name:string,dx=0,dy=-23){
