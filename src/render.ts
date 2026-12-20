@@ -3,7 +3,7 @@ import {transfersAt,showConnections} from './connections.ts'
 import {Plane,Hospital,GraduationCap,Landmark,Trees,Trophy,Ship,SquareParking,ShoppingBag,Hotel,BookOpen,Star,MapPin} from 'lucide'
 import {lineColor,themeFor,fonts,mix,dashArray,modeStyle,fillOf,type Landmark as SymbolName,type MapTheme as Theme} from './styles.ts'
 import {normal,laneOffset,pointKey,type Band} from './corridors.ts'
-import {runsOn,type Lettering,type Note,type Stop,type XY,type Project,type Settings,type Route,pt,plus,minus,mean,scale,length,unit,textColor,clamp,anchorFor} from './model.ts'
+import {runsOn,type Lettering,type Note,type Stop,type XY,type Project,type Settings,type Route,pt,plus,minus,mean,scale,length,unit,textColor,clamp,anchorFor,zoneFill} from './model.ts'
 import {type Drawing,badgeWidth,rounded,coord,world} from './geometry.ts'
 import {placeBadges,endBadge,type BadgeView,type Rect} from './badges.ts'
 import {routeInk,shapedStop,shapedInterchange,squareEnds,badgeShape,dimensionLine,decoFrame,cityMark,chipPad,inside,type CarContext} from './bespoke.ts'
@@ -38,8 +38,8 @@ export function tileLayer(p:Project,cam:Camera){
   }
   return `<g opacity="${opacity/100}" pointer-events="none">${body}</g>`
 }
-export function drawZone(points:XY[],color:string){
-  return `<polygon points="${points.map(coord).join(' ')}" fill="${color}" fill-opacity=".105" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-dasharray="7 6"/>`
+export function drawZone(points:XY[],color:string,fill=zoneFill({})){
+  return `<polygon points="${points.map(coord).join(' ')}" fill="${color}" fill-opacity="${fill}" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-dasharray="7 6"/>`
 }
 const at=(pos:XY)=>`translate(${coord(pos)})`
 const data=(kind:string,id:string,i=0)=>`data-kind="${kind}" data-id="${id}" data-i="${i}"`
@@ -289,7 +289,7 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
   if(!d.single){
     for(const z of p.zones.filter(z=>z.visible&&runsOn(z,v.serviceDay))){
       const mid=plus(mean(z.points),z.label)
-      zones+=`<g ${data('zone',z.id)}>${drawZone(z.points,z.color)}</g>`
+      zones+=`<g ${data('zone',z.id)}>${drawZone(z.points,z.color,zoneFill(z))}</g>`
       if(p.labels&&show('zones'))texts+=`<text ${data('zoneLabel',z.id)} transform="${at(mid)}" text-anchor="middle" ${typeface(z.font||!theme.bespoke?.regionFont?z:{...z,font:theme.bespoke.regionFont},theme,14,theme.bespoke?.regions?400:750).replace(theme.bespoke?.regions?/ letter-spacing="[^"]*"/:/$^/,'')} fill="${theme.bespoke?.regions?theme.bespoke.accent||theme.ink:theme.dark?mix(z.color,'#ffffff',.38):z.color}"${theme.bespoke?.regions?' letter-spacing=".55em"':''}>${esc(z.name)}</text>`
       // Between corners, a + handle adds a corner there: click it, or drag it to place the new corner.
       if(edit&&sel?.id===z.id)handles+=z.points.map((q,i)=>{
@@ -352,11 +352,8 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
     // Corbusier labels hang from leader lines; Rohan labels open with an illuminated capital.
     if(theme.bespoke?.leaders&&!d.straight&&length(delta)>16)labels+=leader(s,delta,theme)
     const name=theme.bespoke?.initials&&s.name?`<tspan font-size="1.45em" fill="${theme.bespoke.accent||theme.ink}">${esc(s.name.slice(0,1))}</tspan>${esc(s.name.slice(1))}`:esc(s.name)
-    const ribbon=theme.bespoke?.ribbons,push=ribbon?(s.size||(multi?15:14))*.75*(anchor==='start'?1:anchor==='end'?-1:0):0
-    // A banner reaches back past the start of its name, so the name steps out to keep it off the station.
-    const place=`transform="${at(plus(plus(s,delta),pt(h?0:push,0)))}${h?' rotate(-42)':''}"`
-    if(ribbon)labels+=`<g ${data('label',s.id)} ${place}>${banner(s,theme,multi?15:14,anchor)}</g>`
-    labels+=`<text class="label" ${data('label',s.id)} ${place} dy=".34em" text-anchor="${anchor}" fill="${!ribbon&&multi&&theme.bespoke?.accent||theme.ink}" ${typeface(s,theme,multi?15:14,multi?780:theme.weight)} ${ribbon?'':`stroke="${theme.paper}" stroke-opacity=".86" stroke-width="3" stroke-linejoin="round" paint-order="stroke"`}>${name}</text>`
+    const place=`transform="${at(plus(s,delta))}${h?' rotate(-42)':''}"`
+    labels+=`<text class="label" ${data('label',s.id)} ${place} dy=".34em" text-anchor="${anchor}" fill="${multi&&theme.bespoke?.accent||theme.ink}" ${typeface(s,theme,multi?15:14,multi?780:theme.weight)} stroke="${theme.paper}" stroke-opacity=".86" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${name}</text>`
     if(!d.single&&p.codes&&d.passes.has(s.id)&&!hidden('badges',s)&&!hidden('badges',plus(s,delta)))service+=serviceCodes(s,d,served,plus(s,delta),anchor)
   }
   const key=!d.single&&p.legend?.on?legend(p,d,theme,linked.size>0,v):''
@@ -367,14 +364,6 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
     labels:layer('labels',labels),service:layer('labels',service),badges:layer('labels',codes),
     overlay:layer('labels',dimension+key)+handles
   }
-}
-// A cream swallowtail banner behind a station name, sized from the name's length.
-function banner(s:Stop,t:Theme,size:number,anchor:string){
-  const own=!s.font||s.font===t.font,k=(s.size||size)*(own&&t.bespoke?.textScale||1)
-  const w=s.name.length*k*.52+k*1.1,h=k*1.5,x0=anchor==='end'?-w+k*.55:anchor==='middle'?-w/2:-k*.55,x1=x0+w,y0=-h/2,y1=h/2
-  const tail=(e:number,dir:number)=>`M${e-dir*3} ${y0+2.5}H${e+dir*(k*.85)}L${e+dir*k*.45} ${(y0+y1)/2+1.5}L${e+dir*(k*.85)} ${y1+2.5}H${e-dir*3}Z`
-  const fill=t.bespoke?.fill||t.paper,line=`stroke="${t.ink}" stroke-width=".9" stroke-linejoin="round"`
-  return `<path d="${tail(x0,-1)}${tail(x1,1)}" fill="${mix(fill,t.ink,.12)}" ${line}/><rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="${fill}" ${line}/>`
 }
 // A thin leader from the label back to its station, ending in an arrowhead.
 function leader(s:XY,delta:XY,theme:Theme){
@@ -419,7 +408,7 @@ export function legend(p:Project,d:Drawing,style:Theme,transfers:boolean,v:Setti
   const zones=l.zones===false||p.hidden?.includes('zones')?[]:p.zones.filter(z=>z.visible&&runsOn(z,v.serviceDay))
   if(zones.length){
     heading('Service zones')
-    for(const z of zones)row(`<rect x="6" y="-9" width="44" height="18" rx="3" fill="${z.color}" fill-opacity=".14" stroke="${z.color}" stroke-width="2" stroke-dasharray="5 4"/>`,z.name)
+    for(const z of zones)row(`<rect x="6" y="-9" width="44" height="18" rx="3" fill="${z.color}" fill-opacity="${Math.min(1,zoneFill(z)*1.4)}" stroke="${z.color}" stroke-width="2" stroke-dasharray="5 4"/>`,z.name)
   }
   const title=l.title??'Legend'
   const pad=16,head=title?32:4

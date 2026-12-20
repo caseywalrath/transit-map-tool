@@ -1,6 +1,6 @@
 import {corridors,pointKey,type Segment} from './corridors.ts'
 import {lineColor,modeStyle,themeFor} from './styles.ts'
-import {runsOn,serves,pt,plus,minus,scale,unit,length,clamp,anchorFor,type XY,type Route,type Stop,type Project,type Settings} from './model.ts'
+import {runsOn,serves,pt,plus,minus,scale,unit,length,clamp,anchorFor,type XY,type Route,type Stop,type Project,type Settings,laneGaps} from './model.ts'
 export const coord=(p:XY)=>p.x+','+p.y
 export function snap(p:XY,g:number){return g?pt(Math.round(p.x/g)*g,Math.round(p.y/g)*g):p}
 export function elbow(a:XY,b:XY,reverse=false){
@@ -35,7 +35,7 @@ export function layout(p:Project,v:Settings){
   // A circular line visits its first station twice in a linear diagram.
   if(straight)routes=routes.map(r=>{
     const used=new Set<string>()
-    const ids=path(r).filter(id=>serves(r,all.get(id)!)).map((id,i)=>{
+    const ids=path(r).filter(id=>serves(r,all.get(id)!)&&!v.hiddenStops?.includes(id)).map((id,i)=>{
       if(!used.has(id)){used.add(id);return id}
       const visit=id+'-visit-'+i
       all.set(visit,{...all.get(id)!,id:visit})
@@ -53,7 +53,9 @@ export function layout(p:Project,v:Settings){
     const visited=new Set<string>()
     let prev:XY|undefined,n=0
     ;(straight?r.stops:path(r)).forEach((id,index)=>{
-      const s=all.get(id)!
+      const found=all.get(id)!
+      // A stop hidden in Route view stays on the drawn line as a plain point.
+      const s=single&&v.hiddenStops?.includes(id)?{...found,bend:true}:found
       if(straight&&s.bend)return
       const position=straight&&v.flipped?r.stops.length-1-n:n
       const raw=straight?(v.layout==='vertical'?pt(0,position*70):pt(position*96,0)):s
@@ -88,7 +90,7 @@ export function layout(p:Project,v:Settings){
   const styles=new Map(routes.map(r=>[r.id,modeStyle(p,r.mode)]))
   const baseWidth=themeFor(p).width
   const weights=new Map(routes.map(r=>[r.id,baseWidth*styles.get(r.id)!.width/100]))
-  const {tracks,runs,bands}=corridors(segments,weights,calls,new Set(p.laneSwaps||[]))
+  const {tracks,runs,bands}=corridors(segments,weights,calls,new Set(p.laneSwaps||[]),laneGaps[p.laneGap??0])
   if(!single){
     const attached=new Set(p.routes.flatMap(r=>r.stops))
     for(const s of p.stops)if(!attached.has(s.id)&&!s.bend)stops.set(s.id,s)

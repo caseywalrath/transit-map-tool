@@ -6,7 +6,7 @@ import {featureForm} from './baseUI.ts'
 import {type Font,type Landmark,lineColor,themeFor,landmarkInk,labelInk} from './styles.ts'
 import {colors,installColorPicker} from './colorPicker.ts'
 import {straighten} from './straighten.ts'
-import {type Lettering,swapKey,dropTransfers,runsOn,setServiceDay,type ServiceDay,serves,pt,plus,minus,uid,mean,length,newRoute,removeStop,removeRoute,textColor,codeFrom,type Route,type Note,type Zone,type XY,type Stop} from './model.ts'
+import {type Lettering,swapKey,dropTransfers,runsOn,setServiceDay,type ServiceDay,serves,pt,plus,minus,uid,mean,length,newRoute,removeStop,removeRoute,textColor,codeFrom,type Route,type Note,type Zone,type XY,type Stop,zoneFills} from './model.ts'
 import {nearest,snap} from './geometry.ts'
 import {esc} from './render.ts'
 import {symbols,typeForm,item,badge,field,nameField,routeForm,zoneForm,inspectorForm,routeSample,codeLink,codeHint} from './ui.ts'
@@ -148,6 +148,9 @@ function editZone(z:Zone){
     id:z.id,
     apply:(fd,t)=>{
       z.name=val(fd,'name');z.color=val(fd,'color');z.type=val(fd,'type');applyType(z,fd)
+      const fill=zoneFills[Number(fd.get('zoneFill'))]??zoneFills[0]
+      if(fill===zoneFills[0])delete z.opacity;else z.opacity=fill
+      if(t.name==='zoneFill'){$('zoneFillOut').textContent=fill+'%';t.setAttribute('aria-valuetext',fill+'%')}
       $('zoneDays').hidden=z.type!=='Microtransit'
       if(t.name==='days')setServiceDay(z,t.value as ServiceDay,t.checked)
     }

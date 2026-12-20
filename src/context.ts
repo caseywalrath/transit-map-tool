@@ -96,6 +96,12 @@ export function contextAction(act:string,el:HTMLElement,keyboard:boolean){
       use('line')
       if(tool==='line'&&pending)placeStop(c.q,undefined,false,false)
       break
+    // A new route that starts at this stop, shared with the routes already through it.
+    case 'ctx-route-from':
+      if(!s)break
+      use('line')
+      if(tool==='line'&&pending)placeStop(pt(s.x,s.y),undefined,false,false)
+      break
     case 'ctx-zone':
       use('zone')
       if(zoneDraft){zoneDraft.points.push(gridPoint(c.q));render()}

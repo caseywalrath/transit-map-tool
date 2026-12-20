@@ -1,4 +1,4 @@
-// The Grid & drawing panel at the lower right of the map and the help button beside it.
+// The Grid panel at the lower right of the map and the help button beside it.
 import {moving} from './vehicles.ts'
 import {gridName,gridNames,gridIndex,gridSizes} from './styles.ts'
 import {icon,btn} from './ui.ts'
@@ -9,7 +9,7 @@ import {setting} from './panels.ts'
 import {p} from './state.ts'
 
 function viewControls(id:string){
-  return `<div class="view-head"><strong>Grid &amp; drawing</strong></div>
+  return `<div class="view-head"><strong>Grid</strong></div>
     <label for="${id}">Size <output for="${id}" data-grid-name></output></label>
     <input id="${id}" data-grid-size type="range" min="0" max="${gridSizes.length-1}" step="1">
     <div class="ticks" aria-hidden="true">${gridNames.map(()=>'<i></i>').join('')}</div>
@@ -18,10 +18,10 @@ function viewControls(id:string){
 }
 // Keep the lower-right controls mounted during redraws so a drag keeps its pointer and focus.
 $('bottom').innerHTML=`<div id="viewDock" class="float">
-    <button id="viewButton" class="view-btn" data-act="view" aria-label="Grid &amp; drawing" aria-controls="viewPanel" aria-expanded="false">
-      ${icon('sliders',17)}<span>Grid &amp; drawing</span>${icon('up',15)}
+    <button id="viewButton" class="view-btn" data-act="view" aria-label="Grid" aria-controls="viewPanel" aria-expanded="false">
+      ${icon('sliders',17)}<span>Grid</span>${icon('up',15)}
     </button>
-    <div id="viewPanel" class="float" role="group" aria-label="Grid &amp; drawing" hidden>
+    <div id="viewPanel" class="float" role="group" aria-label="Grid" hidden>
       <div class="view-body">${viewControls('gridSize')}</div>
     </div>
   </div>${btn('help','help',coarse()?'Gestures':'Keyboard shortcuts  ?','float help','',20)}`

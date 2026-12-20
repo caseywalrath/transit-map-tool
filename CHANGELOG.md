@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Space between routes, under Customize style, adds a Small or Medium gap between routes that share a corridor. It is saved as an optional `laneGap` (1 or 2); older projects open unchanged.
+- Right-click a stop and choose Draw Route from here to start a new route at that stop.
+- Zones have a Fill opacity slider with five steps, from the faint default tint to a solid one. It is saved as an optional `opacity` on each zone (10, 20, 30, 45 or 60); older projects open unchanged.
 - On a phone, a pill above the peek bar names each change ("Moved Market St", "Recolored Crosstown") with Undo beside it, and after an undo offers Redo.
 - On a phone, the peek bar holds shortcuts while an item is selected: Rename, and for routes, zones, labels and landmarks a Color dot that opens their base colors over the map, so neither needs the sheet raised.
 - On a touch screen, Select more in the press-and-hold menu selects several items: each tap adds or removes one and a one-finger drag selects an area, until Done.
@@ -23,6 +26,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- Wien sets station names in semibold without the swallowtail ribbons behind them.
 - Undo and redo on a narrow screen leave a lowered sheet or closed drawer as it was instead of opening it.
 - On a phone the peek bar drops its chevron and a tap no longer raises the sheet; swipe it up instead. Enter or Space on its handle still opens it.
 - A finger must move 10 px before it drags an item, up from 4 px, so a wobbly tap on a selected stop no longer nudges it. Pans still start at 4 px.

@@ -52,7 +52,7 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `src/multiSelect.ts` | Multi-selection: shift-click, picking by touch and area selection, the shared settings panel, arranging, merging and deleting, and the selection outline |
 | `src/simplifyPanel.ts` | The Simplify network panel, its map preview, compression center handle, hold to compare and Apply |
 | `src/streetAdjust.ts` | Adjusting the street map under the network by dragging, pinching and scrolling |
-| `src/viewDock.ts` | The Grid & drawing panel at the map's lower right |
+| `src/viewDock.ts` | The Grid panel at the map's lower right |
 | `src/input.ts` | Map pointer, touch, wheel and keyboard input: picking, dragging, panning, pinching, marquee selection, tool clicks, label sizing and inset frames |
 | `src/actions.ts` | What each `data-act` button, switch and field does, and renaming the project in the header |
 | `src/files.ts` | SVG, PNG and JPEG output |

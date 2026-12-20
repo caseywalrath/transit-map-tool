@@ -33,7 +33,7 @@ type Opt={hint?:string,checked?:boolean,disabled?:boolean,danger?:boolean,data?:
 function entry(act:string,ic:string,label:string,o:Opt={}){
   const check=o.checked!==undefined
   return `<button type="button" class="item" role="${check?'menuitemcheckbox':'menuitem'}" ${check?`aria-checked="${o.checked}"`:''} data-act="${act}" ${o.data||''} ${o.danger?'data-danger="true"':''} ${o.disabled?'disabled':''}>`+
-    `${ic.startsWith('<')?ic:icon(ic,16)}<span class="itemText">${esc(label)}</span>${check?`<span class="tick">${o.checked?icon('check',15):''}</span>`:''}${o.hint?`<kbd>${esc(o.hint)}</kbd>`:''}</button>`
+    `${ic.startsWith('<')?ic:icon(ic,18)}<span class="itemText">${esc(label)}</span>${check?`<span class="tick">${o.checked?icon('check',15):''}</span>`:''}${o.hint?`<kbd>${esc(o.hint)}</kbd>`:''}</button>`
 }
 const rule='<hr role="separator">'
 const sections=(...groups:string[][])=>groups.map(g=>g.join('')).filter(Boolean).join(rule)
@@ -54,7 +54,7 @@ function markOf(p:Project,o:Resolved){
 const nameOf=(o:Resolved)=>o.type==='note'?o.obj.text:o.type==='stop'&&o.obj.bend?'Route bend':o.obj.name
 
 function viewItems(){
-  return [entry('ctx-center','locate','Center here'),entry('ctx-zoom-in','zoom-in','Zoom in',{hint:'+'}),
+  return [entry('ctx-center','locate','Center'),entry('ctx-zoom-in','zoom-in','Zoom in',{hint:'+'}),
     entry('ctx-zoom-out','zoom-out','Zoom out',{hint:'−'}),entry('fit','fit','Fit map',{hint:'0'})]
 }
 function mapMenu(p:Project,c:MenuContext){
@@ -62,9 +62,9 @@ function mapMenu(p:Project,c:MenuContext){
   return sections(
     c.tool==='pointer'?[]:[entry('cancel','pointer','Exit tool',{hint:'Esc'})],
     c.touch&&c.tool==='pointer'?[entry('ctx-select-more','select','Select items')]:[],
-    [entry('ctx-route','line','Draw route here',{disabled:!transit}),entry('ctx-zone','zone','Draw zone here',{disabled:!zones}),
-      entry('ctx-stop','stop','Add stop',{disabled:!transit}),
-      entry('ctx-label','text','Add label here',{disabled:!labels}),entry('ctx-landmark','landmark','Add landmark here',{disabled:!labels})],
+    [entry('ctx-route','line','Draw Route',{disabled:!transit}),entry('ctx-zone','zone','Draw Zone',{disabled:!zones}),
+      entry('ctx-stop','stop','Add Stop',{disabled:!transit}),
+      entry('ctx-label','text','Add Label',{disabled:!labels}),entry('ctx-landmark','landmark','Add Landmark',{disabled:!labels})],
     viewItems(),
     [entry('dots','grid','Show grid',{checked:p.dots}),entry('snap','magnet','Snap to grid',{checked:p.snap})],
     [entry('basemap','layers','Layers')])
@@ -105,7 +105,8 @@ function stopMenu(p:Project,s:Stop,top:string[]){
   const routes=p.routes.filter(r=>r.stops.includes(s.id))
   const ends=routes.filter(r=>r.stops[0]===s.id||r.stops.at(-1)===s.id).slice(0,3)
   return title(mark('stop'),s.name,routes.length?plural(routes.length,'route'):'Not on a route')+sections(top,
-    [...ends.map(r=>entry('from-stop','line','Extend '+r.name,{data:`data-rid="${r.id}"`}))],
+    [...ends.map(r=>entry('from-stop','line','Extend '+r.name,{data:`data-rid="${r.id}"`})),
+      entry('ctx-route-from','line','Draw Route from here',{disabled:!canEdit(p,'transit')})],
     [entry('ctx-stop-label',s.hidden?'eye':'hide',s.hidden?'Show label':'Hide label'),
       entry('reset-label','reset','Reset label position',{disabled:!!s.auto}),entry('copy-label','copy','Duplicate label',{hint:mod('D')})],
     routes.length?[entry('make-bend','bend','Convert to bend')]:[],

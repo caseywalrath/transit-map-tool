@@ -14,7 +14,7 @@ import {slider,colorField} from './baseUI.ts'
 import {routeInk,paperArt,shapedInterchange} from './bespoke.ts'
 import {fonts,landmarks,themes,themeFor,lineColor,modeStyle,fillOf,dashArray,inSeason,type Landmark,type ModeStyle,type MapTheme} from './styles.ts'
 import {colors} from './colorPicker.ts'
-import {type Project,type Route,type Settings,type Zone,type Lettering,serves,countStops,textColor,modes,serviceDays,runsOn,pt} from './model.ts'
+import {type Project,type Route,type Settings,type Zone,type Lettering,serves,textColor,modes,serviceDays,runsOn,pt,zoneFills,laneGaps,laneGapNames} from './model.ts'
 import {transfersAt,showConnections,type Transfer} from './connections.ts'
 const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,moon:Moon,pointer:MousePointer2,bend:Spline,styles:Palette,landmark:MapPin,line:Line,stop:CircleDot,text:Type,zone:Pentagon,erase:Eraser,undo:Undo2,redo:Redo2,
   saved:CloudCheck,unsaved:CloudOff,save:Save,download:Download,down:ChevronDown,right:ChevronRight,add:Plus,minus:Minus,fit:Maximize,eye:Eye,hide:EyeOff,more:Ellipsis,
@@ -109,7 +109,7 @@ export function side(p:Project,v:Settings,selected:string){
   ${v.layout==='drawn'?'':`<div class="setting">Flip direction${toggle('flip-direction','Flip direction',!!v.flipped)}</div>`}
   <div class="setting">Connecting routes${toggle('connections','Connecting routes',showConnections(v))}</div>
   ${showConnections(v)&&!transfers.size?'<p class="hint">No visible routes connect on this day.</p>':''}</div>
-  <div class="section"><h2>Stops <span class="count">${countStops(p,r)}</span></h2>${(v.flipped&&v.layout!=='drawn'?[...r.stops].reverse():r.stops).map(id=>p.stops.find(s=>s.id===id)!).filter(s=>serves(r,s)).map(s=>`<button class="liststop" data-id="${s.id}" data-act="show-stop" style="--line:${r.color}"><i></i><span class="stopName">${esc(s.name)}</span>${chipsFor(s.id)}</button>`).join('')}</div>`:''
+  <div class="section"><h2>Stops</h2>${(v.flipped&&v.layout!=='drawn'?[...r.stops].reverse():r.stops).map(id=>p.stops.find(s=>s.id===id)!).filter(s=>serves(r,s)).map(s=>{const off=!!v.hiddenStops?.includes(s.id);return `<div class="stoprow${off?' off':''}" style="--line:${r.color}"><button class="liststop" data-id="${s.id}" data-act="show-stop" ${off?'disabled':''}><i></i><span class="stopName">${esc(s.name)}</span>${off?'':chipsFor(s.id)}</button>${btn('view-stop-eye',off?'hide':'eye',(off?'Show ':'Hide ')+s.name+' in Route view','tiny',`data-id="${s.id}"`)}</div>`}).join('')}</div>`:''
   return `<div class="tabs"><button data-act="network" class="${single?'':'on'}">${icon('branch',17)}Network</button><button data-act="single" class="${single?'on':''}">${icon('strip',18)}Route view</button></div>
   <div class="scroll">${single?route:net}</div>
   <div class="foot">
@@ -157,7 +157,10 @@ export function inspectorForm(title:string,body:string,submit?:string,accent='')
       <button type="submit" class="button primary">${icon('check',17)}${esc(submit)}</button>
     </div>`:''}`
 }
-export const zoneForm=(z:Zone,theme:MapTheme)=>field('Zone name','name',z.name)+`<label>Service type<select name="type">${options(['Microtransit','Paratransit','Fare zone','Other'],z.type)}</select></label><div id="zoneDays" ${z.type==='Microtransit'?'':'hidden'}>${serviceControls([z])}</div>`+colors('Zone color',z.color,theme)
+export const zoneForm=(z:Zone,theme:MapTheme)=>field('Zone name','name',z.name)+`<label>Service type<select name="type">${options(['Microtransit','Paratransit','Fare zone','Other'],z.type)}</select></label><div id="zoneDays" ${z.type==='Microtransit'?'':'hidden'}>${serviceControls([z])}</div>`+colors('Zone color',z.color,theme)+zoneOpacity(z)
+// Five steps of fill strength; the lowest is the faint default tint, never fully clear.
+const zoneOpacity=(z:Zone)=>{const n=Math.max(0,zoneFills.indexOf(z.opacity??zoneFills[0]))
+  return `<label>Fill opacity<output id="zoneFillOut">${zoneFills[n]}%</output><input type="range" name="zoneFill" min="0" max="${zoneFills.length-1}" step="1" value="${n}" aria-valuetext="${zoneFills[n]}%"></label>`}
 export function typeForm(n:Lettering,size:number){
   return `<div class="row typeRow">${field('Size','size',String(n.size||size),3,'type="number" min="8" max="96"')}
   <label>Font<select name="font">${options(['Map default',...Object.keys(fonts)],n.font||'Map default')}</select></label></div>
@@ -213,7 +216,10 @@ export function stylePicker(p:Project){
       <span>${t.name}${!t.bespoke&&(current?p.mods:p.savedMods?.[key])?' · Custom':''}${inSeason(t)?'<em class="season">In season</em>':''}${icon('check',17)}</span></button>`
   }).join('')}</div>`).join('')+'<p class="hint">Custom route colors are preserved. Fixed styles show them in the nearest color from their own palette.</p>'
 }
-const badgeSlider=(p:Project)=>slider('Badge size','badgeScale',p.badgeScale??100,150,60)
+const badgeSlider=(p:Project)=>slider('Badge size','badgeScale',p.badgeScale??100,150,60)+laneGapSlider(p)
+// Three steps; the readout names the step rather than a number.
+const laneGapSlider=(p:Project)=>{const n=p.laneGap??0
+  return `<label>Space between routes<output id="laneGapOut">${laneGapNames[n]}</output><input type="range" name="laneGap" min="0" max="${laneGaps.length-1}" step="1" value="${n}" aria-valuetext="${laneGapNames[n]}"></label>`}
 // A preset's own settings: paper, text, palette, badge size, line width, bends, stops and font.
 export function customizeFields(p:Project){
   const style=themeFor(p)

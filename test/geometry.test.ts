@@ -428,14 +428,15 @@ test('Wien: track splits into whole car spaces clear of stations, with tunnels a
   assert.ok(/and \d+ more line/.test(crowded))
   assert.ok(hill(0,0,10,10,1,{ink:'#000000',paper:'#ffffff',shade:0,line:1}).includes('<path'))
 })
-test('Wien: stations sit on ribbons and the car track carries its spaces for vehicles',async()=>{
+test('Wien: station names are semibold with no ribbons, and the car track carries its spaces for vehicles',async()=>{
   Object.assign(globalThis,{FONT_DATA:'',EXTRA_FONTS:{}})
   const {artwork}=await import('../src/render.ts')
   const p=sample();p.style='grandtour'
   const art=artwork(p,settings,layout(p,settings))
   const spaces=[...art.matchAll(/data-cars="([^"]*)"/g)].map(m=>m[1])
   assert.ok(spaces.length>=p.routes.length&&spaces.every(s=>/^[\d.]+,[\d.]+( [\d.]+,[\d.]+)*$/.test(s)))
-  assert.ok((art.match(/<rect x="[^"]+" y="[^"]+" width="[^"]+" height="[^"]+" rx="1.5" fill="#f7eed6"/g)||[]).length>=p.stops.filter(s=>!s.bend&&!s.hidden).length*.8)
+  assert.ok(!/<rect x="[^"]+" y="[^"]+" width="[^"]+" height="[^"]+" rx="1.5" fill="#f7eed6"/.test(art))
+  assert.ok(/class="label"[^>]*font-weight="600"/.test(art))
   assert.ok(!art.includes('NaN'))
 })
 test('Flux: traces bevel their corners, parts keep to open ground and the board carries a title block',async()=>{
@@ -531,4 +532,27 @@ test('badge text keeps at least 3:1 contrast on every palette color, preferring 
   for(const color of ['#ffa610','#0cbb83','#12b8da'])assert.equal(textColor(color),'#182134',color)
   assert.equal(textColor('#ffffff'),'#182134')
   assert.equal(textColor('#000000'),'#fff')
+})
+
+test('lane gaps widen shared corridors up to a ceiling, then thin the lanes', () => {
+  const view={view:'network' as const,routeId:'',layout:'drawn' as const,sx:1,sy:1}
+  const widest=(laneGap?:number)=>{
+    const p=corridorDemo();p.laneGap=laneGap
+    const bands=[...layout(p,view).bands.values()]
+    return bands.reduce((a,b)=>b.ids.length>a.ids.length?b:a)
+  }
+  const none=widest(),small=widest(1),medium=widest(2)
+  assert.ok(none.gap<=.5)
+  assert.ok(small.gap>none.gap&&medium.gap>small.gap)
+  assert.ok(medium.total<=30.001)
+  assert.ok(small.total>=none.total)
+  // Lanes keep their order and never overlap.
+  for(const band of [none,small,medium]){
+    const centers=band.ids.map(id=>band.offsets.get(id)!)
+    for(let i=1;i<centers.length;i++)assert.ok(centers[i]-centers[i-1]>=(band.widths.get(band.ids[i])!+band.widths.get(band.ids[i-1])!)/2+band.gap-.001)
+  }
+  const p=corridorDemo();p.laneGap=1
+  assert.ok(isProject(JSON.parse(JSON.stringify(p))))
+  p.laneGap=3
+  assert.ok(!isProject(JSON.parse(JSON.stringify(p))))
 })

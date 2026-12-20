@@ -11,7 +11,12 @@ export type Route = {
   visible:boolean, stops:string[], hideCode?:boolean, skipped?:string[], customColor?:boolean,
   autoCode?:boolean, loop?:boolean
 }
-export type Zone = Lettering & {days?:string[],id:string, name:string, type:string, color:string, points:XY[], visible:boolean, label:XY}
+// A zone's fill strength in percent: five steps from the faint default up to a solid tint.
+export const zoneFills=[10,20,30,45,60]
+export const zoneFill=(z:{opacity?:number})=>(z.opacity??zoneFills[0])/100
+// Space between routes sharing a corridor, as a share of the lane width there: None, Small and Medium.
+export const laneGaps=[0,.3,.6],laneGapNames=['None','Small','Medium']
+export type Zone = Lettering & {days?:string[],id:string, name:string, type:string, color:string, opacity?:number, points:XY[], visible:boolean, label:XY}
 export type Note = XY & Lettering & {id:string, text:string, size:number, color:string, symbol?:Landmark, hidden?:boolean}
 export type Street = {on:boolean, lat:number, lon:number, z:number, opacity:number}
 export const insetStyles=['Classic','Lifted','Double','Dashed'] as const
@@ -19,7 +24,7 @@ export const insetVisibility=['hideStopLabels','hideBadges','hideSourceStopLabel
 export type Inset=Partial<Record<typeof insetVisibility[number],boolean>>&{showSource?:boolean,style?:typeof insetStyles[number],center:XY,frame:XY,width:number,height:number,zoom:number,visible:boolean}
 export type Project = {
   version:1, id:string, name:string, routes:Route[], stops:Stop[], zones:Zone[], notes:Note[],
-  insets?:Inset[],badgeScale?:number,grid:number, dots:boolean, snap:boolean, labels:boolean, codes:boolean, scenery:boolean, street:Street, style?:string,
+  insets?:Inset[],badgeScale?:number,laneGap?:number,grid:number, dots:boolean, snap:boolean, labels:boolean, codes:boolean, scenery:boolean, street:Street, style?:string,
   features:Feature[],stamp?:'draft'|'approved',locked?:Group[],hidden?:Group[],vehicles?:boolean,dark?:boolean,mods?:StyleMods,savedMods?:Record<string,StyleMods>
   modeHierarchy?:boolean,modeStyles?:Record<string,ModeStyle>
   legend?:Legend, transfers?:[string,string][], laneSwaps?:string[], angles?:boolean
@@ -31,7 +36,7 @@ export function dropTransfers(p:Project){
   const ids=new Set(p.stops.map(s=>s.id))
   if(p.transfers)p.transfers=p.transfers.filter(([a,b])=>a!==b&&ids.has(a)&&ids.has(b))
 }
-export type Settings = {view:'network'|'route', routeId:string, serviceDay?:ServiceDay, flipped?:boolean, connections?:boolean, layout:'drawn'|'horizontal'|'vertical', sx:number, sy:number}
+export type Settings = {view:'network'|'route', routeId:string, serviceDay?:ServiceDay, flipped?:boolean, connections?:boolean, layout:'drawn'|'horizontal'|'vertical', sx:number, sy:number, hiddenStops?:string[]}
 export const modes = ['Rail','Light rail','Bus','BRT','Subway','Tram','Ferry','Other']
 export const week = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']
 export const serviceDays=['Weekday','Saturday','Sunday'] as const
@@ -120,12 +125,12 @@ export function sample():Project {
   route('Airport Link','BRT','15',[
     [4,4,'Old Town',pt(17,-8)],[7,7,'Canal St',left],[7,10,'Oak St'],[7,14,'Foundry',left],
     [10,17,'Mill St'],[11,18,'_bend'],[15,18,'South Park',below],[20,18,'Union Sq'],
-    [25,18,'Stadium',pt(-17,-22)],[29,22,'Willow',below],[34,22,'Airport',below]
+    [25,18,'Stadium',pt(-17,22)],[29,22,'Willow',below],[34,22,'Airport',below]
   ])
   p.stops.find(s=>s.name==='_bend')!.bend=true
   route('East Loop','Light rail','10',[
-    [25,24,'Southport',below],[25,21,'Broad St',pt(16,12)],[25,18,'Stadium'],[29,14,'Broadway',pt(0,-26)],
-    [34,14,'Expo Center',below],[37,11,'Academy',right],[37,9,'Eastgate'],[37,6,'College',left],[40,3,'Heights',pt(-17,-12)]
+    [25,24,'Southport',below],[25,21,'Broad St',pt(16,12)],[25,18,'Stadium'],[30,17,'Broadway',below],
+    [34,14,'Expo Center',below],[37,13,'Academy',right],[37,9,'Eastgate'],[37,6,'College',left],[40,3,'Heights',pt(-17,-12)]
   ])
   p.zones.push({id:uid(),name:'Eastside Flex',type:'Microtransit',color:'#9060f1',visible:true,
     points:[[32,12],[34,12],[36,10],[40,10],[41,11],[41,16],[38,19],[32,19],[31,18],[31,13]].map(([x,y])=>pt(x*24,y*24)),label:pt(0,77)})
@@ -215,6 +220,7 @@ export function isProject(v:Project):boolean{
     (v.style===undefined||str(v.style)&&Object.hasOwn(themes,v.style))&&
     (v.insets===undefined||Array.isArray(v.insets)&&v.insets.every(i=>i&&insetVisibility.every(k=>i[k]===undefined||typeof i[k]==='boolean')&&(i.showSource===undefined||typeof i.showSource==='boolean')&&(i.style===undefined||insetStyles.includes(i.style))&&pos(i.center)&&pos(i.frame)&&typeof i.visible==='boolean'&&
       Number.isFinite(i.width)&&i.width>=120&&i.width<=600&&Number.isFinite(i.height)&&i.height>=100&&i.height<=480&&Number.isFinite(i.zoom)&&i.zoom>=1&&i.zoom<=5))&&
+    (v.laneGap===undefined||[0,1,2].includes(v.laneGap))&&
     (v.badgeScale===undefined||Number.isFinite(v.badgeScale)&&v.badgeScale>=60&&v.badgeScale<=150)&&
     (v.mods===undefined||validMods(v.mods))&&
     (v.modeHierarchy===undefined||typeof v.modeHierarchy==='boolean')&&
@@ -227,7 +233,7 @@ export function isProject(v:Project):boolean{
     v.stops.every(s=>lettering(s)&&id(s.id)&&str(s.name)&&pos(s)&&pos(s.label)&&(!s.anchor||['start','middle','end'].includes(s.anchor))&&(s.trips===undefined||Number.isFinite(s.trips))&&(s.timepoint===undefined||typeof s.timepoint==='boolean'))&&
     v.routes.every(r=>id(r.id)&&str(r.name)&&str(r.code)&&modes.includes(r.mode)&&str(r.frequency)&&color(r.color)&&
       r.days.every(str)&&r.stops.every(i=>ids.has(i))&&(!r.skipped||r.skipped.every(i=>r.stops.includes(i))))&&
-    v.zones.every(z=>lettering(z)&&id(z.id)&&str(z.name)&&str(z.type)&&(z.days===undefined||Array.isArray(z.days)&&z.days.every(str))&&color(z.color)&&z.points.length>=3&&z.points.every(pos)&&pos(z.label))&&
+    v.zones.every(z=>lettering(z)&&id(z.id)&&str(z.name)&&str(z.type)&&(z.days===undefined||Array.isArray(z.days)&&z.days.every(str))&&(z.opacity===undefined||zoneFills.includes(z.opacity))&&color(z.color)&&z.points.length>=3&&z.points.every(pos)&&pos(z.label))&&
     v.notes.every(n=>lettering(n)&&id(n.id)&&pos(n)&&str(n.text)&&Number.isFinite(n.size)&&color(n.color)&&
       (n.symbol===undefined||landmarks.includes(n.symbol)))&&
     (v.legend===undefined||!!v.legend&&pos(v.legend)&&typeof v.legend.on==='boolean'&&(v.legend.title===undefined||str(v.legend.title)))&&

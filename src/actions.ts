@@ -141,6 +141,12 @@ export function installActions(){
       case 'route-edit':case 'zone-edit':case 'route-more':case 'zone-more':
         if(act==='route-edit'&&multi.size>1){multi.clear()}
         edit(id);break
+      case 'view-stop-eye':{
+        const list=v.hiddenStops??=[],i=list.indexOf(id)
+        if(i<0)list.push(id);else list.splice(i,1)
+        if(v.layout!=='drawn')fitMap()
+        render();break
+      }
       case 'route-eye':case 'zone-eye':{
         const q=r||z
         if(q){checkpoint();q.visible=!q.visible;changed()}break
@@ -206,7 +212,7 @@ export function installActions(){
         checkpoint()
         // An older project could set the editor theme separately.
         if(act==='dark'){p.dark=!p.dark;delete (p as {darkUI?:boolean}).darkUI}
-        else {delete p.mods;delete p.badgeScale}
+        else {delete p.mods;delete p.badgeScale;delete p.laneGap}
         swapPanel(editor?.reopen??styleSettings);changed();break
       case 'styles':styleSettings();break
       case 'style-gallery':styleGallery();break
