@@ -242,6 +242,11 @@ hr{border:0;border-top:1px solid var(--rule);margin:var(--sp-6)}
 #tip,#toast{position:fixed;z-index:var(--z-toast);background:var(--tip-bg);color:var(--tip-ink);border-radius:var(--r-sm);font-size:var(--fs-sm);box-shadow:var(--shadow-2);padding:var(--sp-8) var(--sp-10);pointer-events:none;white-space:nowrap;animation:appear var(--dur-fast) ease-out}
 #toast{bottom:25px;left:calc(50% + var(--side)/2);transform:translateX(-50%);font-size:var(--fs-md);font-weight:var(--fw-medium);padding:var(--sp-12) 18px;border-radius:var(--r-lg);white-space:normal;width:max-content;max-width:min(440px,90%)}
 @keyframes appear{from{opacity:0}to{opacity:1}}
+/* The peek bar's Color shortcut: base colors over the map, just above the peek bar. */
+.quickColor{position:fixed;left:var(--sp-12);right:var(--sp-12);bottom:calc(var(--peek) + var(--sp-10));z-index:var(--z-sheet);padding:var(--sp-12) var(--sp-16) var(--sp-8);background:var(--surface);border-radius:var(--r-lg);box-shadow:var(--shadow-3);animation:view-open var(--dur-base) var(--ease-out)}
+.quickSwatches{display:grid;grid-template-columns:repeat(6,1fr);justify-items:center;gap:var(--sp-12) 0;margin:0 0 var(--sp-8)}
+.quickSwatches button{width:40px;height:40px}
+.quickMore{display:flex;align-items:center;gap:var(--sp-4);margin-left:auto;padding:var(--sp-6) var(--sp-4);color:var(--violet-ink);font-size:var(--fs-md)}
 /* A new label's name, typed over the map on a phone while the settings sheet stays down. */
 .inlineName{position:fixed;left:var(--sp-12);right:var(--sp-12);z-index:var(--z-sheet);display:flex;gap:var(--sp-8);padding:var(--sp-8);background:var(--surface);border-radius:var(--r-lg);box-shadow:var(--shadow-3);animation:view-open var(--dur-base) var(--ease-out)}
 .inlineName input{flex:1;min-width:0;height:44px;padding:0 var(--sp-12);font-size:var(--fs-input);border:1px solid var(--rule-strong);border-radius:var(--r-md);background:var(--field)}
@@ -403,6 +408,9 @@ p{font-size:var(--fs-lg);line-height:1.55;color:var(--ink-3);margin:var(--sp-10)
  .peekActs{position:absolute;top:16px;right:40px;z-index:var(--z-sticky);display:flex;gap:var(--sp-6)}
  .opened .peekActs{display:none}
  aside.withActs #peekTitle{margin-right:auto;max-width:calc(100% - 120px)}
+ aside.withColor #peekTitle{max-width:calc(100% - 154px)}
+ .peekAct.peekColor{width:34px;padding:0;justify-content:center}
+ .peekColor i{width:16px;height:16px;border-radius:var(--r-round);box-shadow:var(--ring-swatch)}
  .peekAct{height:26px;padding:0 var(--sp-10) 0 var(--sp-8);gap:var(--sp-4);border-radius:var(--r-pill);background:var(--panel);color:var(--ink-2);font-size:var(--fs-md)}
  #inspector{animation:none}
  #zoom,#bottom{bottom:calc(var(--peek) + 10px)}

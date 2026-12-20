@@ -10,6 +10,7 @@ import {flyTo} from './camera.ts'
 import {refreshBar,backToList} from './hooks.ts'
 import {icon} from './ui.ts'
 import {closeInlineName,nameInline} from './inlineName.ts'
+import {quickColor,closeQuickColor} from './quickColor.ts'
 
 export let quiet=false,barStale=false
 export function hushed(f:()=>void){const was=quiet;quiet=was||narrow();try{f()}finally{quiet=was}}
@@ -25,7 +26,7 @@ tall=getPref('sheetHeight')==='full'
 export function setDrawer(open:boolean){
   if(drawn()===open)return
   document.body.classList.toggle('opened',open)
-  if(open)closeInlineName()
+  if(open){closeInlineName();closeQuickColor()}
   document.body.classList.toggle('sheetFull',open&&tall)
   syncSheet()
   if(open)queueMicrotask(reveal)
@@ -73,23 +74,41 @@ export function peekTitle(){
   if(peekLabel.textContent!==text){peekLabel.textContent=text;syncSheet()}
   peekActions()
 }
-// A shortcut beside the peek title: Rename types the selection's name over the map, as a new
-// label's is, without raising the sheet.
+// Shortcuts beside the peek title, so the commonest edits need no trip into the sheet: Rename
+// types the selection's name over the map, as a new label's is, and Color, a dot in the current
+// color, opens its swatches above the peek bar.
 const peekActs=$('peekActs')
 function nameField(){
   if(!phone()||!editor?.id||!sel)return
   return inspector.querySelector<HTMLInputElement>(terrain(editor.id)?'input[name=text]':'input[name=name]')??undefined
 }
+const colorPicker=()=>nameField()&&inspector.querySelector<HTMLElement>('.color-picker')||undefined
+let shown=''
 function peekActions(){
-  const show=!!nameField()
-  if(peekActs.hidden===!show)return
-  peekActs.hidden=!show;sheet.classList.toggle('withActs',show)
-  peekActs.innerHTML=show?`<button type="button" class="peekAct" data-peek="rename">${icon('edit',15)}Rename</button>`:''
+  const picker=colorPicker(),color=picker?.querySelector<HTMLInputElement>('[name=color]')?.value
+  const html=(nameField()?`<button type="button" class="peekAct" data-peek="rename">${icon('edit',15)}Rename</button>`:'')+
+    (color?`<button type="button" class="peekAct peekColor" data-peek="color" aria-label="Color" data-tip="Color"><i style="background:${color}"></i></button>`:'')
+  if(html===shown)return
+  shown=html
+  peekActs.hidden=!html;peekActs.innerHTML=html
+  sheet.classList.toggle('withActs',!!html);sheet.classList.toggle('withColor',!!color)
+  if(!color)closeQuickColor()
 }
 peekActs.addEventListener('click',e=>{
-  if(!(e.target as Element).closest('[data-peek=rename]'))return
-  const field=nameField(),head=inspector.querySelector('#editorTitle')?.textContent||''
-  if(field)nameInline(field,head.replace(/ settings$/,'')+' name')
+  const act=(e.target as Element).closest<HTMLElement>('[data-peek]')?.dataset.peek
+  const head=inspector.querySelector('#editorTitle')?.textContent||''
+  if(act==='rename'){
+    const field=nameField()
+    if(field)nameInline(field,head.replace(/ settings$/,'')+' name')
+  }
+  const picker=colorPicker()
+  if(act==='color'&&picker)quickColor(picker,()=>{
+    setDrawer(true)
+    picker.closest('details')!.open=true
+    // More colors in the shortcut means the full range, so the sheet opens with it shown.
+    if(!picker.classList.contains('more'))picker.querySelector<HTMLButtonElement>('[data-act=palette]')?.click()
+    queueMicrotask(()=>picker.scrollIntoView({block:'nearest'}))
+  })
 })
 function heights(){
   const peek=grab.offsetHeight||42

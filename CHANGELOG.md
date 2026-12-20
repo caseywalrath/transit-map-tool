@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
-- On a phone, the peek bar holds a Rename shortcut while an item is selected, so it can be renamed without raising the sheet.
+- On a phone, the peek bar holds shortcuts while an item is selected: Rename, and for routes, zones, labels and landmarks a Color dot that opens their base colors over the map, so neither needs the sheet raised.
 - On a touch screen, Select more in the press-and-hold menu selects several items: each tap adds or removes one and a one-finger drag selects an area, until Done.
 - On a phone, a new label or landmark is named in a field over the map, with the settings sheet left down.
 - On a phone, Map style and Customize style open as panels of their own instead of expanding in place.
