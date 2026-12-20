@@ -26,6 +26,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- The Add stop icon is a plain ring, without the center dot.
+- The Bend tool has a new icon: a straight line lifted into a corner, in place of the curve with handles, so it reads at toolbar size.
+- The Map style gallery no longer lists the style in use; the Map style row already names it.
 - Wien sets station names in semibold without the swallowtail ribbons behind them.
 - Undo and redo on a narrow screen leave a lowered sheet or closed drawer as it was instead of opening it.
 - On a phone the peek bar drops its chevron and a tap no longer raises the sheet; swipe it up instead. Enter or Space on its handle still opens it.
@@ -46,6 +49,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- Moving vehicles no longer speed up while a route is being adjusted; a redraw used to advance their clock.
 - On a touch screen, tapping a button or menu item no longer flashes gray before it acts: the browser's tap highlight is off and hover highlights apply only where a pointer can hover.
 - Route badge and marker text stays readable on light route colors: white while it keeps at least 3:1 contrast (the WCAG minimum for bold text), dark otherwise. Amber, green and cyan badges now take dark text on the map, in exports and in the interface.
 - A click in the sidebar in the first moments after the page loads is no longer ignored.

@@ -357,6 +357,10 @@ function tick(now:number){
   frame=requestAnimationFrame(tick)
   if(now-last<31)return
   clock+=Math.min(.1,(now-last)/1000);last=now
+  paint()
+}
+// Draws every ride at the current clock without advancing it, so a redraw never moves time forward.
+function paint(){
   let count=0
   const size=sizeAt()*VEHICLE*(GROW[kind]||1)
   for(const s of slots){
@@ -563,5 +567,6 @@ export function traffic(p:Project,d:Drawing,scale:number){
     const second=slots.find(s=>bus(s.route.mode)!==bus(slots[0].route.mode))||slots[1]
     if(second)depart(second,.56)
   }else for(const s of slots)if(s.ride)depart(s)
-  last=performance.now()-33;tick(performance.now())
+  paint()
+  frame=requestAnimationFrame(tick)
 }
