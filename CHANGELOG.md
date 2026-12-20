@@ -9,14 +9,18 @@ All notable changes to this project are documented here. The format follows [Kee
 - Continuous integration that runs tests, the type check, lint and a build-output check on pull requests and pushes.
 - Playwright browser tests and accessibility checks.
 - A service worker for offline use of the published site.
+- The browser theme color follows dark mode.
+- An MIT license.
 - `CONTRIBUTING.md`, `CLAUDE.md` and this changelog.
 
 ### Changed
 
 - Interface colors, type, spacing, radii, shadows, motion and z-index values now come from design tokens in `styles.css`; dark mode remaps the tokens.
 - Screen-width breakpoints used from TypeScript live in `src/breakpoints.ts`.
+- Editor overlays take the accent color from the stylesheet, so they follow dark mode.
+- `src/app.ts` is split into modules by responsibility.
 - The long architecture overview is now a short structure guide; behavior is documented by area in `docs/behavior/`, and screenshots moved to `docs/images/`.
-- Saved projects and preferences use the `transit-map-` key prefix (projects under `transit-map-v1:`).
+- Device preferences (sheet height, export choices, the gesture hint) are stored under a `transit-map-pref:` prefix; values saved under the old bare keys move over once.
 
 ## [0.1.0]
 
