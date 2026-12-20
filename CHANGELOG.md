@@ -22,6 +22,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- On a phone the peek bar drops its chevron and a tap no longer raises the sheet; swipe it up instead. Enter or Space on its handle still opens it.
 - A finger must move 10 px before it drags an item, up from 4 px, so a wobbly tap on a selected stop no longer nudges it. Pans still start at 4 px.
 - On a phone, tapping the map no longer raises the settings sheet, not even a second tap on the selected item or a new label, landmark or route; the peek bar names the settings and a swipe up opens them.
 - Drawing a route no longer draws a freehand stroke when dragging: a drag pans the map, clicks and taps place stops, a touch tap first previews the next stop and a second tap places it, and the last stop placed can be dragged to adjust it.

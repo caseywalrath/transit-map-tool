@@ -48,7 +48,8 @@ export function raise(title:string|undefined){
 // screen and nearly all of it. It moves by its handle, by the settings title, and by the content
 // when that is scrolled to the top (down) or the sheet is not yet full (up). On release it coasts:
 // it settles at the height nearest where its speed would carry it, and a clear flick always moves
-// at least one height its way. Tapping the handle steps up.
+// at least one height its way. A tap does not move it, so a touch meant for the map or a shortcut
+// cannot raise it by mistake; the handle stays a button, and Enter or Space on it steps up.
 function setSheet(full:boolean){
   tall=full
   setPref('sheetHeight',full?'full':'half')
@@ -254,7 +255,8 @@ sheet.addEventListener('pointerdown',e=>{
   }
   addEventListener('pointermove',move);addEventListener('pointerup',up)
 })
-grab.addEventListener('click',()=>{if(phone())stepUp()})
+// A keyboard press or a screen reader's activation has no pointer behind it (detail 0).
+grab.addEventListener('click',e=>{if(phone()&&e.detail===0)stepUp()})
 // The on-screen keyboard covers the bottom of the screen without resizing the page. On a phone the
 // sheet rides on top of it, shortened to the space left, with the field being edited kept in view.
 const viewport=window.visualViewport
