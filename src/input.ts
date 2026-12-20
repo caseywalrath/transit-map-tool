@@ -17,7 +17,7 @@ import {streetAdjust,endStreetAdjust,zoomStreet} from './streetAdjust.ts'
 import {showHelp} from './modal.ts'
 import {save,checkpoint,changed,historyChange} from './projects.ts'
 import {closeMenu,dismissMenu,setHeldOpen} from './menus.ts'
-import {touchInput,setTouchInput,reach,gridPoint,preview,cancel,finish,extend,use,placeStop,previewStroke,commitStroke,insertBend} from './drawing.ts'
+import {touchInput,setTouchInput,reach,gridPoint,preview,cancel,finish,extend,use,placeStop,insertBend,endStop} from './drawing.ts'
 import {addVertex,addZoneVertex,closeEditor,backToList,editStop,editNote,copyLabel,editable,edit,remove,duplicate,setRange,dropVertex} from './editors.ts'
 import {insetSettings,legendSettings} from './panels.ts'
 import {selectable,toggleMulti,deleteSelection,collectGroup,selectArea} from './multiSelect.ts'
@@ -60,6 +60,8 @@ let twoTap:{t:number,gap:number,mid:XY,moved:boolean}|undefined
 // The last moments of a pan, for the speed of a flick; and the last tap on empty map, for a double tap.
 let panTrail:{x:number,y:number,t:number}[]=[]
 let emptyTap:{x:number,y:number,t:number}|undefined
+// On touch, a tap on open map while drawing a route proposes the next stop; a second tap on it places it.
+let candidate:XY|undefined
 const broad=new Set(['feature','zone'])
 function pick(e:MouseEvent){
   const direct=pickAt(e.target as Element)
@@ -149,6 +151,7 @@ export function installInput(){
       return
     }
     panTrail=[]
+    if(tool!=='line')candidate=undefined
     if(dismiss){
       closeMenu();showViewPanel(false);dismissedAt=performance.now()
       setDrag({start:place(e),client,center:camera.center,moving:false,pan:true,dismiss:true})
@@ -168,8 +171,11 @@ export function installInput(){
     const original=group?place(e):selected&&target?dragPoint(target):undefined
     const marquee=e.shiftKey&&e.button===0&&tool==='pointer'&&!target&&inset===undefined&&!space&&!single()
     const unselectedBend=tool==='bend'&&target?.kind==='stop'&&!!stop(target.id)?.bend&&!selected
-    const pan=!marquee&&(e.button===1||space||single()||unselectedBend||tool==='pointer'&&(!original||!!editor?.submit))
-    setDrag({inset,source:!!frame&&frame.hasAttribute('data-source'),finishStroke:e.shiftKey,start:place(e),client,center:camera.center,moving:false,pan,target,original:original&&pt(original.x,original.y),marquee,group})
+    // While drawing a route, the stop just placed can be dragged into place; any other drag pans the map.
+    const last=tool==='line'&&e.button===0&&!space&&target?.kind==='stop'&&target.id===endStop()?.id?stop(target.id):undefined
+    const pan=!marquee&&(e.button===1||space||single()||unselectedBend||tool==='pointer'&&(!original||!!editor?.submit)||tool==='line'&&!last)
+    const start=last?pt(last.x,last.y):original
+    setDrag({inset,source:!!frame&&frame.hasAttribute('data-source'),start:place(e),client,center:camera.center,moving:false,pan,target,original:start&&pt(start.x,start.y),marquee,group})
     // Press and hold stands in for a right-click on touch screens.
     if(e.pointerType!=='mouse')setPressTimer(window.setTimeout(()=>{
       if(!drag||drag.moving||fingers.size!==1)return
@@ -217,12 +223,8 @@ export function installInput(){
           draw()
         }
       }
-      if(!drag.pan&&tool==='line'&&route())drag.stroke=[drag.start]
+      if(!drag.pan&&tool==='line'&&drag.original)checkpoint()
       drag.moving=true
-    }
-    if(drag.stroke){
-      if(length(minus(q,drag.stroke.at(-1)!))*camera.scale>=3)drag.stroke.push(q)
-      previewStroke(drag.stroke);return
     }
     if(drag.marquee){
       const a=drag.start,u=1/camera.scale
@@ -237,6 +239,8 @@ export function installInput(){
       const step=snap(minus(q,drag.start),p.snap?p.grid:0)
       for(const [ref,from] of drag.group)Object.assign(ref,plus(from,step))
       draw()
+    }else if(tool==='line'&&t&&drag.original){
+      Object.assign(stop(t.id)!,gridPoint(plus(drag.original,minus(q,drag.start))));candidate=undefined;draw()
     }else if(tool==='bend'&&drag.target){
       Object.assign(stop(drag.target.id)!,gridPoint(q));draw()
     }else if(tool==='pointer'&&t&&drag.original){
@@ -260,7 +264,7 @@ export function installInput(){
     }else preview(q,e.shiftKey,bendKey(e))
   })
   svg.addEventListener('pointercancel',e=>{clearTimeout(pressTimer);fingers.delete(e.pointerId);setDrag(undefined)})
-  svg.addEventListener('pointerleave',()=>{if(!drag)preview()})
+  svg.addEventListener('pointerleave',e=>{if(!drag&&e.pointerType==='mouse')preview()})
   svg.addEventListener('pointerup',e=>{
     clearTimeout(pressTimer)
     const two=fingers.size===2
@@ -289,9 +293,8 @@ export function installInput(){
       if(prev.moving)selectArea(prev.start,place(e),e.ctrlKey||e.metaKey)
       return
     }
-    if(prev.moving&&prev.pan)return
-    if(prev.stroke){prev.stroke.push(place(e));commitStroke(prev.stroke);if(prev.finishStroke||e.shiftKey)finish();return}
-    if(prev.moving&&(tool==='pointer'||tool==='bend')){changed(t?.kind==='stop'?t.id:undefined);return}
+    if(prev.moving&&prev.pan){candidate=undefined;return}
+    if(prev.moving&&(tool==='pointer'||tool==='bend'||tool==='line')){changed(t?.kind==='stop'?t.id:undefined);return}
     if(space||e.button===1)return
     if(prev.inset!==undefined){insetSettings(prev.inset,prev.source);return}
     const q=place(e)
@@ -342,7 +345,16 @@ export function installInput(){
         if(t?.kind==='label'){checkpoint();stop(t.id)!.hidden=true;changed()}
         else if(t)remove(t.id)
         break
-      case 'line':case 'stop':hushed(()=>placeStop(q,t,nextBend||bendKey(e),e.shiftKey));break
+      case 'line':case 'stop':{
+        // Touch: a tap on open map shows the next stop and its segment first; tapping that spot again places it.
+        if(tool==='line'&&e.pointerType!=='mouse'&&!t&&route()){
+          const near=candidate&&length(minus(q,candidate))*camera.scale<reach(22)
+          if(!near){candidate=q;preview(q,false,nextBend);break}
+          q.x=candidate!.x;q.y=candidate!.y
+        }
+        candidate=undefined
+        hushed(()=>placeStop(q,t,nextBend||bendKey(e),e.shiftKey));break
+      }
       case 'terrain':{
         if(!shape)return
         const pts=shape.points,point=shape.snap?snap(q,p.grid):q

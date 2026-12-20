@@ -16,6 +16,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- Drawing a route no longer draws a freehand stroke when dragging: a drag pans the map, clicks and taps place stops, a touch tap first previews the next stop and a second tap places it, and the last stop placed can be dragged to adjust it.
 - Interface colors, type, spacing, radii, shadows, motion and z-index values now come from design tokens in `styles.css`; dark mode remaps the tokens.
 - Screen-width breakpoints used from TypeScript live in `src/breakpoints.ts`.
 - Editor overlays take the accent color from the stylesheet, so they follow dark mode.
