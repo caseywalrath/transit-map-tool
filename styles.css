@@ -609,9 +609,8 @@ p.caption{font-size:var(--fs-sm);font-weight:var(--fw-semibold);margin:0 0 var(-
 .feedList label{display:flex;gap:var(--sp-8);align-items:center;padding:var(--sp-6)}
 .feedList label[hidden]{display:none}
 
-#serviceDay{margin:0 0 0 auto;width:auto;height:28px;padding:var(--sp-2) var(--sp-6);font-size:var(--fs-sm);letter-spacing:0;cursor:pointer;border-radius:var(--r-sm)}
-#serviceDay.filtered,.days input:indeterminate+span{color:var(--violet);background:var(--soft);border-color:var(--violet)}
-.days input:indeterminate+span{box-shadow:var(--ring-mixed)}
+.dayFilter{margin:0 0 var(--sp-10)}
+.days input:indeterminate+span{color:var(--violet);background:var(--soft);border-color:var(--violet);box-shadow:var(--ring-mixed)}
 
 
 .insetStyles{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-8);margin:var(--sp-8) 0 var(--sp-16)}

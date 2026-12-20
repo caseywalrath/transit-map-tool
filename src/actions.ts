@@ -299,7 +299,7 @@ export function installActions(){
       if(!t.dataset.adjusting){checkpoint();t.dataset.adjusting='true'}
       p.grid=gridSizes[Number(t.value)];changed()
     }
-    if(t.id==='serviceDay'){
+    if(t.name==='serviceDay'&&t.type==='radio'){
       v.serviceDay=(t.value||undefined) as ServiceDay|undefined
       const matches=p.routes.filter(r=>runsOn(r,v.serviceDay))
       if(single()&&!matches.some(r=>r.id===v.routeId)){
@@ -314,7 +314,7 @@ export function installActions(){
         }
         render()
       }
-      $('serviceDay')?.focus({preventScroll:true})
+      document.querySelector<HTMLInputElement>('[name=serviceDay]:checked')?.focus({preventScroll:true})
     }
     if(t.id==='pickRoute')changeView(t.value)
     if(t.name==='layout'&&t.type==='radio'){

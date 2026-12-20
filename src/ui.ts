@@ -83,13 +83,13 @@ export function side(p:Project,v:Settings,selected:string){
     </div>`
   }
   const routes=p.routes.filter(r=>runsOn(r,v.serviceDay))
-  const filter=`<select id="serviceDay" aria-label="Filter routes and zones by day of service" class="${v.serviceDay?'filtered':''}">
-    <option value="">All days</option>${serviceDays.map(day=>`<option ${v.serviceDay===day?'selected':''}>${day}</option>`).join('')}
-  </select>`
+  // The service filter is a row of day buttons, like Days of service in route settings, with All first.
+  const filter=`<div class="days dayFilter" role="radiogroup" aria-label="Filter routes and zones by day of service">${([['','All'],...serviceDays.map(day=>[day,day])] as const).map(([value,name])=>
+    `<label><input type="radio" name="serviceDay" value="${value}" ${(v.serviceDay??'')===value?'checked':''}><span>${name}</span></label>`).join('')}</div>`
   const original=p.routes.find(r=>r.id===v.routeId)
   const r=original&&{...original,color:lineColor(p,original)}
   // Routes and zones are drawn from the bar's tools. An empty list starts the same tool.
-  const net=`<div class="section"><h2>Routes${filter}</h2>
+  const net=`<div class="section"><h2>Routes</h2>${filter}
   ${routes.map(row).join('')||(p.routes.length?'<p class="hint">No routes scheduled for this day.</p>':`<button class="empty" data-act="tool-line">${icon('line',17)}Draw your first route</button>`)}</div>
   <div class="section"><h2>Service zones</h2>
   ${p.zones.filter(z=>runsOn(z,v.serviceDay)).map(row).join('')||(p.zones.length?'<p class="hint">No zones scheduled for this day.</p>':`<button class="empty" data-act="tool-zone">${icon('zone',17)}Draw your first zone</button>`) }</div>`
@@ -102,7 +102,7 @@ export function side(p:Project,v:Settings,selected:string){
     const walk=list.filter(t=>t.walk)
     return `<span class="stopChips">${list.filter(t=>!t.walk).map(chip).join('')}${walk.length?`<span class="walkChips" aria-label="Walking transfer">${icon('transfer',13)}${walk.map(chip).join('')}</span>`:''}</span>`
   }
-  const route=r?`<div class="section single"><h2>Route${filter}</h2><label class="pick">${badge(r)}<strong>${esc(r.name)}</strong>${icon('down')}<select aria-label="Choose route" id="pickRoute">${routes.map(k=>`<option value="${k.id}" ${k.id===r.id?'selected':''}>${esc(k.code)} · ${esc(k.name)}</option>`).join('')}</select></label>
+  const route=r?`<div class="section single"><h2>Route</h2>${filter}<label class="pick">${badge(r)}<strong>${esc(r.name)}</strong>${icon('down')}<select aria-label="Choose route" id="pickRoute">${routes.map(k=>`<option value="${k.id}" ${k.id===r.id?'selected':''}>${esc(k.code)} · ${esc(k.name)}</option>`).join('')}</select></label>
   <div class="layout"><span class="fieldlabel" id="layoutLabel">Layout</span>${layoutPicker(v.layout,r.color)}
   ${(['sx','sy'] as const).map((axis,i)=>`<label>${i?'Height':'Width'}<output id="${axis}Out">${Math.round(v[axis]*100)}%</output></label><input type="range" min="20" max="200" step="5" value="${v[axis]*100}" id="${axis}">`).join('')}
   <button data-act="reset-scale" class="link">${icon('reset',15)} Reset scale</button></div>
