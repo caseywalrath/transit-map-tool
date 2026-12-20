@@ -37,7 +37,7 @@ export async function chooseMenuItem(page:Page,label:string){
 /** Starts a blank project so drawing happens on an empty map. */
 export async function newProject(page:Page){
   await openProjectMenu(page)
-  await chooseMenuItem(page,'New project')
+  await chooseMenuItem(page,'New')
   await expect(canvasRoutes(page)).toHaveCount(0)
   // The new project's name field takes focus for renaming; leave it.
   await page.keyboard.press('Escape')
