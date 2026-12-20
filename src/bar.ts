@@ -13,6 +13,7 @@ import {accent} from './tokens.ts'
 import {$,menu,drawn,mac} from './dom.ts'
 import {editor,persistent,p,shape,pending,deferredPoints,v,d,tool,sel,front,zoneDraft,bendRoute,nextBend,multi,picking,undo,redo,route,stop,single} from './state.ts'
 import {peekTitle} from './sheet.ts'
+import {syncUndoPill} from './undoPill.ts'
 import {streetAdjust} from './streetAdjust.ts'
 import {popup} from './menus.ts'
 import {selectionSummary} from './hooks.ts'
@@ -170,6 +171,7 @@ export function refreshBar(){
   const draft=shape||zoneDraft
   renderHeader(draft?!!draft.points.length:!!undo.length,draft?!!deferredPoints.length:!!redo.length)
   peekTitle()
+  syncUndoPill()
 }
 // The browser chrome on phones (theme-color) matches the header, light or dark.
 let themed:boolean|undefined

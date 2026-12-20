@@ -5,7 +5,8 @@ import {esc} from './render.ts'
 import {icon,item,field} from './ui.ts'
 import {delay} from './whimsy.ts'
 import {readFeed} from './gtfs.ts'
-import {$,dialog,input,inspector,toast,val} from './dom.ts'
+import {$,dialog,input,inspector,toast,val,drawn} from './dom.ts'
+import {hushed} from './sheet.ts'
 import {editor,prefix,activeKey,persistent,p,shape,pending,deferredPoints,defaultView,v,tool,active,zoneDraft,batching,multi,undo,redo,saveTimer,obj,terrain,
   setTyping,setPersistent,setP,setV,setTool,setSel,setActive,setUndo,setRedo,setLastRouteView,setSaveTimer} from './state.ts'
 import {home,fitMap} from './camera.ts'
@@ -56,8 +57,12 @@ export function historyChange(back:boolean){
   setP(prev);setSel(undefined);closeMenu();multi.clear()
   if(!p.routes.find(r=>r.id===active)&&tool==='line'){setTool('pointer');setActive('')}
   if(v.view==='route'&&!p.routes.some(r=>r.id===v.routeId))setV(defaultView())
-  if(editing&&obj(editing)&&(!terrain(editing)||p.scenery&&terrain(editing)?.visible&&!terrain(editing)?.locked))edit(editing)
-  else reopen?.()
+  // The panel reopens as it was: a drawer or sheet that was down stays down.
+  const restore=()=>{
+    if(editing&&obj(editing)&&(!terrain(editing)||p.scenery&&terrain(editing)?.visible&&!terrain(editing)?.locked))edit(editing)
+    else reopen?.()
+  }
+  if(drawn())restore();else hushed(restore)
   if(editor){
     const panel=inspector.querySelector('.panelBody')!
     inspector.querySelectorAll('details').forEach((section,i)=>section.open=!!details[i])

@@ -241,6 +241,11 @@ hr{border:0;border-top:1px solid var(--rule);margin:var(--sp-6)}
 #tip,#toast{position:fixed;z-index:var(--z-toast);background:var(--tip-bg);color:var(--tip-ink);border-radius:var(--r-sm);font-size:var(--fs-sm);box-shadow:var(--shadow-2);padding:var(--sp-8) var(--sp-10);pointer-events:none;white-space:nowrap;animation:appear var(--dur-fast) ease-out}
 #toast{bottom:25px;left:calc(50% + var(--side)/2);transform:translateX(-50%);font-size:var(--fs-md);font-weight:var(--fw-medium);padding:var(--sp-12) 18px;border-radius:var(--r-lg);white-space:normal;width:max-content;max-width:min(440px,90%)}
 @keyframes appear{from{opacity:0}to{opacity:1}}
+/* The phone's undo pill: the last change and Undo, just above the peek bar between Fit and Grid & drawing. */
+.undoPill{position:fixed;left:50%;bottom:calc(var(--peek) + 12px);transform:translateX(-50%);z-index:var(--z-sheet);display:flex;align-items:center;gap:var(--sp-4);max-width:calc(100% - 132px);height:44px;padding:0 var(--sp-4) 0 var(--sp-16);background:var(--tip-bg);color:var(--tip-ink);border-radius:var(--r-pill);box-shadow:var(--shadow-3);font-size:var(--fs-md);font-weight:var(--fw-medium);animation:view-open var(--dur-base) var(--ease-out)}
+.pillText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--tip-ink-muted)}
+.undoPill button{flex:none;height:36px;padding:0 var(--sp-10);gap:var(--sp-4);border-radius:var(--r-pill);color:var(--tip-ink);font-weight:var(--fw-semibold)}
+.undoPill button+button{padding:0 var(--sp-8)}
 /* The peek bar's Color shortcut: base colors over the map, just above the peek bar. */
 .quickColor{position:fixed;left:var(--sp-12);right:var(--sp-12);bottom:calc(var(--peek) + var(--sp-10));z-index:var(--z-sheet);padding:var(--sp-12) var(--sp-16) var(--sp-8);background:var(--surface);border-radius:var(--r-lg);box-shadow:var(--shadow-3);animation:view-open var(--dur-base) var(--ease-out)}
 .quickSwatches{display:grid;grid-template-columns:repeat(6,1fr);justify-items:center;gap:var(--sp-12) 0;margin:0 0 var(--sp-8)}

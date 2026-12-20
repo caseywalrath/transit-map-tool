@@ -37,6 +37,8 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `src/hooks.ts` | Late-bound calls from a module into one above it (bound by `src/app.ts`), so modules import each other without cycles |
 | `src/inlineName.ts` | On a phone, the field over the map where a new label or landmark, or the selection from the peek bar's Rename, is named while the settings sheet stays down |
 | `src/sheet.ts` | The sidebar as a drawer and as the phone's bottom sheet: heights, dragging, swiping a panel back, the peek title and its Rename and Color shortcuts, and room for the on-screen keyboard |
+| `src/undoPill.ts` | On a phone, the pill above the peek bar that names the last change with Undo, and after an undo Redo |
+| `src/changeLabel.ts` | Names an undo step by comparing the project before and after it ("Moved Market St", "Deleted 3 items") |
 | `src/quickColor.ts` | On a phone, the swatches the peek bar's Color shortcut opens over the map |
 | `src/camera.ts` | Screen and map coordinates, zooming, eased flights, flicks, fitting the map and the Fit button |
 | `src/bar.ts` | The header, its contextual action bar and More menu, the extend handles at a route's ends and the browser theme color |
