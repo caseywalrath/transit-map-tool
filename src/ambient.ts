@@ -172,7 +172,7 @@ export function styleTransition(el:SVGSVGElement,kind:Bespoke['transition']|'fad
   el.style.transformOrigin='50% 50%'
   el.animate(frames[kind||'fade'],{duration:kind==='crt'?520:kind==='scroll'||kind==='rails'?760:kind==='boot'?620:kind==='ink'?650:280,easing:kind==='crt'?'ease-out':kind==='rails'?'steps(9,end)':'cubic-bezier(.3,.7,.2,1)'})
 }
-// 8-bit labels type themselves out when the style is chosen.
+// Miyamoto labels type themselves out when the style is chosen.
 export function typeOut(el:SVGSVGElement){
   if(reduced.matches)return
   const labels=[...el.querySelectorAll<SVGTextElement>('#art text.label')].map(t=>({t,text:t.textContent||''}))

@@ -337,7 +337,7 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
     const delta=d.straight?(h?pt(0,-17):pt(18,0)):s.label
     const anchor=d.straight?'start':s.anchor||anchorFor(delta)
     if(hidden('labels',s)||hidden('labels',plus(s,delta)))continue
-    // Blueprint labels hang from leader lines; Rohan labels open with an illuminated capital.
+    // Corbusier labels hang from leader lines; Rohan labels open with an illuminated capital.
     if(theme.bespoke?.leaders&&!d.straight&&length(delta)>16)labels+=leader(s,delta,theme)
     const name=theme.bespoke?.initials&&s.name?`<tspan font-size="1.45em" fill="${theme.bespoke.accent||theme.ink}">${esc(s.name.slice(0,1))}</tspan>${esc(s.name.slice(1))}`:esc(s.name)
     const ribbon=theme.bespoke?.ribbons,push=ribbon?(s.size||(multi?15:14))*.75*(anchor==='start'?1:anchor==='end'?-1:0):0

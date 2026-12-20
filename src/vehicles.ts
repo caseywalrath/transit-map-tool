@@ -367,7 +367,7 @@ function tick(now:number){
     count++
     const gone=r.stops?travelled(r.stops,clock-r.start,duration(r.distance),WAIT):u*r.distance
     let x=r.reverse?r.distance-gone:gone
-    // 8-bit sprites hop from square to square instead of gliding.
+    // Miyamoto sprites hop from square to square instead of gliding.
     if(kind==='pixel')x=clamp(Math.round(x/8)*8,0,r.distance)
     r.node.setAttribute('opacity',String(Math.min(1,u*18,(1-u)*18)))
     const q=locate(r,x),angle=Math.atan2(q.dy,q.dx)*180/Math.PI
