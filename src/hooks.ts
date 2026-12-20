@@ -5,7 +5,7 @@ import type {Editor} from './state.ts'
 type Hooks={
   refreshBar():void
   draw(flash?:string):void
-  closeMenu():void
+  selectionSummary():string
   render(flash?:string):void
   cancel():void
   closeEditor():void
@@ -20,7 +20,7 @@ const h={} as Hooks
 export function bind(fns:Partial<Hooks>){Object.assign(h,fns)}
 export const refreshBar=()=>h.refreshBar()
 export const draw=(flash?:string)=>h.draw(flash)
-export const closeMenu=()=>h.closeMenu()
+export const selectionSummary=()=>h.selectionSummary()
 export const render=(flash?:string)=>h.render(flash)
 export const cancel=()=>h.cancel()
 export const closeEditor=()=>h.closeEditor()

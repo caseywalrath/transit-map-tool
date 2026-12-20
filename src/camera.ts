@@ -6,7 +6,8 @@ import {rescale} from './vehicles.ts'
 import {reducedMotion} from './breakpoints.ts'
 import {$,svg} from './dom.ts'
 import {p,v,camera,setD} from './state.ts'
-import {draw,closeMenu} from './hooks.ts'
+import {closeMenu} from './menus.ts'
+import {draw} from './hooks.ts'
 
 export let base=1
 // How far the toolbar reaches down over the top of the map, as it does on a phone, plus a little room.

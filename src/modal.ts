@@ -3,7 +3,7 @@ import {esc} from './render.ts'
 import {btn,help,gestures} from './ui.ts'
 import {coarse} from './breakpoints.ts'
 import {dialog} from './dom.ts'
-import {closeMenu} from './hooks.ts'
+import {closeMenu} from './menus.ts'
 
 let modalSave:(data:FormData)=>void
 export function modal(title:string,body:string,submit:string,fn:(fd:FormData)=>void){

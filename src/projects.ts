@@ -10,7 +10,8 @@ import {editor,prefix,activeKey,persistent,p,shape,pending,deferredPoints,defaul
   setTyping,setPersistent,setP,setV,setTool,setSel,setActive,setUndo,setRedo,setLastRouteView,setSaveTimer} from './state.ts'
 import {home,fitMap} from './camera.ts'
 import {modal} from './modal.ts'
-import {render,cancel,closeEditor,closeMenu,edit} from './hooks.ts'
+import {closeMenu} from './menus.ts'
+import {render,cancel,closeEditor,edit} from './hooks.ts'
 
 export function save(){
   clearTimeout(saveTimer)
