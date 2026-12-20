@@ -160,7 +160,7 @@ svg.addEventListener('error',e=>{
   }
 },true)
 resize();save();render()
-if(p.features.length||p.routes.length||p.notes.length||p.zones.length)document.fonts.ready.then(()=>fitMap())
+if(p.features.length||p.routes.length||p.notes.length||p.zones.length)document.fonts.ready.then(()=>fitMap(false,true))
 new ResizeObserver(resize).observe(svg)
 // iOS Safari ignores maximum-scale, so a pinch on the header, toolbar or sheet would zoom the page itself.
 // Its gesture events are stopped everywhere; the map's own pinch reads touch events, which still arrive.

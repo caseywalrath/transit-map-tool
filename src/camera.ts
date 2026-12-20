@@ -3,7 +3,7 @@
 import {pt,scale,plus,minus,length,clamp,type XY} from './model.ts'
 import {layout} from './geometry.ts'
 import {rescale} from './vehicles.ts'
-import {reducedMotion} from './breakpoints.ts'
+import {reducedMotion,phone} from './breakpoints.ts'
 import {$,svg} from './dom.ts'
 import {p,v,camera,setD} from './state.ts'
 import {closeMenu} from './menus.ts'
@@ -30,8 +30,11 @@ export function syncFit(){
   $('zoom').classList.toggle('away',away)
 }
 export function home(){stopMotion();camera.center=pt(504,312);camera.scale=base;draw()}
-// Fits the whole map in view; smooth when the person asked for it, instant when a map opens.
-export function fitMap(smooth=false){
+// Fits the whole map in view; smooth when the person asked for it, instant when a map opens. A map
+// opening on a phone starts closer in, as the whole network fitted to a narrow screen is too small
+// to read; Fit then shows the whole of it.
+export const phoneOpenZoom=1.6
+export function fitMap(smooth=false,opening=false){
   setD(layout(p,v))
   draw()
   for(const ends of svg.querySelectorAll('.riverEnds'))ends.remove()
@@ -43,7 +46,7 @@ export function fitMap(smooth=false){
   const fit=clamp(Math.min((camera.w-70)/(box.width+38),(camera.h-170)/(box.height+26)),.02,2.1)
   fitScale=fit
   if(smooth){flyTo(center,fit,380);return}
-  stopMotion();camera.center=center;camera.scale=fit
+  stopMotion();camera.center=center;camera.scale=opening&&phone()?Math.min(fit*phoneOpenZoom,2.1):fit
   draw()
 }
 export function resize(){

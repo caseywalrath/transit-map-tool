@@ -69,7 +69,7 @@ export function historyChange(back:boolean){
 export function openProject(next:Project,fit=true){
   cancel();setP(prepare(next));setV(defaultView());setLastRouteView(undefined);setUndo([]);setRedo([]);setActive('');save()
   render()
-  if(fit)fitMap()
+  if(fit)fitMap(false,true)
   else home()
 }
 export function downloadProject(){
