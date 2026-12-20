@@ -14,7 +14,7 @@ import {slider,colorField} from './baseUI.ts'
 import {routeInk,paperArt,shapedInterchange} from './bespoke.ts'
 import {fonts,landmarks,themes,themeFor,lineColor,modeStyle,fillOf,dashArray,inSeason,type Landmark,type ModeStyle,type MapTheme} from './styles.ts'
 import {colors} from './colorPicker.ts'
-import {type Project,type Route,type Settings,type Zone,type Lettering,serves,textColor,modes,serviceDays,runsOn,pt} from './model.ts'
+import {type Project,type Route,type Settings,type Zone,type Lettering,serves,textColor,modes,serviceDays,runsOn,pt,zoneFills} from './model.ts'
 import {transfersAt,showConnections,type Transfer} from './connections.ts'
 const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,moon:Moon,pointer:MousePointer2,bend:Spline,styles:Palette,landmark:MapPin,line:Line,stop:CircleDot,text:Type,zone:Pentagon,erase:Eraser,undo:Undo2,redo:Redo2,
   saved:CloudCheck,unsaved:CloudOff,save:Save,download:Download,down:ChevronDown,right:ChevronRight,add:Plus,minus:Minus,fit:Maximize,eye:Eye,hide:EyeOff,more:Ellipsis,
@@ -157,7 +157,10 @@ export function inspectorForm(title:string,body:string,submit?:string,accent='')
       <button type="submit" class="button primary">${icon('check',17)}${esc(submit)}</button>
     </div>`:''}`
 }
-export const zoneForm=(z:Zone,theme:MapTheme)=>field('Zone name','name',z.name)+`<label>Service type<select name="type">${options(['Microtransit','Paratransit','Fare zone','Other'],z.type)}</select></label><div id="zoneDays" ${z.type==='Microtransit'?'':'hidden'}>${serviceControls([z])}</div>`+colors('Zone color',z.color,theme)
+export const zoneForm=(z:Zone,theme:MapTheme)=>field('Zone name','name',z.name)+`<label>Service type<select name="type">${options(['Microtransit','Paratransit','Fare zone','Other'],z.type)}</select></label><div id="zoneDays" ${z.type==='Microtransit'?'':'hidden'}>${serviceControls([z])}</div>`+colors('Zone color',z.color,theme)+zoneOpacity(z)
+// Five steps of fill strength; the lowest is the faint default tint, never fully clear.
+const zoneOpacity=(z:Zone)=>{const n=Math.max(0,zoneFills.indexOf(z.opacity??zoneFills[0]))
+  return `<label>Fill opacity<output id="zoneFillOut">${zoneFills[n]}%</output><input type="range" name="zoneFill" min="0" max="${zoneFills.length-1}" step="1" value="${n}" aria-valuetext="${zoneFills[n]}%"></label>`}
 export function typeForm(n:Lettering,size:number){
   return `<div class="row typeRow">${field('Size','size',String(n.size||size),3,'type="number" min="8" max="96"')}
   <label>Font<select name="font">${options(['Map default',...Object.keys(fonts)],n.font||'Map default')}</select></label></div>

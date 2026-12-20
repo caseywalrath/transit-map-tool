@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Zones have a Fill opacity slider with five steps, from the faint default tint to a solid one. It is saved as an optional `opacity` on each zone (10, 20, 30, 45 or 60); older projects open unchanged.
 - On a phone, a pill above the peek bar names each change ("Moved Market St", "Recolored Crosstown") with Undo beside it, and after an undo offers Redo.
 - On a phone, the peek bar holds shortcuts while an item is selected: Rename, and for routes, zones, labels and landmarks a Color dot that opens their base colors over the map, so neither needs the sheet raised.
 - On a touch screen, Select more in the press-and-hold menu selects several items: each tap adds or removes one and a one-finger drag selects an area, until Done.

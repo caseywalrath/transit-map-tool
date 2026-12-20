@@ -11,7 +11,10 @@ export type Route = {
   visible:boolean, stops:string[], hideCode?:boolean, skipped?:string[], customColor?:boolean,
   autoCode?:boolean, loop?:boolean
 }
-export type Zone = Lettering & {days?:string[],id:string, name:string, type:string, color:string, points:XY[], visible:boolean, label:XY}
+// A zone's fill strength in percent: five steps from the faint default up to a solid tint.
+export const zoneFills=[10,20,30,45,60]
+export const zoneFill=(z:{opacity?:number})=>(z.opacity??zoneFills[0])/100
+export type Zone = Lettering & {days?:string[],id:string, name:string, type:string, color:string, opacity?:number, points:XY[], visible:boolean, label:XY}
 export type Note = XY & Lettering & {id:string, text:string, size:number, color:string, symbol?:Landmark, hidden?:boolean}
 export type Street = {on:boolean, lat:number, lon:number, z:number, opacity:number}
 export const insetStyles=['Classic','Lifted','Double','Dashed'] as const
@@ -227,7 +230,7 @@ export function isProject(v:Project):boolean{
     v.stops.every(s=>lettering(s)&&id(s.id)&&str(s.name)&&pos(s)&&pos(s.label)&&(!s.anchor||['start','middle','end'].includes(s.anchor))&&(s.trips===undefined||Number.isFinite(s.trips))&&(s.timepoint===undefined||typeof s.timepoint==='boolean'))&&
     v.routes.every(r=>id(r.id)&&str(r.name)&&str(r.code)&&modes.includes(r.mode)&&str(r.frequency)&&color(r.color)&&
       r.days.every(str)&&r.stops.every(i=>ids.has(i))&&(!r.skipped||r.skipped.every(i=>r.stops.includes(i))))&&
-    v.zones.every(z=>lettering(z)&&id(z.id)&&str(z.name)&&str(z.type)&&(z.days===undefined||Array.isArray(z.days)&&z.days.every(str))&&color(z.color)&&z.points.length>=3&&z.points.every(pos)&&pos(z.label))&&
+    v.zones.every(z=>lettering(z)&&id(z.id)&&str(z.name)&&str(z.type)&&(z.days===undefined||Array.isArray(z.days)&&z.days.every(str))&&(z.opacity===undefined||zoneFills.includes(z.opacity))&&color(z.color)&&z.points.length>=3&&z.points.every(pos)&&pos(z.label))&&
     v.notes.every(n=>lettering(n)&&id(n.id)&&pos(n)&&str(n.text)&&Number.isFinite(n.size)&&color(n.color)&&
       (n.symbol===undefined||landmarks.includes(n.symbol)))&&
     (v.legend===undefined||!!v.legend&&pos(v.legend)&&typeof v.legend.on==='boolean'&&(v.legend.title===undefined||str(v.legend.title)))&&

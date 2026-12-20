@@ -3,7 +3,7 @@ import {transfersAt,showConnections} from './connections.ts'
 import {Plane,Hospital,GraduationCap,Landmark,Trees,Trophy,Ship,SquareParking,ShoppingBag,Hotel,BookOpen,Star,MapPin} from 'lucide'
 import {lineColor,themeFor,fonts,mix,dashArray,modeStyle,fillOf,type Landmark as SymbolName,type MapTheme as Theme} from './styles.ts'
 import {normal,laneOffset,pointKey,type Band} from './corridors.ts'
-import {runsOn,type Lettering,type Note,type Stop,type XY,type Project,type Settings,type Route,pt,plus,minus,mean,scale,length,unit,textColor,clamp,anchorFor} from './model.ts'
+import {runsOn,type Lettering,type Note,type Stop,type XY,type Project,type Settings,type Route,pt,plus,minus,mean,scale,length,unit,textColor,clamp,anchorFor,zoneFill} from './model.ts'
 import {type Drawing,badgeWidth,rounded,coord,world} from './geometry.ts'
 import {placeBadges,endBadge,type BadgeView,type Rect} from './badges.ts'
 import {routeInk,shapedStop,shapedInterchange,squareEnds,badgeShape,dimensionLine,decoFrame,cityMark,chipPad,inside,type CarContext} from './bespoke.ts'
@@ -38,8 +38,8 @@ export function tileLayer(p:Project,cam:Camera){
   }
   return `<g opacity="${opacity/100}" pointer-events="none">${body}</g>`
 }
-export function drawZone(points:XY[],color:string){
-  return `<polygon points="${points.map(coord).join(' ')}" fill="${color}" fill-opacity=".105" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-dasharray="7 6"/>`
+export function drawZone(points:XY[],color:string,fill=zoneFill({})){
+  return `<polygon points="${points.map(coord).join(' ')}" fill="${color}" fill-opacity="${fill}" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-dasharray="7 6"/>`
 }
 const at=(pos:XY)=>`translate(${coord(pos)})`
 const data=(kind:string,id:string,i=0)=>`data-kind="${kind}" data-id="${id}" data-i="${i}"`
@@ -289,7 +289,7 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
   if(!d.single){
     for(const z of p.zones.filter(z=>z.visible&&runsOn(z,v.serviceDay))){
       const mid=plus(mean(z.points),z.label)
-      zones+=`<g ${data('zone',z.id)}>${drawZone(z.points,z.color)}</g>`
+      zones+=`<g ${data('zone',z.id)}>${drawZone(z.points,z.color,zoneFill(z))}</g>`
       if(p.labels&&show('zones'))texts+=`<text ${data('zoneLabel',z.id)} transform="${at(mid)}" text-anchor="middle" ${typeface(z.font||!theme.bespoke?.regionFont?z:{...z,font:theme.bespoke.regionFont},theme,14,theme.bespoke?.regions?400:750).replace(theme.bespoke?.regions?/ letter-spacing="[^"]*"/:/$^/,'')} fill="${theme.bespoke?.regions?theme.bespoke.accent||theme.ink:theme.dark?mix(z.color,'#ffffff',.38):z.color}"${theme.bespoke?.regions?' letter-spacing=".55em"':''}>${esc(z.name)}</text>`
       // Between corners, a + handle adds a corner there: click it, or drag it to place the new corner.
       if(edit&&sel?.id===z.id)handles+=z.points.map((q,i)=>{
@@ -419,7 +419,7 @@ export function legend(p:Project,d:Drawing,style:Theme,transfers:boolean,v:Setti
   const zones=l.zones===false||p.hidden?.includes('zones')?[]:p.zones.filter(z=>z.visible&&runsOn(z,v.serviceDay))
   if(zones.length){
     heading('Service zones')
-    for(const z of zones)row(`<rect x="6" y="-9" width="44" height="18" rx="3" fill="${z.color}" fill-opacity=".14" stroke="${z.color}" stroke-width="2" stroke-dasharray="5 4"/>`,z.name)
+    for(const z of zones)row(`<rect x="6" y="-9" width="44" height="18" rx="3" fill="${z.color}" fill-opacity="${Math.min(1,zoneFill(z)*1.4)}" stroke="${z.color}" stroke-width="2" stroke-dasharray="5 4"/>`,z.name)
   }
   const title=l.title??'Legend'
   const pad=16,head=title?32:4
