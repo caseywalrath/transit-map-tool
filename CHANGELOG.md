@@ -18,9 +18,13 @@ All notable changes to this project are documented here. The format follows [Kee
 - Interface colors, type, spacing, radii, shadows, motion and z-index values now come from design tokens in `styles.css`; dark mode remaps the tokens.
 - Screen-width breakpoints used from TypeScript live in `src/breakpoints.ts`.
 - Editor overlays take the accent color from the stylesheet, so they follow dark mode.
-- `src/app.ts` is split into modules by responsibility.
 - The long architecture overview is now a short structure guide; behavior is documented by area in `docs/behavior/`, and screenshots moved to `docs/images/`.
 - Device preferences (sheet height, export choices, the gesture hint) are stored under a `transit-map-pref:` prefix; values saved under the old bare keys move over once.
+- The editor code in `src/app.ts` is split into modules by area (state, sheet, camera, header bar, menus, projects, drawing, editors, panels, multi-select, input and actions); behavior is unchanged.
+
+### Fixed
+
+- A click in the sidebar in the first moments after the page loads is no longer ignored.
 
 ## [0.1.0]
 
