@@ -30,7 +30,26 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `src/ambient.ts` | Editor-only ambient motion for fixed styles on a canvas over the map, style-switch transitions and the 8-bit label typewriter |
 | `src/ui.ts` | Header, tool buttons, controls, icons, route list, sidebar editors, route previews and shortcuts |
 | `src/contextMenu.ts` | Right-click menus for the map, routes, stops, zones, labels, basemap features and drawing in progress |
-| `src/app.ts` | Pointer, keyboard and touch handling, contextual header bar, extend handles, context menu actions, sidebar state, selection, history, dialogs and storage |
+| `src/app.ts` | Entry point: binds the late calls in `src/hooks.ts`, renders the sidebar list, header and map (`render`, `draw`), installs the modules' listeners in a fixed order and starts up |
+| `src/state.ts` | Shared editor state (project, view, layout, tool, selection, drawing in progress, history, open editor, context menu) read as live bindings and changed through its setters, plus item lookups |
+| `src/dom.ts` | The fixed page elements, the toast and small DOM helpers |
+| `src/hooks.ts` | Late-bound calls from a module into one above it (bound by `src/app.ts`), so modules import each other without cycles |
+| `src/sheet.ts` | The sidebar as a drawer and as the phone's bottom sheet: heights, dragging, the peek title and room for the on-screen keyboard |
+| `src/camera.ts` | Screen and map coordinates, zooming, eased flights, flicks, fitting the map and the Fit button |
+| `src/bar.ts` | The header, its contextual action bar and More menu, the extend handles at a route's ends and the browser theme color |
+| `src/menus.ts` | Popup menus and action sheets, their keyboard and swipe handling, the project menu and tooltips |
+| `src/context.ts` | Map context menus: what is under the pointer, opening by pointer, long press or keyboard, and their actions |
+| `src/modal.ts`, `src/exportDialog.ts` | The modal dialog and help, and the Export map dialog |
+| `src/projects.ts` | Saving on the device, undo and redo, and opening, copying, downloading and importing projects |
+| `src/drawing.ts` | The drawing tools: routes by clicks or strokes, stops on lines, bends, zones, basemap shapes, the pointer preview and leaving a tool |
+| `src/editors.ts` | Sidebar item editors (route, stop, zone, label, basemap shape), opening and closing panels, and item actions such as delete, duplicate, straighten, lane swaps, transfers and vertices |
+| `src/panels.ts` | Map options, Style by mode, Layers, inset and legend panels, and switching between the network and Route view |
+| `src/multiSelect.ts` | Multi-selection: shift-click and area selection, the shared settings panel, arranging, merging and deleting, and the selection outline |
+| `src/simplifyPanel.ts` | The Simplify network panel, its map preview, compression center handle, hold to compare and Apply |
+| `src/streetAdjust.ts` | Adjusting the street map under the network by dragging, pinching and scrolling |
+| `src/viewDock.ts` | The Grid & drawing panel at the map's lower right |
+| `src/input.ts` | Map pointer, touch, wheel and keyboard input: picking, dragging, panning, pinching, marquee selection, tool clicks, label sizing and inset frames |
+| `src/actions.ts` | What each `data-act` button, switch and field does, and renaming the project in the header |
 | `src/files.ts` | SVG, PNG and JPEG output |
 | `src/simplify.ts` | Network graph, stop scoring and whole-network stop simplification |
 | `src/schematic.ts` | Whole-network layouts: compact scaling, greedy 45° straightening with refinement, the octilinear grid-graph schematic, and warping |
@@ -59,6 +78,8 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 ## Data flow
 
 The project model (`src/model.ts`) is saved in `localStorage` and drives everything else. Each redraw runs the render pipeline (layout in `src/geometry.ts`, corridors, then `src/render.ts` with the style code in `src/styles.ts` and `src/bespoke.ts`) and produces the SVG shown in the editor and exported by `src/files.ts`. The build (`build.mjs`) bundles the TypeScript with esbuild, embeds the fonts as base64 and writes the single-file `Transit Map Builder.html` along with `dist/`.
+
+Editor modules share state through `src/state.ts`: they read its exports as live bindings and change them only through its setters, since an imported binding cannot be assigned. A module imports only modules below it; the few calls back up (to `render`, `draw` or an editor) go through `src/hooks.ts`, which `src/app.ts` binds at startup. Listeners on shared elements (the map, the document, the sidebar form) live in `install…()` functions that `src/app.ts` calls in a fixed order, because listeners on one element run in the order they were added.
 
 ## GitHub Pages
 
