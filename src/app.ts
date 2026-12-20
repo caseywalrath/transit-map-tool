@@ -1705,7 +1705,8 @@ document.addEventListener('click',e=>{
     case 'load':openProject(JSON.parse(localStorage.getItem(prefix+id)!));break
     case 'sample':save();openProject(sample(),false);break
     case 'corridor':save();openProject(corridorDemo());break
-    case 'new':save();openProject(blank('Untitled map'));focusProjectName();break
+    // A phone starts new maps on the Large grid, whose points are far enough apart to place with a finger.
+    case 'new':save();openProject({...blank('Untitled map'),grid:phone()?36:24});focusProjectName();break
     case 'rename':focusProjectName();break
     case 'gtfs':case 'import':filePrompt(act==='gtfs');break
     case 'simplify':simplifyPanel();break
