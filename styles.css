@@ -192,8 +192,9 @@ input.switch:focus-visible{outline:2px solid var(--violet);outline-offset:2px}
 .ib.chosen,.ib.chosen:hover,#bar .chosen{background:var(--soft);color:var(--violet)}
 .chosen .i-pointer{fill:currentColor}
 #zoom,#bottom{bottom:calc(22px + var(--safeBottom))}
-#zoom{left:23px;gap:var(--sp-2);padding:var(--sp-6);border-radius:var(--r-lg)}
-#zoom .sep{margin:0 var(--sp-4);height:20px}
+/* Zoom in, zoom out and fit stand in a column above the help button. */
+#zoom{--dock:45px;right:18px;bottom:calc(22px + var(--dock) + var(--sp-12) + var(--safeBottom));flex-direction:column;gap:var(--sp-2);padding:var(--sp-6);border-radius:var(--r-lg)}
+#zoom .sep{margin:var(--sp-4) 0;width:20px;height:1px}
 #zoom .ib,#bottom .ib{width:33px;height:33px;color:var(--ink-2)}
 #zoom .ib{width:36px;height:36px}
 #bottom{right:23px;display:flex;align-items:center;gap:var(--sp-12);position:absolute}
@@ -206,7 +207,7 @@ input.switch:focus-visible{outline:2px solid var(--violet);outline-offset:2px}
 @media(hover:hover){#bottom .view-btn:hover{color:var(--violet);background:var(--soft)}}
 #bottom .sep{height:18px;margin:0 var(--sp-4) 0 var(--sp-6)}
 /* On touch screens the floating controls take full-size targets. */
-@media(pointer:coarse){#zoom .ib{width:44px;height:44px}#bottom>.float{height:56px}#bottom .view-btn{height:44px}#bottom .help{width:48px;height:48px}}
+@media(pointer:coarse){#zoom{--dock:56px}#zoom .ib{width:44px;height:44px}#bottom>.float{height:56px}#bottom .view-btn{height:44px}#bottom .help{width:48px;height:48px}}
 #viewPanel{bottom:calc(100% + 13px);right:-1px;width:min(268px,100vw - 78px);display:block;box-shadow:var(--shadow-3);transform-origin:calc(100% - 70px) bottom;animation:view-open var(--dur-fast) ease-out}
 #viewPanel::after{content:'';position:absolute;bottom:-6px;right:65px;width:10px;height:10px;border:solid var(--rule);border-width:0 1px 1px 0;background:inherit;transform:rotate(45deg)}
 @keyframes view-open{from{opacity:0;transform:translateY(6px) scale(.96)}}
@@ -315,9 +316,14 @@ output{float:right;color:var(--violet);font-weight:var(--fw-semibold)}
 .link{color:var(--violet);font-size:var(--fs-md);gap:var(--sp-6);margin:var(--sp-12) 0 var(--sp-4)}
 .liststop{display:flex;position:relative;width:100%;min-height:35px;padding:0 var(--sp-10);border-radius:var(--r-sm);justify-content:flex-start;gap:14px;font-size:var(--fs-md);font-weight:var(--fw-medium)}
 .liststop i{display:block;border:2px solid var(--ink);border-radius:var(--r-round);width:12px;height:12px;background:var(--surface);z-index:var(--z-base)}
-.liststop:before{content:'';position:absolute;width:5px;top:0;bottom:0;left:13.5px;background:var(--line)}
-.liststop:first-of-type:before{top:50%}
-.liststop:last-child:before{bottom:50%}
+.stoprow{display:flex;position:relative;align-items:center;gap:var(--sp-4)}
+.stoprow .liststop{flex:1;min-width:0}
+.stoprow:before{content:'';position:absolute;width:5px;top:0;bottom:0;left:13.5px;background:var(--line)}
+.stoprow:first-of-type:before{top:50%}
+.stoprow:last-child:before{bottom:50%}
+.stoprow .ib{flex:none;color:var(--muted)}
+.stoprow.off .liststop{color:var(--subtle);opacity:1}
+.stoprow.off .liststop i{border-color:var(--subtle)}
 .liststop .stopName{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stopChips,.walkChips{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:var(--sp-2);max-width:60%;padding:var(--sp-4) 0}
 .walkChips{padding:0;color:var(--muted);gap:var(--sp-2)}
@@ -424,7 +430,7 @@ p{font-size:var(--fs-lg);line-height:1.55;color:var(--ink-3);margin:var(--sp-10)
  /* Pinching zooms; Fit stays as the way back to the whole map, a small round button shown only once some of
     the network is out of view (.away). Gestures & tips moves to the project menu. */
  #zoom :is([data-act=in],[data-act=out],.sep){display:none}
- #zoom{left:10px;padding:var(--sp-2);border-radius:var(--r-round);opacity:0;transform:scale(.8);pointer-events:none;transition:opacity var(--dur-base),transform var(--dur-base)}
+ #zoom{left:10px;right:auto;bottom:calc(var(--peek) + 10px);padding:var(--sp-2);border-radius:var(--r-round);opacity:0;transform:scale(.8);pointer-events:none;transition:opacity var(--dur-base),transform var(--dur-base)}
  #zoom.away{opacity:1;transform:none;pointer-events:auto}
  #zoom .ib{border-radius:var(--r-round)}
  #bottom{right:10px;gap:var(--sp-8)}

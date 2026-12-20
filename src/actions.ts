@@ -141,6 +141,12 @@ export function installActions(){
       case 'route-edit':case 'zone-edit':case 'route-more':case 'zone-more':
         if(act==='route-edit'&&multi.size>1){multi.clear()}
         edit(id);break
+      case 'view-stop-eye':{
+        const list=v.hiddenStops??=[],i=list.indexOf(id)
+        if(i<0)list.push(id);else list.splice(i,1)
+        if(v.layout!=='drawn')fitMap()
+        render();break
+      }
       case 'route-eye':case 'zone-eye':{
         const q=r||z
         if(q){checkpoint();q.visible=!q.visible;changed()}break

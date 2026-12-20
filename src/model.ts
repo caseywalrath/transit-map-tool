@@ -31,7 +31,7 @@ export function dropTransfers(p:Project){
   const ids=new Set(p.stops.map(s=>s.id))
   if(p.transfers)p.transfers=p.transfers.filter(([a,b])=>a!==b&&ids.has(a)&&ids.has(b))
 }
-export type Settings = {view:'network'|'route', routeId:string, serviceDay?:ServiceDay, flipped?:boolean, connections?:boolean, layout:'drawn'|'horizontal'|'vertical', sx:number, sy:number}
+export type Settings = {view:'network'|'route', routeId:string, serviceDay?:ServiceDay, flipped?:boolean, connections?:boolean, layout:'drawn'|'horizontal'|'vertical', sx:number, sy:number, hiddenStops?:string[]}
 export const modes = ['Rail','Light rail','Bus','BRT','Subway','Tram','Ferry','Other']
 export const week = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']
 export const serviceDays=['Weekday','Saturday','Sunday'] as const
@@ -120,12 +120,12 @@ export function sample():Project {
   route('Airport Link','BRT','15',[
     [4,4,'Old Town',pt(17,-8)],[7,7,'Canal St',left],[7,10,'Oak St'],[7,14,'Foundry',left],
     [10,17,'Mill St'],[11,18,'_bend'],[15,18,'South Park',below],[20,18,'Union Sq'],
-    [25,18,'Stadium',pt(-17,-22)],[29,22,'Willow',below],[34,22,'Airport',below]
+    [25,18,'Stadium',pt(-17,22)],[29,22,'Willow',below],[34,22,'Airport',below]
   ])
   p.stops.find(s=>s.name==='_bend')!.bend=true
   route('East Loop','Light rail','10',[
-    [25,24,'Southport',below],[25,21,'Broad St',pt(16,12)],[25,18,'Stadium'],[29,14,'Broadway',pt(0,-26)],
-    [34,14,'Expo Center',below],[37,11,'Academy',right],[37,9,'Eastgate'],[37,6,'College',left],[40,3,'Heights',pt(-17,-12)]
+    [25,24,'Southport',below],[25,21,'Broad St',pt(16,12)],[25,18,'Stadium'],[30,17,'Broadway',below],
+    [34,14,'Expo Center',below],[37,13,'Academy',right],[37,9,'Eastgate'],[37,6,'College',left],[40,3,'Heights',pt(-17,-12)]
   ])
   p.zones.push({id:uid(),name:'Eastside Flex',type:'Microtransit',color:'#9060f1',visible:true,
     points:[[32,12],[34,12],[36,10],[40,10],[41,11],[41,16],[38,19],[32,19],[31,18],[31,13]].map(([x,y])=>pt(x*24,y*24)),label:pt(0,77)})

@@ -71,7 +71,7 @@ function render(flash?:string){
 const forTouch=(s:string)=>s.replace(' Shift flips the bend.','').replace(' Press Enter to finish.',' Tap Finish when done.')
   .replace('Scroll or pinch','Pinch').replace(' Hold Space to move your view.','').replace(/\bClick/g,'Tap').replace(/\bclick/g,'tap')
 // Zoom out, zoom in and fit, as map apps offer them; on a phone pinching replaces the first two.
-$('zoom').innerHTML=btn('out','minus','Zoom out  −')+btn('in','add','Zoom in  +')+sep+btn('fit','fit','Fit map  0')
+$('zoom').innerHTML=btn('in','add','Zoom in  +')+btn('out','minus','Zoom out  −')+sep+btn('fit','fit','Fit map  0')
 // The part of the map a fixed style can decorate, in screen units: room is clear of the floating toolbar
 // (which overlays the map on a phone) and of the controls at the bottom; frame also takes in the strip
 // beside those controls, down to the foot of the map or, on a phone, to the collapsed sheet.

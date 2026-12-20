@@ -35,7 +35,7 @@ export function layout(p:Project,v:Settings){
   // A circular line visits its first station twice in a linear diagram.
   if(straight)routes=routes.map(r=>{
     const used=new Set<string>()
-    const ids=path(r).filter(id=>serves(r,all.get(id)!)).map((id,i)=>{
+    const ids=path(r).filter(id=>serves(r,all.get(id)!)&&!v.hiddenStops?.includes(id)).map((id,i)=>{
       if(!used.has(id)){used.add(id);return id}
       const visit=id+'-visit-'+i
       all.set(visit,{...all.get(id)!,id:visit})
@@ -53,7 +53,9 @@ export function layout(p:Project,v:Settings){
     const visited=new Set<string>()
     let prev:XY|undefined,n=0
     ;(straight?r.stops:path(r)).forEach((id,index)=>{
-      const s=all.get(id)!
+      const found=all.get(id)!
+      // A stop hidden in Route view stays on the drawn line as a plain point.
+      const s=single&&v.hiddenStops?.includes(id)?{...found,bend:true}:found
       if(straight&&s.bend)return
       const position=straight&&v.flipped?r.stops.length-1-n:n
       const raw=straight?(v.layout==='vertical'?pt(0,position*70):pt(position*96,0)):s
