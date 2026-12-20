@@ -12,7 +12,7 @@ import {stopName} from './whimsy.ts'
 import {accent} from './tokens.ts'
 import {$,svg,toast} from './dom.ts'
 import {type Target,editor,p,shape,pending,v,d,tool,front,zoneDraft,bendRoute,nextBend,multi,camera,drag,route,stop,single,
-  setShape,setPending,setCorner,setShowVertices,setDeferredPoints,setTool,setSel,setActive,setFront,setZoneDraft,setBendRoute,setNextBend,setBatching} from './state.ts'
+  setShape,setPending,setCorner,setShowVertices,setDeferredPoints,setTool,setSel,setActive,setFront,setZoneDraft,setBendRoute,setNextBend,setBatching,setPicking} from './state.ts'
 import {setDrawer} from './sheet.ts'
 import {closeMenu} from './menus.ts'
 import {setStreetAdjust} from './streetAdjust.ts'
@@ -87,6 +87,7 @@ export function extend(r:Route,start=false){
 }
 export function use(t:Tool){
   if(single()&&t!=='pointer')return
+  if(t!=='pointer')setPicking(false)
   if(['line','bend','stop'].includes(t)&&!editable('transit')||t==='zone'&&!editable('zones')||['text','landmark'].includes(t)&&!editable('labels'))return
   if(editor&&t==='pointer'&&!pending){
     setTool(t);render();return

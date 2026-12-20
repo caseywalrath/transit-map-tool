@@ -22,7 +22,7 @@ import {barMenu} from './bar.ts'
 import {cancel,finish,extend,use,segmentAt} from './drawing.ts'
 import {backToList,syncCodeLink,editStop,copyLabel,edit,remove,duplicate,swapPanel,editFeature,dropVertex,refresh,runStraighten,toggleSwap,toggleTransfer} from './editors.ts'
 import {changeView,selectedMode,setSelectedMode,modeSettings,styleSettings,styleGallery,customizeSettings,baseSettings,insetSettings,newFeature,changeGroup,legendHome,toggleLegend} from './panels.ts'
-import {picked,afterMulti,openMulti,arrange,mergeStops,deleteSelection} from './multiSelect.ts'
+import {picked,afterMulti,openMulti,arrange,mergeStops,deleteSelection,stopPicking} from './multiSelect.ts'
 import {viewDock,viewPanel,showViewPanel} from './viewDock.ts'
 import {contextAction} from './context.ts'
 import {editor,prefix,p,shape,defaultView,v,tool,multi,undo,camera,ctx,terrain,route,stop,chosenZone,single,setTyping,setRolling,setP,setCorner,setShowVertices,setV,setSel,setBendRoute,setNextBend,setLast,setLastRouteView,pending,showVertices,d,sel,nextBend,redo} from './state.ts'
@@ -272,6 +272,7 @@ export function installActions(){
       case 'multi-align-h':case 'multi-align-v':case 'multi-distribute':arrange(act);break
       case 'multi-merge':mergeStops(picked().stops.filter(s=>!s.bend));break
       case 'multi-delete':deleteSelection();break
+      case 'pick-done':stopPicking();break
       case 'multi-show':case 'multi-hide':{
         const g=picked();checkpoint();g.routes.forEach(k=>k.visible=act==='multi-show');changed();break
       }

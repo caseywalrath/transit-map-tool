@@ -242,6 +242,10 @@ hr{border:0;border-top:1px solid var(--rule);margin:var(--sp-6)}
 #tip,#toast{position:fixed;z-index:var(--z-toast);background:var(--tip-bg);color:var(--tip-ink);border-radius:var(--r-sm);font-size:var(--fs-sm);box-shadow:var(--shadow-2);padding:var(--sp-8) var(--sp-10);pointer-events:none;white-space:nowrap;animation:appear var(--dur-fast) ease-out}
 #toast{bottom:25px;left:calc(50% + var(--side)/2);transform:translateX(-50%);font-size:var(--fs-md);font-weight:var(--fw-medium);padding:var(--sp-12) 18px;border-radius:var(--r-lg);white-space:normal;width:max-content;max-width:min(440px,90%)}
 @keyframes appear{from{opacity:0}to{opacity:1}}
+/* A new label's name, typed over the map on a phone while the settings sheet stays down. */
+.inlineName{position:fixed;left:var(--sp-12);right:var(--sp-12);z-index:var(--z-sheet);display:flex;gap:var(--sp-8);padding:var(--sp-8);background:var(--surface);border-radius:var(--r-lg);box-shadow:var(--shadow-3);animation:view-open var(--dur-base) var(--ease-out)}
+.inlineName input{flex:1;min-width:0;height:44px;padding:0 var(--sp-12);font-size:var(--fs-input);border:1px solid var(--rule-strong);border-radius:var(--r-md);background:var(--field)}
+.inlineName .button{min-height:44px;padding:0 var(--sp-16);border-radius:var(--r-md)}
 dialog{padding:0;background:var(--surface);width:min(428px,94vw);max-height:92dvh;border:none;border-radius:var(--r-xl);color:var(--ink);box-shadow:var(--shadow-dialog)}
 dialog[open]{animation:appear var(--dur-base) ease-out}
 dialog::backdrop{background:var(--scrim);backdrop-filter:blur(2px)}
@@ -569,6 +573,10 @@ p.caption{font-size:var(--fs-sm);font-weight:var(--fw-semibold);margin:0 0 var(-
 .chip strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--fw-semibold)}
 .chip small{font-size:var(--fs-sm);font-weight:var(--fw-regular);color:var(--muted);white-space:nowrap;display:flex;align-items:center}
 .chip>svg{color:var(--ink-3)}
+/* A selection's count stays whole; the summary after it gives way. */
+.multiChip strong{flex:none}
+.multiChip small{min-width:0}
+.multiChip small>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .chip .badge{min-width:24px;width:auto;height:24px;padding:0 var(--sp-6);border-radius:var(--r-sm);font-size:var(--fs-md)!important}
 .chipBadges{display:inline-flex;gap:var(--sp-4)}
 .chipBadges .badge{min-width:19px;height:19px;padding:0 var(--sp-4);border-radius:var(--r-xs);font-size:var(--fs-xs)!important}

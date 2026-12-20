@@ -35,6 +35,7 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `src/state.ts` | Shared editor state (project, view, layout, tool, selection, drawing in progress, history, open editor, context menu) read as live bindings and changed through its setters, plus item lookups |
 | `src/dom.ts` | The fixed page elements, the toast and small DOM helpers |
 | `src/hooks.ts` | Late-bound calls from a module into one above it (bound by `src/app.ts`), so modules import each other without cycles |
+| `src/inlineName.ts` | On a phone, the field over the map where a new label or landmark is named while the settings sheet stays down |
 | `src/sheet.ts` | The sidebar as a drawer and as the phone's bottom sheet: heights, dragging, swiping a panel back, the peek title and room for the on-screen keyboard |
 | `src/camera.ts` | Screen and map coordinates, zooming, eased flights, flicks, fitting the map and the Fit button |
 | `src/bar.ts` | The header, its contextual action bar and More menu, the extend handles at a route's ends and the browser theme color |
@@ -45,7 +46,7 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `src/drawing.ts` | The drawing tools: routes by clicks or strokes, stops on lines, bends, zones, basemap shapes, the pointer preview and leaving a tool |
 | `src/editors.ts` | Sidebar item editors (route, stop, zone, label, basemap shape), opening and closing panels and their browser-history entry, and item actions such as delete, duplicate, straighten, lane swaps, transfers and vertices |
 | `src/panels.ts` | Map options, Style by mode, Layers, inset and legend panels, and switching between the network and Route view |
-| `src/multiSelect.ts` | Multi-selection: shift-click and area selection, the shared settings panel, arranging, merging and deleting, and the selection outline |
+| `src/multiSelect.ts` | Multi-selection: shift-click, picking by touch and area selection, the shared settings panel, arranging, merging and deleting, and the selection outline |
 | `src/simplifyPanel.ts` | The Simplify network panel, its map preview, compression center handle, hold to compare and Apply |
 | `src/streetAdjust.ts` | Adjusting the street map under the network by dragging, pinching and scrolling |
 | `src/viewDock.ts` | The Grid & drawing panel at the map's lower right |

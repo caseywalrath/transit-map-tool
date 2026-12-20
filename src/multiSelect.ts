@@ -1,4 +1,4 @@
-// Selecting several items: shift-click and area selection, the panel of shared settings and
+// Selecting several items: shift-click, picking by touch and area selection, the panel of shared settings and
 // arrangement, merging stops, deleting them together and the outline drawn around each.
 import {presets,canEdit,type Feature} from './features.ts'
 import {type Font,fonts} from './styles.ts'
@@ -13,7 +13,7 @@ import {checkpoint,changed} from './projects.ts'
 import {plural} from './bar.ts'
 import {gridPoint} from './drawing.ts'
 import {closeEditor,backToList,inspect,editStop,edit,swapPanel} from './editors.ts'
-import {editor,p,v,multi,camera,terrain,stop,chosenZone,type Target,setSel,setMulti,d,sel} from './state.ts'
+import {editor,p,v,multi,camera,terrain,stop,chosenZone,type Target,setSel,setMulti,setPicking,picking,d,sel} from './state.ts'
 import {render} from './hooks.ts'
 
 // Multi-select: shift+click toggles an item, shift+drag selects an area.
@@ -44,6 +44,19 @@ export function toggleMulti(id:string){
   if(!multi.size&&current&&current!==id)multi.add(current)
   if(multi.has(id))multi.delete(id);else multi.add(id)
   afterMulti()
+}
+// Touch has no Shift key: Select more in the press-and-hold menu starts picking, where each tap adds
+// or removes an item and a drag on open map selects an area. Done, Escape, a tap on open map or
+// another tool ends it and keeps the selection.
+export function startPicking(){setPicking(true);render()}
+export function stopPicking(){if(!picking)return;setPicking(false);render()}
+// A tap while picking: the single selected item is let go, any other joins or leaves the group.
+export function pick(id:string){
+  if(!multi.size&&sel&&selectable({...sel,i:0})===id){
+    if(editor)backToList();else{setSel(undefined);render()}
+    return
+  }
+  toggleMulti(id)
 }
 export function afterMulti(){
   if(multi.size>1){openMulti();return}
@@ -155,6 +168,7 @@ export function selectArea(a:XY,b:XY,add:boolean){
   const x0=Math.min(a.x,b.x),x1=Math.max(a.x,b.x),y0=Math.min(a.y,b.y),y1=Math.max(a.y,b.y)
   const inside=(q:XY)=>q.x>=x0&&q.x<=x1&&q.y>=y0&&q.y<=y1
   if(!add)multi.clear()
+  else if(!multi.size&&sel){const current=selectable({...sel,i:0});if(current)multi.add(current)}
   if(canEdit(p,'transit'))for(const s of d.stops.values())if(inside(s)&&(s.bend||(d.counts.get(s.id)||0)>0))multi.add(s.id)
   if(canEdit(p,'labels'))for(const n of p.notes)if(inside(n))multi.add(n.id)
   if(canEdit(p,'zones'))for(const z of p.zones)if(z.visible&&runsOn(z,v.serviceDay)&&z.points.every(inside))multi.add(z.id)

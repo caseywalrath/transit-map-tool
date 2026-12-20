@@ -67,3 +67,103 @@ test('Map style and Customize style open as panels of their own',async({page})=>
   await expect(title).toHaveText('Customize style')
   await expect(page.locator('#inspector input[name=width]')).toBeAttached()
 })
+
+test('tapping the map leaves the sheet at the peek bar',async({page})=>{
+  await openApp(page)
+  const body=page.locator('body'),peek=page.locator('#peekTitle')
+  // A point on the first route (here a stop), in page coordinates.
+  const at=await page.evaluate(()=>{
+    const path=document.querySelector<SVGGeometryElement>('#canvas [data-kind="route"] path, #canvas path[data-kind="route"]')!
+    const q=path.getPointAtLength(path.getTotalLength()/2).matrixTransform(path.getScreenCTM()!)
+    return {x:q.x,y:q.y}
+  })
+  await page.touchscreen.tap(at.x,at.y)
+  await expect(peek).toContainText('settings')
+  await expect(body).not.toHaveClass(/\bopened\b/)
+  // A second tap on the selected item leaves the sheet down too.
+  await page.waitForTimeout(600)
+  await page.touchscreen.tap(at.x,at.y)
+  await page.waitForTimeout(300)
+  await expect(body).not.toHaveClass(/\bopened\b/)
+  await page.locator('#grab').tap()
+  await expect(body).toHaveClass(/\bopened\b/)
+  await expect(page.locator('#inspector')).toBeVisible()
+})
+
+// Stops in clear view between the bar and the sheet, in page coordinates, farthest apart first.
+async function visibleStops(page:import('@playwright/test').Page){
+  return page.evaluate(()=>{
+    const top=document.getElementById('bar')!.getBoundingClientRect().bottom+30
+    const bottom=document.getElementById('sidebar')!.getBoundingClientRect().top-30
+    const seen=new Set<string>(),list:{id:string,x:number,y:number}[]=[]
+    for(const g of document.querySelectorAll<SVGGElement>('#canvas [data-kind="stop"]')){
+      const id=g.dataset.id!,r=g.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2
+      if(seen.has(id)||x<30||x>innerWidth-30||y<top||y>bottom)continue
+      seen.add(id);list.push({id,x,y})
+    }
+    return list
+  })
+}
+async function touches(page:import('@playwright/test').Page){
+  const cdp=await page.context().newCDPSession(page)
+  return (type:'touchStart'|'touchMove'|'touchEnd',x=0,y=0)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]})
+}
+
+test('Select more in the press-and-hold menu picks several items by tapping',async({page})=>{
+  await openApp(page)
+  const stops=await visibleStops(page)
+  expect(stops.length).toBeGreaterThan(1)
+  const [a,b]=[stops[0],stops.at(-1)!]
+  const touch=await touches(page)
+  await touch('touchStart',a.x,a.y);await page.waitForTimeout(700);await touch('touchEnd')
+  await page.locator('#menu [data-act="ctx-select-more"]').click()
+  const bar=page.locator('#bar')
+  await expect(bar).toContainText('1 item')
+  await expect(bar).toContainText('Tap to add more')
+  await page.waitForTimeout(400)
+  await page.touchscreen.tap(b.x,b.y)
+  await expect(bar).toContainText('2 items')
+  await expect(page.locator('body')).not.toHaveClass(/\bopened\b/)
+  await bar.locator('[data-act="pick-done"]').click()
+  await expect(bar).toContainText('2 items selected')
+  await expect(bar.locator('[data-act="pick-done"]')).toHaveCount(0)
+})
+
+test('a new label is named in a field over the map',async({page})=>{
+  await openApp(page)
+  await page.locator('#bar [data-act="tool-text"]').click()
+  const box=(await page.locator('#canvas').boundingBox())!
+  const bottom=(await page.locator('#sidebar').boundingBox())!.y
+  // Open map away from the routes: try a few spots until one adds a label.
+  const field=page.locator('.inlineName input')
+  for(const [fx,fy] of [[.12,.2],[.88,.2],[.12,.8],[.88,.8],[.5,.5]]){
+    await page.touchscreen.tap(box.x+box.width*fx,Math.min(box.y+box.height*fy,bottom-40))
+    if(await field.isVisible())break
+    await page.waitForTimeout(400)
+  }
+  await expect(field).toBeFocused()
+  await expect(page.locator('body')).not.toHaveClass(/\bopened\b/)
+  await field.fill('Pier 39')
+  await field.press('Enter')
+  await expect(field).toHaveCount(0)
+  await expect(page.locator('#peekTitle')).toContainText('Pier 39')
+  await expect(page.locator('#canvas')).toContainText('Pier 39')
+})
+
+test('a small wobble on a selected stop does not move it',async({page})=>{
+  await openApp(page)
+  const [s]=await visibleStops(page)
+  await page.touchscreen.tap(s.x,s.y)
+  await expect(page.locator('#peekTitle')).toContainText('Stop settings')
+  await page.waitForTimeout(400)
+  const where=()=>page.locator(`#canvas [data-kind="stop"][data-id="${s.id}"]`).first().getAttribute('transform')
+  const before=await where()
+  const touch=await touches(page)
+  await touch('touchStart',s.x,s.y);await touch('touchMove',s.x+4,s.y+3);await touch('touchMove',s.x+6,s.y+5);await touch('touchEnd')
+  expect(await where()).toBe(before)
+  await page.waitForTimeout(400)
+  await touch('touchStart',s.x,s.y)
+  for(let k=1;k<=6;k++)await touch('touchMove',s.x+k*8,s.y)
+  await touch('touchEnd')
+  expect(await where()).not.toBe(before)
+})

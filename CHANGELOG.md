@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- On a touch screen, Select more in the press-and-hold menu selects several items: each tap adds or removes one and a one-finger drag selects an area, until Done.
+- On a phone, a new label or landmark is named in a field over the map, with the settings sheet left down.
 - On a phone, Map style and Customize style open as panels of their own instead of expanding in place.
 - On a phone a project opens zoomed in closer than on a larger screen, so its names are legible; Fit shows the whole map.
 - On a phone, swipe an open panel to the right to go back. The browser's Back, including Android's Back gesture and Safari's edge swipe, now closes the open panel instead of leaving the page.
@@ -19,6 +21,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- A finger must move 10 px before it drags an item, up from 4 px, so a wobbly tap on a selected stop no longer nudges it. Pans still start at 4 px.
+- On a phone, tapping the map no longer raises the settings sheet, not even a second tap on the selected item or a new label, landmark or route; the peek bar names the settings and a swipe up opens them.
 - Drawing a route no longer draws a freehand stroke when dragging: a drag pans the map, clicks and taps place stops, a touch tap first previews the next stop and a second tap places it, and the last stop placed can be dragged to adjust it.
 - Interface colors, type, spacing, radii, shadows, motion and z-index values now come from design tokens in `styles.css`; dark mode remaps the tokens.
 - Screen-width breakpoints used from TypeScript live in `src/breakpoints.ts`.
