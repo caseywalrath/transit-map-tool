@@ -5,6 +5,7 @@ import {moving} from './vehicles.ts'
 import {gridSizes,themeFor,chooseStyle} from './styles.ts'
 import {styleTransition,typeOut} from './ambient.ts'
 import {runsOn,type ServiceDay,setService,pt,plus,sample,corridorDemo,blank,codeFrom,type Settings} from './model.ts'
+import {showConnections} from './connections.ts'
 import {type Tool} from './ui.ts'
 import {stopName,rerollRoute} from './whimsy.ts'
 import {phone} from './breakpoints.ts'
@@ -135,7 +136,7 @@ export function installActions(){
         render();fitMap()
         navigatorPanel.querySelector<HTMLButtonElement>('[data-act="flip-direction"]')?.focus({preventScroll:true})
         break
-      case 'connections':v.connections=!v.connections;render();fitMap();break
+      case 'connections':v.connections=!showConnections(v);render();fitMap();break
       case 'reset-scale':v.sx=v.sy=1;render();fitMap();break
       case 'show-stop':setSel({kind:'stop',id});draw(id);flyTo(d.stops.get(id)!,Math.max(base,camera.scale),360);setDrawer(false);break
       case 'route-edit':case 'zone-edit':case 'route-more':case 'zone-more':
@@ -284,20 +285,6 @@ export function installActions(){
   })
   document.addEventListener('input',e=>{
     const t=e.target as HTMLInputElement
-    if(t.dataset.connection){
-      const options=v.connectionOptions??=new Map()
-      const prefs=options.get(v.routeId)??{hidden:new Set<string>(),labels:new Set<string>()}
-      options.set(v.routeId,prefs)
-      const id=t.dataset.connection
-      if(t.name==='showConnection'){
-        if(t.checked)prefs.hidden.delete(id)
-        else prefs.hidden.add(id)
-        t.closest('.connectionRow')!.querySelector<HTMLInputElement>('[name="labelConnection"]')!.disabled=!t.checked
-      }else if(t.checked)prefs.labels.add(id)
-      else prefs.labels.delete(id)
-      fitMap()
-      return
-    }
     if(t.dataset.service){
       const r=route(t.dataset.service)!,s=stop(t.dataset.stop!)!
       const insert=!r.stops.includes(s.id)?segmentAt(s,r.id):undefined
@@ -312,7 +299,7 @@ export function installActions(){
       if(!t.dataset.adjusting){checkpoint();t.dataset.adjusting='true'}
       p.grid=gridSizes[Number(t.value)];changed()
     }
-    if(t.id==='serviceDay'){
+    if(t.name==='serviceDay'&&t.type==='radio'){
       v.serviceDay=(t.value||undefined) as ServiceDay|undefined
       const matches=p.routes.filter(r=>runsOn(r,v.serviceDay))
       if(single()&&!matches.some(r=>r.id===v.routeId)){
@@ -327,7 +314,7 @@ export function installActions(){
         }
         render()
       }
-      $('serviceDay')?.focus({preventScroll:true})
+      document.querySelector<HTMLInputElement>('[name=serviceDay]:checked')?.focus({preventScroll:true})
     }
     if(t.id==='pickRoute')changeView(t.value)
     if(t.name==='layout'&&t.type==='radio'){

@@ -15,6 +15,7 @@ import {routeInk,paperArt,shapedInterchange} from './bespoke.ts'
 import {fonts,landmarks,themes,themeFor,lineColor,modeStyle,fillOf,dashArray,inSeason,type Landmark,type ModeStyle,type MapTheme} from './styles.ts'
 import {colors} from './colorPicker.ts'
 import {type Project,type Route,type Settings,type Zone,type Lettering,serves,countStops,textColor,modes,serviceDays,runsOn,pt} from './model.ts'
+import {transfersAt,showConnections,type Transfer} from './connections.ts'
 const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,moon:Moon,pointer:MousePointer2,bend:Spline,styles:Palette,landmark:MapPin,line:Line,stop:CircleDot,text:Type,zone:Pentagon,erase:Eraser,undo:Undo2,redo:Redo2,
   saved:CloudCheck,unsaved:CloudOff,save:Save,download:Download,down:ChevronDown,right:ChevronRight,add:Plus,minus:Minus,fit:Maximize,eye:Eye,hide:EyeOff,more:Ellipsis,
   Bus:BusFront,
@@ -67,7 +68,7 @@ const layoutShapes:[Settings['layout'],string,string][]=[
   ['vertical','Vertical','<path d="M14 2V21"/><circle cx="14" cy="2.5" r="2"/><circle cx="14" cy="11.5" r="2"/><circle cx="14" cy="20.5" r="2"/>']]
 const layoutPicker=(layout:Settings['layout'],color:string)=>`<div class="segmented" role="radiogroup" aria-labelledby="layoutLabel">${layoutShapes.map(([value,name,art])=>
   `<label class="${layout===value?'on':''}"><input type="radio" name="layout" value="${value}" ${layout===value?'checked':''}><svg width="28" height="23" viewBox="0 0 28 23" aria-hidden="true" fill="white" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${art}</svg>${name}</label>`).join('')}</div>`
-export function side(p:Project,v:Settings,selected:string,available=new Set<string>()){
+export function side(p:Project,v:Settings,selected:string){
   const single=v.view==='route'
   function row(source:Route|Zone){
     const r='code' in source?{...source,color:lineColor(p,source)}:source
@@ -82,34 +83,33 @@ export function side(p:Project,v:Settings,selected:string,available=new Set<stri
     </div>`
   }
   const routes=p.routes.filter(r=>runsOn(r,v.serviceDay))
-  const filter=`<select id="serviceDay" aria-label="Filter routes and zones by day of service" class="${v.serviceDay?'filtered':''}">
-    <option value="">All days</option>${serviceDays.map(day=>`<option ${v.serviceDay===day?'selected':''}>${day}</option>`).join('')}
-  </select>`
+  // The service filter is a row of day buttons, like Days of service in route settings, with All first.
+  const filter=`<div class="days dayFilter" role="radiogroup" aria-label="Filter routes and zones by day of service">${([['','All'],...serviceDays.map(day=>[day,day])] as const).map(([value,name])=>
+    `<label><input type="radio" name="serviceDay" value="${value}" ${(v.serviceDay??'')===value?'checked':''}><span>${name}</span></label>`).join('')}</div>`
   const original=p.routes.find(r=>r.id===v.routeId)
   const r=original&&{...original,color:lineColor(p,original)}
   // Routes and zones are drawn from the bar's tools. An empty list starts the same tool.
-  const net=`<div class="section"><h2>Routes${filter}</h2>
+  const net=`<div class="section"><h2>Routes</h2>${filter}
   ${routes.map(row).join('')||(p.routes.length?'<p class="hint">No routes scheduled for this day.</p>':`<button class="empty" data-act="tool-line">${icon('line',17)}Draw your first route</button>`)}</div>
   <div class="section"><h2>Service zones</h2>
   ${p.zones.filter(z=>runsOn(z,v.serviceDay)).map(row).join('')||(p.zones.length?'<p class="hint">No zones scheduled for this day.</p>':`<button class="empty" data-act="tool-zone">${icon('zone',17)}Draw your first zone</button>`) }</div>`
-  const prefs=v.connectionOptions?.get(v.routeId)
-  const connections=single&&v.connections?routes.filter(k=>available.has(k.id)).map(k=>{
-    const shown=!prefs?.hidden.has(k.id)
-    const name=esc(k.code+' · '+k.name)
-    return `<div class="connectionRow">
-      <label title="${name}">${badge({...k,color:lineColor(p,k)})}<span>${esc(k.name)}</span>
-        <input type="checkbox" name="showConnection" data-connection="${k.id}" aria-label="Show ${name}" ${shown?'checked':''}></label>
-      <input type="checkbox" name="labelConnection" data-connection="${k.id}" aria-label="Label ${name}" ${prefs?.labels.has(k.id)?'checked':''} ${shown?'':'disabled'}>
-    </div>`
-  }).join(''):''
-  const route=r?`<div class="section single"><h2>Route${filter}</h2><label class="pick">${badge(r)}<strong>${esc(r.name)}</strong>${icon('down')}<select aria-label="Choose route" id="pickRoute">${routes.map(k=>`<option value="${k.id}" ${k.id===r.id?'selected':''}>${esc(k.code)} · ${esc(k.name)}</option>`).join('')}</select></label>
+  // Each stop in Route view lists the routes a rider can change to there, as on the map.
+  const transfers=single&&original&&showConnections(v)?transfersAt(p,v,original):new globalThis.Map<string,Transfer[]>()
+  const chip=({r:k,walk}:Transfer)=>{const color=lineColor(p,k);return `<span class="chip${walk?' walk':''}" style="${walk?`border-color:${color};color:${color}`:`background:${color};color:${textColor(color)}`}" title="${esc((walk?'Walk to ':'Change to ')+k.code+' · '+k.name)}">${esc(k.code)}</span>`}
+  const chipsFor=(id:string)=>{
+    const list=transfers.get(id)
+    if(!list)return ''
+    const walk=list.filter(t=>t.walk)
+    return `<span class="stopChips">${list.filter(t=>!t.walk).map(chip).join('')}${walk.length?`<span class="walkChips" aria-label="Walking transfer">${icon('transfer',13)}${walk.map(chip).join('')}</span>`:''}</span>`
+  }
+  const route=r?`<div class="section single"><h2>Route</h2>${filter}<label class="pick">${badge(r)}<strong>${esc(r.name)}</strong>${icon('down')}<select aria-label="Choose route" id="pickRoute">${routes.map(k=>`<option value="${k.id}" ${k.id===r.id?'selected':''}>${esc(k.code)} · ${esc(k.name)}</option>`).join('')}</select></label>
   <div class="layout"><span class="fieldlabel" id="layoutLabel">Layout</span>${layoutPicker(v.layout,r.color)}
   ${(['sx','sy'] as const).map((axis,i)=>`<label>${i?'Height':'Width'}<output id="${axis}Out">${Math.round(v[axis]*100)}%</output></label><input type="range" min="20" max="200" step="5" value="${v[axis]*100}" id="${axis}">`).join('')}
   <button data-act="reset-scale" class="link">${icon('reset',15)} Reset scale</button></div>
   ${v.layout==='drawn'?'':`<div class="setting">Flip direction${toggle('flip-direction','Flip direction',!!v.flipped)}</div>`}
-  <div class="setting">Connecting routes${toggle('connections','Connecting routes',!!v.connections)}</div>
-  ${v.connections?connections?`<div class="connectionHead"><span>Route</span><span>Show</span><span>Label</span></div>${connections}`:'<p class="hint">No visible routes connect on this day.</p>':''}</div>
-  <div class="section"><h2>Stops <span class="count">${countStops(p,r)}</span></h2>${(v.flipped&&v.layout!=='drawn'?[...r.stops].reverse():r.stops).map(id=>p.stops.find(s=>s.id===id)!).filter(s=>serves(r,s)).map(s=>`<button class="liststop" data-id="${s.id}" data-act="show-stop" style="--line:${r.color}"><i></i>${esc(s.name)}</button>`).join('')}</div>`:''
+  <div class="setting">Connecting routes${toggle('connections','Connecting routes',showConnections(v))}</div>
+  ${showConnections(v)&&!transfers.size?'<p class="hint">No visible routes connect on this day.</p>':''}</div>
+  <div class="section"><h2>Stops <span class="count">${countStops(p,r)}</span></h2>${(v.flipped&&v.layout!=='drawn'?[...r.stops].reverse():r.stops).map(id=>p.stops.find(s=>s.id===id)!).filter(s=>serves(r,s)).map(s=>`<button class="liststop" data-id="${s.id}" data-act="show-stop" style="--line:${r.color}"><i></i><span class="stopName">${esc(s.name)}</span>${chipsFor(s.id)}</button>`).join('')}</div>`:''
   return `<div class="tabs"><button data-act="network" class="${single?'':'on'}">${icon('branch',17)}Network</button><button data-act="single" class="${single?'on':''}">${icon('strip',18)}Route view</button></div>
   <div class="scroll">${single?route:net}</div>
   <div class="foot">

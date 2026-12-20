@@ -18,13 +18,13 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `src/bespoke.ts` | Drawing for the fixed styles: paper textures, line treatments (glow, gilt casing, frost, hand-drawn wobble, marker, pixel stair steps, blueprint dashes, train-car spaces), stop and badge shapes, the compass, title block, frame and board ornaments, map furniture including the destination-ticket panel, mountain peaks and hills, the blueprint dimension line and the Art Deco legend frame |
 | `src/colorPicker.ts` | Swatches, native color selection, RGB and hex input, and synchronization with the sidebar form |
 | `src/geometry.ts` | Grid, octilinear segments, diagram layouts, label placement and map projection |
-| `src/badges.ts` | Automatic route badge placement along the lines for the current view |
+| `src/badges.ts` | Automatic route badge placement along the lines for the current view, and the single start-of-line badge in Route view |
 | `src/corridors.ts` | Collinear spans, shared lane ordering, variable line widths and transitions |
 | `src/render.ts` | Network SVG, labels, grid and optional background tiles |
 | `src/features.ts` | Basemap feature types, drawing defaults, project migration and validation |
 | `src/scenery.ts` | Curved basemap paths, fills, symbols, labels and vertex handles |
 | `src/baseUI.ts` | Basemap tools, layer stack and feature inspector |
-| `src/connections.ts` | Crossing and shared segment geometry for Route view |
+| `src/connections.ts` | The routes a rider can change to at each stop of a route, for Route view |
 | `src/vehicles.ts` | Route-colored circles and each fixed style's own vehicle, departure scheduling and motion along the rendered tracks |
 | `src/flourish.ts` | Editor-only animations laid over a redraw: new stops drop in and lines draw themselves along new stretches |
 | `src/whimsy.ts` | Names for new stops and routes, and the wording of failure messages |
@@ -61,12 +61,12 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `build.mjs` | esbuild browser bundle, licenses and standalone HTML generation |
 | `serve.mjs` | Optional local server for the separate files |
 | `test/geometry.test.ts` | Layout, transfer, validation, route badge and geometry tests |
-| `test/badges.test.ts` | Route badge placement: coverage, clearance, zoom, panning, corridor stacks and the migration of older projects |
+| `test/badges.test.ts` | Route badge placement: coverage, clearance, zoom, panning, corridor stacks, the Route view start badge and the migration of older projects |
 | `test/simplify.test.ts` | Stop scoring, detail levels and shape point thinning tests |
 | `test/schematic.test.ts` | Straightening, grid layout, segment checks, scaling and warping tests |
 | `test/compress.test.ts` | Compression methods, nearest-stop search and the cached Simplify pipeline |
 | `test/gtfs.test.ts` | GTFS import, stop merging, trip pattern and Flex zone tests |
-| `test/connections.test.ts` | Route view crossings and shared segments, project validation for insets and badges, inset resizing and zoom, source handles and filters, and microtransit schedules |
+| `test/connections.test.ts` | Route view connections and their chips, project validation for insets and badges, inset resizing and zoom, source handles and filters, and microtransit schedules |
 | `test/tools.test.ts` | Editing tools: the 45° lock, straightening, loops, lane swaps and transfer validation |
 | `test/whimsy.test.ts` | Names for new stops and routes, color-name changes, failure messages and vehicle pacing |
 | `test/e2e/` | Playwright browser tests and accessibility checks |

@@ -1,11 +1,11 @@
 import {hiddenInSource,insetSource} from './insets.ts'
-import {connections} from './connections.ts'
+import {transfersAt,showConnections} from './connections.ts'
 import {Plane,Hospital,GraduationCap,Landmark,Trees,Trophy,Ship,SquareParking,ShoppingBag,Hotel,BookOpen,Star,MapPin} from 'lucide'
 import {lineColor,themeFor,fonts,mix,dashArray,modeStyle,fillOf,type Landmark as SymbolName,type MapTheme as Theme} from './styles.ts'
 import {normal,laneOffset,pointKey,type Band} from './corridors.ts'
 import {runsOn,type Lettering,type Note,type Stop,type XY,type Project,type Settings,type Route,pt,plus,minus,mean,scale,length,unit,textColor,clamp,anchorFor} from './model.ts'
 import {type Drawing,badgeWidth,rounded,coord,world} from './geometry.ts'
-import {placeBadges,type BadgeView,type Rect} from './badges.ts'
+import {placeBadges,endBadge,type BadgeView,type Rect} from './badges.ts'
 import {routeInk,shapedStop,shapedInterchange,squareEnds,badgeShape,dimensionLine,decoFrame,cityMark,chipPad,inside,type CarContext} from './bespoke.ts'
 import {accent} from './tokens.ts'
 declare const FONT_DATA:string
@@ -84,6 +84,44 @@ function serviceCodes(s:Stop,d:Drawing,served:Set<string>,pos:XY,anchor:string){
     return mark
   }).join('')
   return `<g ${data('label',s.id)} transform="${at(pos)}">${marks}</g>`
+}
+// In Route view each stop carries a chip for every route a rider can change to there, outlined for a
+// walking transfer. Horizontal diagrams center the chips below the line and vertical ones set them to
+// the left; the drawn layout puts them beside the stop's label, away from the line, or below the stop
+// when its label is hidden. Long lists wrap into rows.
+const chipWidth=(r:Route)=>Math.max(17,8+7*r.code.length)
+function connectionChips(p:Project,v:Settings,d:Drawing,theme:Theme){
+  const trunk=p.routes.find(r=>r.id===v.routeId)
+  const boxes:Rect[]=[],stops=new Set<string>()
+  if(!trunk)return {svg:'',boxes,stops}
+  const transfers=transfersAt(p,v,trunk)
+  let svg=''
+  for(const s of d.stops.values()){
+    if(s.bend||!d.counts.get(s.id))continue
+    const list=transfers.get(s.id.split('-visit-')[0])
+    if(!list)continue
+    stops.add(s.id)
+    let x=s.x,y=s.y+24,step=19,align:'start'|'middle'|'end'='middle',per=4
+    if(d.straight&&v.layout==='vertical'){x=s.x-17;align='end';per=3;y=s.y-(Math.ceil(list.length/per)-1)*step/2}
+    else if(!d.straight&&p.labels&&!s.hidden){
+      const label=plus(s,s.label),up=s.label.y<0
+      x=label.x;align=s.anchor||anchorFor(s.label);step=up?-19:19
+      y=label.y+(up?-1:1)*((s.size||14)/2+12)
+    }
+    for(let row=0;row*per<list.length;row++){
+      const items=list.slice(row*per,row*per+per),total=items.reduce((a,t)=>a+chipWidth(t.r)+3,0)-3
+      let left=align==='middle'?x-total/2:align==='end'?x-total:x
+      const top=y+row*step
+      boxes.push({x:left-2,y:top-10,w:total+4,h:20})
+      for(const {r,walk} of items){
+        const w=chipWidth(r),color=lineColor(p,r)
+        const shape=walk?`<rect y="-8" width="${w}" height="16" rx="5" fill="${theme.paper}" stroke="${color}" stroke-width="1.6"/>`:`<rect y="-8" width="${w}" height="16" rx="5" fill="${color}"/>`
+        svg+=`<g class="connectionChip" transform="translate(${left} ${top})"><title>${esc((walk?'Walk to ':'Change to ')+r.code+' · '+r.name)}</title>${shape}<text x="${w/2}" dy=".35em" font-family="${fonts['DM Sans']}" font-size="11" font-weight="800" fill="${walk?color:textColor(color)}" text-anchor="middle">${esc(r.code)}</text></g>`
+        left+=w+3
+      }
+    }
+  }
+  return {svg,boxes,stops}
 }
 // On a rounded corner the center of each stripe is slightly inside its vertex,
 // and the stripe there runs along the corner's bisector.
@@ -210,11 +248,11 @@ function carTerrain(p:Project):CarContext['terrain']{
   return q=>seas.some(ring=>inside(q,ring))||rivers.some(f=>near(q,f.points,f.width/2))?'ferry':hills.some(ring=>inside(q,ring))?'tunnel':undefined
 }
 // view says how the map is seen, for placing route badges; without it the whole map is seen at its own size.
-export function artwork(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:string,edit=false,bends=false,available?:Set<string>,view:BadgeView={scale:1}){
-  const layers=artworkLayers(p,v,d,sel,flash,edit,bends,available,view)
+export function artwork(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:string,edit=false,bends=false,view:BadgeView={scale:1}){
+  const layers=artworkLayers(p,v,d,sel,flash,edit,bends,view)
   return layers.base+layers.labels+layers.service+layers.badges+layers.overlay
 }
-function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:string,edit=false,bends=false,available?:Set<string>,view:BadgeView={scale:1}){
+function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:string,edit=false,bends=false,view:BadgeView={scale:1}){
   let zones='',hits='',paths='',stops='',texts='',codes='',handles='',labels='',service=''
   const hidden=hiddenInSource(d.single?undefined:p.insets)
   const theme=themeFor(p)
@@ -222,31 +260,15 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
   const cars=theme.bespoke?.line==='cars',terrain=cars&&!d.single?carTerrain(p):undefined
   const show=(g:'transit'|'labels'|'zones')=>d.single||!p.hidden?.includes(g)
   const layer=(g:'transit'|'labels'|'zones',body:string)=>!show(g)||!body?'':edit&&p.locked?.includes(g)?'<g pointer-events="none">'+body+'</g>':body
-  // Connection labels in a route diagram keep their places; route badges go around them.
+  // In Route view, connection chips sit at their stops and the route's one badge goes around them.
   const taken:Rect[]=[]
-  if(d.single&&v.connections){
-    const byId=new Map(p.routes.map(r=>[r.id,r]))
-    const labels=v.connectionOptions?.get(v.routeId)?.labels
-    const tagged=new Set<string>()
-    for(const {a,b,id,parallel} of connections(p,v,d,available)){
-      const r=byId.get(id)!
-      paths+=`<path d="M${coord(a)} L${coord(b)}" stroke="${lineColor(p,r)}" stroke-width="6" opacity=".8" stroke-linecap="round"><title>${esc(r.code+' · '+r.name)}</title></path>`
-      if(!labels?.has(id)||tagged.has(id))continue
-      tagged.add(id)
-      const color=lineColor(p,r),w=badgeWidth(r),size=(p.badgeScale??100)*.008
-      const dir=unit(minus(b,a))
-      const outward=parallel?pt(-dir.y,dir.x):dir
-      const reverse=!parallel&&v.layout==='vertical'
-      const step=reverse?scale(outward,-1):outward
-      const start=parallel?mean([a,b]):reverse?a:b
-      const gap=Math.max(15,Math.abs(step.x)*w/2+5)*size
-      let pos=plus(start,scale(step,gap))
-      for(let attempt=0;attempt<taken.length*3&&taken.some(q=>Math.abs(q.x+q.w/2-pos.x)<(q.w+(w+6)*size)/2&&Math.abs(q.y+q.h/2-pos.y)<29*size);attempt++)
-        pos=plus(pos,scale(step,30*size))
-      taken.push({x:pos.x-w*size/2,y:pos.y-13*size,w:w*size,h:26*size})
-      paths+=`<path d="M${coord(start)} L${coord(pos)}" stroke="${color}" stroke-width="2"/>`
-      codes+=`<g class="connectionLabel" transform="${at(pos)} scale(${size})">${routeBadge(theme,r,p,color,w,26,15,theme.paper)}</g>`
-    }
+  const chips=d.single&&show('transit')&&showConnections(v)?connectionChips(p,v,d,theme):undefined
+  if(chips){service+=chips.svg;taken.push(...chips.boxes)}
+  const start=show('transit')?endBadge(p,v,d,taken):undefined
+  if(start){
+    const {r,pos,from,size}=start,color=colors.get(r.id)!,run=d.runs.get(r.id)![0]
+    paths+=`<g class="endStub" stroke-linecap="round" stroke-linejoin="round" fill="none">${routeInk(theme,[from,pos],color,run.width,dashArray(d.styles.get(r.id)!.pattern,run.width),p.routes.indexOf(r))}</g>`
+    codes+=`<g class="routeBadge endBadge" pointer-events="none" transform="${at(pos)} scale(${size})">${routeBadge(theme,r,p,color,badgeWidth(r),26,15,theme.paper)}</g>`
   }
   const peers=new Set<string>()
   if(edit&&sel&&colors.has(sel.id))for(const band of d.bands.values()){
@@ -303,7 +325,7 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
     }
     const count=d.counts.get(s.id)
     if(count===0&&!(edit&&!d.single&&sel?.id===s.id))continue
-    const multi=(count||0)>1||linked.has(s.id)
+    const multi=(count||0)>1||linked.has(s.id)||!!chips?.stops.has(s.id)
     const band=d.bands.get(pointKey(s)),served=d.service.get(s.id)||new Set<string>()
     const color=colors.get([...served][0])||theme.ink
     stops+=`<g ${data('stop',s.id)} transform="${at(s)}">
@@ -422,7 +444,7 @@ export function insetArt(p:Project,v:Settings,d:Drawing,base:string,editing=fals
   // Each inset reuses the same geometry and selects its own annotation layers.
   // Badges are placed for the closest inset, so each inset shows enough of them.
   const zoom=Math.max(...p.insets.filter(i=>i.visible).map(i=>i.zoom))
-  const layers=artworkLayers({...p,insets:undefined,legend:undefined},v,d,undefined,undefined,false,false,undefined,{scale:zoom})
+  const layers=artworkLayers({...p,insets:undefined,legend:undefined},v,d,undefined,undefined,false,false,{scale:zoom})
   // The overlay holds map-wide marks such as the legend and dimension line, which insets leave out.
   const clean=Object.entries(layers).filter(([name])=>name!=='overlay').map(([name,body])=>
     `<g id="${key}-${name}">${name==='base'?base:''}${body}</g>`).join('').replaceAll('terrain-',key+'-').replace(/ data-(kind|id|i)="[^"]*"/g,'')

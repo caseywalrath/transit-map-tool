@@ -2,37 +2,53 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {hiddenInSource,resizeInset,resizeInsetSource,zoomInset,insetSource} from '../src/insets.ts'
 import {sample,runsOn,setServiceDay,blank,stopAt,pt,newRoute,type Settings,isProject} from '../src/model.ts'
-import {layout} from '../src/geometry.ts'
-import {connections} from '../src/connections.ts'
+import {layout as layoutOf} from '../src/geometry.ts'
+import {transfersAt,showConnections} from '../src/connections.ts'
 
-test('crossings without transfer stops project onto both straight layouts',()=>{
-  const p=blank('Crossing')
-  p.stops=[pt(0,0),pt(200,0),pt(50,-40),pt(50,40)].map((q,i)=>stopAt(q,String(i)))
-  p.routes=[newRoute(0),newRoute(1)]
-  p.routes.forEach((r,i)=>r.stops=p.stops.slice(i*2,i*2+2).map(s=>s.id))
-  const v:Settings={view:'route',routeId:p.routes[0].id,layout:'horizontal',sx:1,sy:1}
-  const [h]=connections(p,v,layout(p,v))
-  assert.equal(h.a.x,24);assert.equal(h.b.x,24)
-  v.layout='vertical'
-  const [vertical]=connections(p,v,layout(p,v))
-  assert.equal(vertical.a.y,17.5);assert.equal(vertical.b.y,17.5)
-  v.flipped=true
-  const ids=[...p.routes[0].stops]
-  const reversed=layout(p,v)
-  assert.equal(reversed.stops.get(ids[0])!.y,70)
-  assert.equal(connections(p,v,reversed)[0].a.y,52.5)
-  v.layout='horizontal'
-  assert.equal(connections(p,v,layout(p,v))[0].a.x,72)
-  v.layout='drawn'
-  assert.equal(layout(p,v).stops.get(ids[0])!.x,0)
-  assert.deepEqual(p.routes[0].stops,ids)
-  v.layout='vertical';v.flipped=false
-  p.routes[1].visible=false
-  assert.equal(connections(p,v,layout(p,v)).length,0)
-  p.routes[1].visible=true;p.routes[1].stops=[...p.routes[0].stops]
-  const [parallel]=connections(p,v,layout(p,v))
-  assert.equal(parallel.a.x,parallel.b.x);assert.notEqual(parallel.a.x,0)
+test('connections count only routes that call at the stop, on the chosen day, then walking transfers',()=>{
+  const p=blank('Transfers')
+  p.stops=[pt(0,0),pt(100,0),pt(200,0),pt(100,100),pt(100,-100),pt(130,0)].map((q,i)=>stopAt(q,String(i)))
+  const [a,b,c,dn,up,near]=p.stops.map(s=>s.id)
+  const trunk={...newRoute(0),stops:[a,b,c]}
+  const calls={...newRoute(1),stops:[up,b,dn]}
+  const passes={...newRoute(2),stops:[up,b,dn],skipped:[b]}
+  const walk={...newRoute(3),stops:[near,dn]}
+  const bus={...newRoute(4),mode:'Bus',stops:[up,b]}
+  p.routes=[trunk,calls,passes,walk,bus]
+  p.transfers=[[b,near]]
+  const v:Settings={view:'route',routeId:trunk.id,layout:'drawn',sx:1,sy:1}
+  const at=transfersAt(p,v,trunk)
+  assert.deepEqual(at.get(b)!.map(t=>[t.r.id,t.walk]),[[calls.id,false],[bus.id,false],[walk.id,true]])
+  assert.ok(!at.has(a)&&!at.has(c))
+  bus.days=['Sat'];calls.visible=false
+  assert.deepEqual(transfersAt(p,{...v,serviceDay:'Weekday'},trunk).get(b)!.map(t=>t.r.id),[walk.id])
+  assert.ok(showConnections(v)&&!showConnections({...v,connections:false}))
 })
+test('Route view draws connection chips at their stops in each layout, as interchanges',async()=>{
+  Object.assign(globalThis,{FONT_DATA:'',EXTRA_FONTS:{}})
+  const {artwork}=await import('../src/render.ts')
+  const p=sample(),trunk=p.routes[0]
+  const expected=[...transfersAt(p,{view:'route',routeId:trunk.id,layout:'drawn',sx:1,sy:1},trunk).values()].reduce((n,l)=>n+l.length,0)
+  assert.ok(expected>0)
+  for(const layout of ['drawn','horizontal','vertical'] as const)for(const flipped of [false,true]){
+    const v:Settings={view:'route',routeId:trunk.id,layout,sx:1,sy:1,flipped}
+    const d=layoutOf(p,v),art=artwork(p,v,d)
+    assert.equal((art.match(/class="connectionChip"/g)||[]).length,expected,layout)
+    assert.ok(!art.includes('NaN'))
+    // Chips sit below a horizontal line and left of a vertical one.
+    const first=[...art.matchAll(/class="connectionChip" transform="translate\(([-\d.]+) ([-\d.]+)\)"/g)].map(m=>[Number(m[1]),Number(m[2])])
+    const line=[...d.stops.values()].find(s=>!s.bend)!
+    if(layout==='horizontal')assert.ok(first.every(([,y])=>y>line.y))
+    if(layout==='vertical')assert.ok(first.every(([x])=>x<line.x))
+    const off=artwork(p,{...v,connections:false},d)
+    // Stops with connections draw the interchange symbol.
+    const stopsWith=transfersAt(p,v,trunk).size
+    assert.ok((art.match(/<circle r="10.5"/g)||[]).length>=stopsWith)
+    assert.ok((off.match(/<circle r="10.5"/g)||[]).length<stopsWith)
+    assert.ok(!off.includes('connectionChip'))
+  }
+})
+
 test('insets and badges validate before opening a project',()=>{
   const p=blank('Detail')
   p.insets=[{center:pt(),frame:pt(),zoom:2,width:200,height:120,visible:true}]
@@ -43,17 +59,6 @@ test('insets and badges validate before opening a project',()=>{
   assert.ok(!isProject({...p,insets:[{...p.insets[0],style:'unknown' as never}]}))
   p.insets[0].zoom=0
   assert.ok(!isProject(p))
-})
-
-test('hiding an intersection keeps it selectable and does not change network visibility',()=>{
-  const p=sample()
-  const v:Settings={view:'route',routeId:p.routes[0].id,layout:'drawn',sx:1,sy:1}
-  const drawing=layout(p,v),id=connections(p,v,drawing)[0].id
-  v.connectionOptions=new Map([[v.routeId,{hidden:new Set([id]),labels:new Set()}]])
-  const available=new Set<string>()
-  assert.ok(!connections(p,v,drawing,available).some(s=>s.id===id))
-  assert.ok(available.has(id))
-  assert.equal(p.routes.find(r=>r.id===id)?.visible,true)
 })
 
 test('inset resize anchors the opposite corner and keeps content stationary at the size limits',()=>{

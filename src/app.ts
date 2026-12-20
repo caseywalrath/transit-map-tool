@@ -34,11 +34,10 @@ import {bind} from './hooks.ts'
 bind({resetPanel,mirrorCaret,legendSettings,toggleLegend,editRoute,editStop,editFeature,refreshBar,draw,selectionSummary,edit,render,cancel,closeEditor,editable,swapPanel,baseSettings})
 
 document.head.appendChild(document.createElement("style")).textContent=fontFaces()
-const availableConnections=new Set<string>()
 function resetPanel(){
   if(editor)return
   const scroll=navigatorPanel.querySelector('.scroll')?.scrollTop||0
-  navigatorPanel.innerHTML=side(p,v,sel?.id||(tool==='line'?active:''),availableConnections)
+  navigatorPanel.innerHTML=side(p,v,sel?.id||(tool==='line'?active:''))
   navigatorPanel.querySelector('.scroll')!.scrollTop=scroll
 }
 let handlesFor=''
@@ -85,7 +84,6 @@ function clearRoom(w:number,h:number){
   return {room:{x:0,y:top,w,h:Math.max(160,above-top)},frame:{x:0,y:top,w,h:Math.max(160,foot-top)}}
 }
 function draw(flash?:string){
-  availableConnections.clear()
   setD(layout(p,v))
   const spots=[...d.stops.values()]
   setExtent(spots.length&&!single()?{x:Math.min(...spots.map(q=>q.x)),y:Math.min(...spots.map(q=>q.y)),w:0,h:0}:undefined)
@@ -108,7 +106,7 @@ function draw(flash?:string){
   if(theme.bespoke?.hover)svg.style.setProperty('--hover',theme.bespoke.hover);else svg.style.removeProperty('--hover')
   clearTimeout(restTimer)
   svg.innerHTML=`<g id="cam" transform="${camTransform()}">
-    ${paperLayer}${bg}${under}${!single()&&tool==='pointer'&&!simplifying?insetSourceHits(p):''}<g id="terrain">${single()?'':scenery(p,true,showVertices?sel?.id:undefined)}</g>${p.dots?grid(p,camera):''}<g id="art">${artwork(p,v,d,sel,flash,true,tool==='bend'||tool==='line',availableConnections,{scale:z,box:{x:center.x-w/2/z,y:center.y-h/2/z,w:w/z,h:h/z}})}</g><g id="multi" pointer-events="none">${single()?'':multiOverlay()}</g><g id="vehicles" pointer-events="none"></g><g id="insets">${!single()&&p.insets?.length?insetArt(p,v,d,scenery(p),true,z,editor?.inset??undefined,editor?.source):''}</g><g id="draft" pointer-events="none"></g><g id="handles">${f&&showVertices&&f.visible&&!f.locked&&canEdit(p,'base')?vertices(f,z,corner):''}</g></g>${theme.bespoke?ornament(theme,frame,u,p.name):''}${over}`
+    ${paperLayer}${bg}${under}${!single()&&tool==='pointer'&&!simplifying?insetSourceHits(p):''}<g id="terrain">${single()?'':scenery(p,true,showVertices?sel?.id:undefined)}</g>${p.dots?grid(p,camera):''}<g id="art">${artwork(p,v,d,sel,flash,true,tool==='bend'||tool==='line',{scale:z,box:{x:center.x-w/2/z,y:center.y-h/2/z,w:w/z,h:h/z}})}</g><g id="multi" pointer-events="none">${single()?'':multiOverlay()}</g><g id="vehicles" pointer-events="none"></g><g id="insets">${!single()&&p.insets?.length?insetArt(p,v,d,scenery(p),true,z,editor?.inset??undefined,editor?.source):''}</g><g id="draft" pointer-events="none"></g><g id="handles">${f&&showVertices&&f.visible&&!f.locked&&canEdit(p,'base')?vertices(f,z,corner):''}</g></g>${theme.bespoke?ornament(theme,frame,u,p.name):''}${over}`
   if(tool==='pointer'&&!single()){
     const selected=editor?.reopen===legendSettings?'legend':sel?.id
     if(selected||multi.size)for(const el of svg.querySelectorAll<SVGElement>('[data-kind][data-id],[data-hit]')){

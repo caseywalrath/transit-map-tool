@@ -31,7 +31,7 @@ export function dropTransfers(p:Project){
   const ids=new Set(p.stops.map(s=>s.id))
   if(p.transfers)p.transfers=p.transfers.filter(([a,b])=>a!==b&&ids.has(a)&&ids.has(b))
 }
-export type Settings = {view:'network'|'route', routeId:string, serviceDay?:ServiceDay, flipped?:boolean, connections?:boolean, connectionOptions?:Map<string,{hidden:Set<string>,labels:Set<string>}>, layout:'drawn'|'horizontal'|'vertical', sx:number, sy:number}
+export type Settings = {view:'network'|'route', routeId:string, serviceDay?:ServiceDay, flipped?:boolean, connections?:boolean, layout:'drawn'|'horizontal'|'vertical', sx:number, sy:number}
 export const modes = ['Rail','Light rail','Bus','BRT','Subway','Tram','Ferry','Other']
 export const week = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']
 export const serviceDays=['Weekday','Saturday','Sunday'] as const
