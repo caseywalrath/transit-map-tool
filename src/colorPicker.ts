@@ -14,19 +14,16 @@ export function colors(title:string,current:string,theme:MapTheme){
   const band=(slots:number[])=>`<div class="colors">${tones.map((tone,row)=>slots.map(i=>tone?swatch(extra[(row>1?2:row)*n+i],tone):swatch(base[i])).join('')).join('')}</div>`
   // A color picked from the range opens with the range shown, so the picked swatch is in view.
   const more=extra.some(c=>c===now)
+  // The summary chip is the one preview of the color; the grid marks it with a check. Custom entry (hex, RGB
+  // and the system picker behind the pipette) sits together under More colors.
   return `<details class="color-picker${more?' more':''}"><summary><i style="background:${current}"></i>${title}<span>${current.toUpperCase()}</span>${icon('down',15)}</summary>
-    <div class="color-head">
-      <label for="customColor">${title}</label>
-      <span class="color-well" data-tip="Choose a custom color" style="color:${textColor(current)}">
-        <input id="customColor" type="color" aria-label="Custom color" name="color" value="${current}">${icon('pipette',15)}
-      </span>
-      <button type="button" data-act="palette" aria-controls="moreColors" aria-expanded="${more}">${more?icon('minus',15)+'Fewer colors':icon('add',15)+'More colors'}</button>
-    </div>
     <div class="swatches">${band(hueOrder.slice(0,6))}${band(hueOrder.slice(6))}</div>
+    <button type="button" class="moreToggle" data-act="palette" aria-controls="moreColors" aria-expanded="${more}">${more?icon('minus',14)+'Fewer colors':icon('add',14)+'More colors'}</button>
     <div id="moreColors" ${more?'':'hidden'}>
       <div class="color-values">
         <label>Hex<input type="text" data-hex aria-label="Hex color" autocomplete="off" spellcheck="false" maxlength="7" value="${current.toUpperCase()}"></label>
         ${rgbValues(current).map((n,i)=>`<label>${'RGB'[i]}<input type="text" data-channel aria-label="${['Red','Green','Blue'][i]}" inputmode="numeric" maxlength="3" value="${n}"></label>`).join('')}
+        <span class="color-well" data-tip="Choose a custom color"><input id="customColor" type="color" aria-label="Choose a custom color" name="color" value="${current}">${icon('pipette',16)}</span>
       </div>
     </div>
   </details>`
@@ -34,7 +31,6 @@ export function colors(title:string,current:string,theme:MapTheme){
 function syncFields(picker:HTMLElement,value:string,editing?:Element|null){
   picker.querySelector<HTMLElement>('summary i')!.style.background=value
   picker.querySelector<HTMLElement>('summary span')!.textContent=value.toUpperCase()
-  picker.querySelector<HTMLElement>('.color-well')!.style.color=textColor(value)
   const hex=picker.querySelector<HTMLInputElement>('[data-hex]')!
   if(editing!==hex)hex.value=value.toUpperCase()
   const rgb=rgbValues(value)
@@ -58,7 +54,7 @@ export function installColorPicker(inspector:HTMLFormElement){
       more.hidden=!more.hidden
       picker.classList.toggle('more',!more.hidden)
       button.setAttribute('aria-expanded',String(!more.hidden))
-      button.innerHTML=more.hidden?icon('add',15)+'More colors':icon('minus',15)+'Fewer colors'
+      button.innerHTML=more.hidden?icon('add',14)+'More colors':icon('minus',14)+'Fewer colors'
       if(!more.hidden)picker.scrollIntoView({block:'nearest'})
     }else if(button.dataset.color){
       const color=picker.querySelector<HTMLInputElement>('[name=color]')!
