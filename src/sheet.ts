@@ -5,10 +5,12 @@ import {resolve} from './contextMenu.ts'
 import {narrow,phone,phoneQuery} from './breakpoints.ts'
 import {getPref,setPref} from './storage.ts'
 import {$,svg,inspector,navigatorPanel,sheet,grab,peekLabel,drawn} from './dom.ts'
-import {editor,p,d,sel,camera} from './state.ts'
+import {editor,p,d,sel,camera,terrain} from './state.ts'
 import {flyTo} from './camera.ts'
 import {refreshBar,backToList} from './hooks.ts'
-import {closeInlineName} from './inlineName.ts'
+import {icon} from './ui.ts'
+import {closeInlineName,nameInline} from './inlineName.ts'
+import {quickColor,closeQuickColor} from './quickColor.ts'
 
 export let quiet=false,barStale=false
 export function hushed(f:()=>void){const was=quiet;quiet=was||narrow();try{f()}finally{quiet=was}}
@@ -24,7 +26,7 @@ tall=getPref('sheetHeight')==='full'
 export function setDrawer(open:boolean){
   if(drawn()===open)return
   document.body.classList.toggle('opened',open)
-  if(open)closeInlineName()
+  if(open){closeInlineName();closeQuickColor()}
   document.body.classList.toggle('sheetFull',open&&tall)
   syncSheet()
   if(open)queueMicrotask(reveal)
@@ -46,7 +48,8 @@ export function raise(title:string|undefined){
 // screen and nearly all of it. It moves by its handle, by the settings title, and by the content
 // when that is scrolled to the top (down) or the sheet is not yet full (up). On release it coasts:
 // it settles at the height nearest where its speed would carry it, and a clear flick always moves
-// at least one height its way. Tapping the handle steps up.
+// at least one height its way. A tap does not move it, so a touch meant for the map or a shortcut
+// cannot raise it by mistake; the handle stays a button, and Enter or Space on it steps up.
 function setSheet(full:boolean){
   tall=full
   setPref('sheetHeight',full?'full':'half')
@@ -70,7 +73,44 @@ export function peekTitle(){
     text=name&&name!==head?name+' · '+head:head
   }
   if(peekLabel.textContent!==text){peekLabel.textContent=text;syncSheet()}
+  peekActions()
 }
+// Shortcuts beside the peek title, so the commonest edits need no trip into the sheet: Rename
+// types the selection's name over the map, as a new label's is, and Color, a dot in the current
+// color, opens its swatches above the peek bar.
+const peekActs=$('peekActs')
+function nameField(){
+  if(!phone()||!editor?.id||!sel)return
+  return inspector.querySelector<HTMLInputElement>(terrain(editor.id)?'input[name=text]':'input[name=name]')??undefined
+}
+const colorPicker=()=>nameField()&&inspector.querySelector<HTMLElement>('.color-picker')||undefined
+let shown=''
+function peekActions(){
+  const picker=colorPicker(),color=picker?.querySelector<HTMLInputElement>('[name=color]')?.value
+  const html=(nameField()?`<button type="button" class="peekAct" data-peek="rename">${icon('edit',15)}Rename</button>`:'')+
+    (color?`<button type="button" class="peekAct peekColor" data-peek="color" aria-label="Color" data-tip="Color"><i style="background:${color}"></i></button>`:'')
+  if(html===shown)return
+  shown=html
+  peekActs.hidden=!html;peekActs.innerHTML=html
+  sheet.classList.toggle('withActs',!!html);sheet.classList.toggle('withColor',!!color)
+  if(!color)closeQuickColor()
+}
+peekActs.addEventListener('click',e=>{
+  const act=(e.target as Element).closest<HTMLElement>('[data-peek]')?.dataset.peek
+  const head=inspector.querySelector('#editorTitle')?.textContent||''
+  if(act==='rename'){
+    const field=nameField()
+    if(field)nameInline(field,head.replace(/ settings$/,'')+' name')
+  }
+  const picker=colorPicker()
+  if(act==='color'&&picker)quickColor(picker,()=>{
+    setDrawer(true)
+    picker.closest('details')!.open=true
+    // More colors in the shortcut means the full range, so the sheet opens with it shown.
+    if(!picker.classList.contains('more'))picker.querySelector<HTMLButtonElement>('[data-act=palette]')?.click()
+    queueMicrotask(()=>picker.scrollIntoView({block:'nearest'}))
+  })
+})
 function heights(){
   const peek=grab.offsetHeight||42
   return [peek,Math.min(innerHeight*.5,440),innerHeight-$('header').offsetHeight-64]
@@ -215,7 +255,8 @@ sheet.addEventListener('pointerdown',e=>{
   }
   addEventListener('pointermove',move);addEventListener('pointerup',up)
 })
-grab.addEventListener('click',()=>{if(phone())stepUp()})
+// A keyboard press or a screen reader's activation has no pointer behind it (detail 0).
+grab.addEventListener('click',e=>{if(phone()&&e.detail===0)stepUp()})
 // The on-screen keyboard covers the bottom of the screen without resizing the page. On a phone the
 // sheet rides on top of it, shortened to the space left, with the field being edited kept in view.
 const viewport=window.visualViewport

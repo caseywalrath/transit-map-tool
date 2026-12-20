@@ -1,9 +1,9 @@
 import {test,expect} from '@playwright/test'
-import {openApp,openProjectMenu,isPhone,routeEntries} from './helpers.ts'
+import {openApp,openProjectMenu,isPhone,routeEntries,swipeSheetUp} from './helpers.ts'
 
 test.beforeEach(({},info)=>{test.skip(!isPhone(info),'Phone layout only')})
 
-test('the bottom sheet rests as a peek bar and rises when its handle is tapped',async({page})=>{
+test('the bottom sheet rests as a peek bar and rises when swiped up, not when tapped',async({page})=>{
   await openApp(page)
   const grab=page.locator('#grab'),body=page.locator('body')
   await expect(page.locator('#sidebar')).toBeVisible()
@@ -12,6 +12,9 @@ test('the bottom sheet rests as a peek bar and rises when its handle is tapped',
   const peek=(await page.locator('#sidebar').boundingBox())!.height
   expect(peek).toBeLessThan(120)
   await grab.tap()
+  await page.waitForTimeout(300)
+  await expect(body).not.toHaveClass(/\bopened\b/)
+  await swipeSheetUp(page)
   await expect(body).toHaveClass(/\bopened\b/)
   await expect(grab).toHaveAttribute('aria-label',/panel$/)
   await expect(grab).not.toHaveAttribute('aria-label',/^Open panel/)
@@ -27,7 +30,8 @@ test('the project menu opens as an action sheet',async({page})=>{
 
 test('an open panel closes with a swipe to the right or the browser Back',async({page})=>{
   await openApp(page)
-  await page.locator('#grab').tap()
+  await swipeSheetUp(page)
+  await page.waitForTimeout(400)
   const panel=page.locator('#inspector'),list=page.locator('#navigator')
   const open=async()=>{
     await routeEntries(page).first().locator('[data-act="route-edit"]').tap()
@@ -53,7 +57,8 @@ test('an open panel closes with a swipe to the right or the browser Back',async(
 
 test('Map style and Customize style open as panels of their own',async({page})=>{
   await openApp(page)
-  await page.locator('#grab').tap()
+  await swipeSheetUp(page)
+  await page.waitForTimeout(400)
   await page.locator('#navigator [data-act="styles"]').tap()
   const title=page.locator('#editorTitle')
   await expect(title).toHaveText('Map options')
@@ -85,7 +90,8 @@ test('tapping the map leaves the sheet at the peek bar',async({page})=>{
   await page.touchscreen.tap(at.x,at.y)
   await page.waitForTimeout(300)
   await expect(body).not.toHaveClass(/\bopened\b/)
-  await page.locator('#grab').tap()
+  await swipeSheetUp(page)
+  await page.waitForTimeout(400)
   await expect(body).toHaveClass(/\bopened\b/)
   await expect(page.locator('#inspector')).toBeVisible()
 })
@@ -166,4 +172,68 @@ test('a small wobble on a selected stop does not move it',async({page})=>{
   for(let k=1;k<=6;k++)await touch('touchMove',s.x+k*8,s.y)
   await touch('touchEnd')
   expect(await where()).not.toBe(before)
+})
+
+test('Rename on the peek bar renames the selection without raising the sheet',async({page})=>{
+  await openApp(page)
+  const [s]=await visibleStops(page)
+  await page.touchscreen.tap(s.x,s.y)
+  const rename=page.locator('#peekActs [data-peek="rename"]')
+  await expect(rename).toBeVisible()
+  await rename.tap()
+  const field=page.locator('.inlineName input')
+  await expect(field).toBeFocused()
+  await field.fill('Museum of Art')
+  await field.press('Enter')
+  await expect(page.locator('#peekTitle')).toContainText('Museum of Art')
+  await expect(page.locator('body')).not.toHaveClass(/\bopened\b/)
+  // Raised, the sheet has its own name field, so the shortcut goes.
+  await swipeSheetUp(page)
+  await page.waitForTimeout(400)
+  await expect(rename).toBeHidden()
+})
+
+test('Color on the peek bar recolors the selection over the map, in one undo step',async({page})=>{
+  await openApp(page)
+  // A stop has no color of its own, so it gets Rename alone.
+  const [s]=await visibleStops(page)
+  await page.touchscreen.tap(s.x,s.y)
+  await expect(page.locator('#peekActs [data-peek="rename"]')).toBeVisible()
+  await expect(page.locator('#peekActs [data-peek="color"]')).toHaveCount(0)
+  await page.waitForTimeout(400)
+  // A point on a route's line, clear of its stops.
+  const at=await page.evaluate(()=>{
+    for(const path of document.querySelectorAll<SVGGeometryElement>('#canvas [data-kind="route"] path, #canvas path[data-kind="route"]')){
+      const L=path.getTotalLength()
+      for(let f=.05;f<.95;f+=.05){
+        const q=path.getPointAtLength(L*f).matrixTransform(path.getScreenCTM()!)
+        const el=document.elementFromPoint(q.x,q.y)?.closest<HTMLElement>('[data-kind]')
+        if(el?.dataset.kind==='route'&&q.y>300&&q.y<innerHeight-150)return {x:q.x,y:q.y}
+      }
+    }
+  })
+  await page.touchscreen.tap(at!.x,at!.y)
+  const dot=page.locator('#peekActs [data-peek="color"] i')
+  await expect(dot).toBeVisible()
+  const before=await dot.evaluate(e=>getComputedStyle(e).backgroundColor)
+  await page.locator('#peekActs [data-peek="color"]').tap()
+  const swatches=page.locator('.quickColor [data-color]')
+  await expect(swatches).toHaveCount(12)
+  const others=swatches.locator(':scope:not(.picked)')
+  await others.nth(0).tap()
+  await others.nth(1).tap()
+  await expect.poll(()=>dot.evaluate(e=>getComputedStyle(e).backgroundColor)).not.toBe(before)
+  await expect(page.locator('body')).not.toHaveClass(/\bopened\b/)
+  // A tap elsewhere puts the swatches away; the colors tried make one undo step.
+  await page.locator('#header').tap({position:{x:200,y:20}})
+  await expect(page.locator('.quickColor')).toHaveCount(0)
+  await page.locator('#header [data-act="undo"]').tap()
+  await expect.poll(()=>dot.evaluate(e=>getComputedStyle(e).backgroundColor)).toBe(before)
+})
+
+test('the peek bar opens from the keyboard',async({page})=>{
+  await openApp(page)
+  await page.locator('#grab').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('body')).toHaveClass(/\bopened\b/)
 })

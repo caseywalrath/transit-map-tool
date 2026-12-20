@@ -69,11 +69,24 @@ export async function storedProject(page:Page){
   })
 }
 
+/** Swipes the phone's sheet up from its handle, the only touch that raises it. */
+export async function swipeSheetUp(page:Page){
+  const box=(await page.locator('#grab').boundingBox())!,x=box.x+box.width/2,y=box.y+box.height/2
+  const cdp=await page.context().newCDPSession(page)
+  const touch=(type:'touchStart'|'touchMove'|'touchEnd',ty=0)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y:ty}]})
+  await touch('touchStart',y)
+  for(let k=1;k<=8;k++)await touch('touchMove',y-k*30)
+  await touch('touchEnd')
+  await cdp.detach()
+}
+
 /** On a phone the sidebar rests as a peek bar; raises it so its controls can be used. */
 export async function raiseSheet(page:Page,info:TestInfo){
   if(!isPhone(info))return
-  if(!(await page.locator('body').evaluate(b=>b.classList.contains('opened'))))await page.locator('#grab').tap()
+  if(!(await page.locator('body').evaluate(b=>b.classList.contains('opened'))))await swipeSheetUp(page)
   await expect(page.locator('body')).toHaveClass(/\bopened\b/)
+  // A tap just after a drag of the sheet is taken as the end of it, not a press.
+  await page.waitForTimeout(400)
 }
 
 /** Opens the Map options panel from the sidebar footer. */

@@ -256,7 +256,7 @@ export const gestures=`<div class="shortcuts">
 <div>Select<kbd>Tap</kbd></div><div>Settings for the selection<kbd>Tap its name in the bar</kbd></div><div>Item and map actions<kbd>Press and hold</kbd></div>
 <div>Move the view<kbd>Drag</kbd></div><div>Zoom<kbd>Pinch</kbd></div><div>Zoom in there<kbd>Double tap empty map</kbd></div><div>Zoom out<kbd>Two-finger tap</kbd></div><div>Fit map<kbd>Fit button</kbd></div>
 <div>Place a stop<kbd>Tap, then tap it again</kbd></div><div>Finish drawing<kbd>Done in the bar</kbd></div>
-<div>Raise or lower the panel<kbd>Drag or flick it</kbd></div><div>Open the panel<kbd>Tap its bar</kbd></div></div>`
+<div>Raise or lower the panel<kbd>Swipe or flick it</kbd></div></div>`
 export const help=`<div class="shortcuts">${Object.values(tools).map(([name,key])=>`<div>${name}<kbd>${key}</kbd></div>`).join('')}
 <div>Pan with any tool<kbd>Space + drag</kbd></div><div>Zoom<kbd>Scroll or pinch</kbd></div><div>Zoom in there<kbd>Double-click empty map</kbd></div><div>Fit map<kbd>0</kbd></div><div>Finish drawing<kbd>Enter</kbd></div><div>Exit tool<kbd>Esc</kbd></div>
 <div>Add a bend to a route<kbd>Double-click the line</kbd></div><div>Draw a bend<kbd>${/Mac|iPhone|iPad/.test(navigator.platform)?'Cmd':'Ctrl'} or Alt + click</kbd></div><div>Flip the bend<kbd>Shift</kbd></div><div>Draw a route freehand<kbd>Drag</kbd></div><div>Undo / redo<kbd>Ctrl Z / Ctrl Y</kbd></div>
