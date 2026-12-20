@@ -172,7 +172,7 @@ export function previewStroke(points:XY[]){
   const a=endStop(),line=[...a?[a]:[],...points]
   g.innerHTML=`<path d="M${line.map(coord).join('L')}" stroke="${lineColor(p,r)}" stroke-width="${3/camera.scale}" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/>`
 }
-export function simplify(points:XY[],tolerance:number):XY[]{
+function simplify(points:XY[],tolerance:number):XY[]{
   if(points.length<3)return points
   const a=points[0],b=points.at(-1)!
   let worst=0,at=0
@@ -230,4 +230,3 @@ export function addStopOnRoute(q:XY,id:string){
   insertOnRoutes(s,seg.pos,seg)
   editStop(s);changed(s.id)
 }
-// Multi-select: shift+click toggles an item, shift+drag selects an area.

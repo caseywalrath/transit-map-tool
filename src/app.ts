@@ -1,29 +1,23 @@
-import {presets,canEdit,minimum,feature,harborScenery,type Kind,type Feature,type Group} from './features.ts'
+import {presets,canEdit,minimum,harborScenery,type Kind,type Feature,type Group} from './features.ts'
 import {scenery,vertices} from './scenery.ts'
-import {basePanel,featureForm} from './baseUI.ts'
 import {moving,traffic,poke} from './vehicles.ts'
 import {flourish} from './flourish.ts'
-import {type Font,type Landmark,type ModeStyle,themes,fonts,gridName,gridNames,gridIndex,gridSizes,lineColor,themeFor,chooseStyle,landmarkInk,labelInk} from './styles.ts'
+import {type Font,fonts,gridName,gridNames,gridIndex,gridSizes,themeFor,chooseStyle} from './styles.ts'
 import {paperArt,ornament,furniture,furnitureInfo} from './bespoke.ts'
 import {ambient,styleTransition,typeOut} from './ambient.ts'
-import {colors,installColorPicker} from './colorPicker.ts'
-import {straighten} from './straighten.ts'
-import {type Lettering,swapKey,dropTransfers,bounds,modes,runsOn,setServiceDay,type ServiceDay,setService,serves,pt,scale,plus,minus,uid,mean,length,unit,clamp,sample,corridorDemo,newRoute,blank,removeStop,removeRoute,anchorFor,textColor,codeFrom,type Settings,type Route,type Note,type Zone,type XY,type Stop,type Inset,insetStyles,insetVisibility} from './model.ts'
-import {layout,nearest,snap,coord} from './geometry.ts'
+import {swapKey,bounds,modes,runsOn,setServiceDay,type ServiceDay,setService,pt,scale,plus,minus,mean,length,clamp,sample,corridorDemo,blank,removeStop,removeRoute,anchorFor,codeFrom,type Settings,type Route,type Note,type Zone,type XY,type Stop,type Inset} from './model.ts'
+import {layout,snap,coord} from './geometry.ts'
 import {resizeInset,resizeInsetSource,zoomInset} from './insets.ts'
 import {insetSourceHits,insetArt,artwork,grid,tileLayer,esc,fontFaces,badgeOffset} from './render.ts'
-import {serviceControls,modePanel,modePreview,styleCards,symbols,typeForm,icon,btn,item,sep,badge,header,side,tools,type Tool,help,gestures,field,nameField,routeForm,zoneForm,toggle,inspectorForm,routeSample,action,codeLink,codeHint,options} from './ui.ts'
-
-import {stopName,routeName,rerollRoute,recolorName,remodeName,delay} from './whimsy.ts'
-
-import {contextMenu,resolve,lanePartners,transferOptions,type Draft,type MenuTarget} from './contextMenu.ts'
+import {serviceControls,icon,btn,item,sep,side,tools,type Tool,options} from './ui.ts'
+import {stopName,rerollRoute,delay} from './whimsy.ts'
+import {contextMenu,resolve,type Draft,type MenuTarget} from './contextMenu.ts'
 import {narrow,phone,coarse,reducedMotion} from './breakpoints.ts'
 import {accent} from './tokens.ts'
 import {getPref,setPref} from './storage.ts'
-import {$,svg,dialog,menu,input,inspector,navigatorPanel,sheet,drawn,mac,bendKey,toast,val} from './dom.ts'
-import {type Editor,type Target,drag,setDrag,editor,typing,rolling,prefix,p,shape,pending,corner,showVertices,defaultView,v,d,tool,sel,active,front,zoneDraft,nextBend,multi,undo,redo,camera,space,ctx,last,menuAt,pressTimer,obj,terrain,route,stop,chosenZone,single,lastRouteView,
-  setEditor,setTyping,setRolling,setP,setShape,setPending,setCorner,setShowVertices,setDeferredPoints,setV,setD,setTool,setSel,setActive,setBendRoute,setNextBend,setMulti,setSpace,setCtx,setLast,setMenuAt,setPressTimer,setLastRouteView} from './state.ts'
-import {quiet,hushed,setDrawer,raise} from './sheet.ts'
+import {$,svg,dialog,menu,inspector,navigatorPanel,drawn,mac,bendKey,toast,val} from './dom.ts'
+import {type Target,drag,setDrag,editor,prefix,p,shape,pending,corner,showVertices,defaultView,v,d,tool,sel,active,front,zoneDraft,nextBend,multi,undo,redo,camera,space,ctx,last,menuAt,pressTimer,terrain,route,stop,chosenZone,single,setTyping,setRolling,setP,setCorner,setShowVertices,setDeferredPoints,setV,setD,setTool,setSel,setBendRoute,setNextBend,setMulti,setSpace,setCtx,setLast,setMenuAt,setPressTimer,setLastRouteView} from './state.ts'
+import {hushed,setDrawer} from './sheet.ts'
 import {base,barCover,extent,setExtent,syncFit,home,fitMap,resize,place,restTimer,camTransform,moved,stopMotion,zoomAt,zoom,flyTo,zoomBy,fling} from './camera.ts'
 import {simplifying,simplifyPanel,refreshSimplify,centreHandle,compare,installSimplify} from './simplifyPanel.ts'
 import {streetAdjust,setStreetAdjust,startStreetAdjust,endStreetAdjust,syncStreetFields,zoomStreet,installStreetAdjust} from './streetAdjust.ts'
@@ -32,10 +26,12 @@ import {exportDialog} from './exportDialog.ts'
 import {save,checkpoint,changed,historyChange,openProject,downloadProject,saveCopy,openList,filePrompt} from './projects.ts'
 import {closeMenu,dismissMenu,asSheet,setHeldOpen,projectMenu,hideTip} from './menus.ts'
 import {plural,barMenu,extendHandles,refreshBar,syncThemeColor} from './bar.ts'
-import {touchInput,setTouchInput,reach,gridPoint,preview,cancel,finish,extend,use,segmentAt,placeStop,previewStroke,simplify,commitStroke,insertBend,addStopOnRoute} from './drawing.ts'
+import {touchInput,setTouchInput,reach,gridPoint,preview,cancel,finish,extend,use,segmentAt,placeStop,previewStroke,commitStroke,insertBend,addStopOnRoute} from './drawing.ts'
+import {closeEditor,backToList,inspect,editRoute,syncCodeLink,editStop,editNote,copyLabel,editable,owner,edit,remove,duplicate,swapPanel,editFeature,setRange,dropVertex,syncCorner,refresh,runStraighten,toggleSwap,toggleTransfer,reorder,installEditors} from './editors.ts'
+import {changeView,setting,selectedMode,setSelectedMode,modeSettings,styleSettings,baseSettings,insetSettings,newFeature,changeGroup,legendHome,toggleLegend,legendSettings} from './panels.ts'
 import {bind} from './hooks.ts'
 
-bind({editRoute,editStop,editFeature,refreshBar,draw,selectionSummary,edit,render,cancel,closeEditor,editable,inspect,swapPanel,styleSettings,baseSettings})
+bind({mirrorCaret,legendSettings,toggleLegend,editRoute,editStop,editFeature,refreshBar,draw,selectionSummary,edit,render,cancel,closeEditor,editable,inspect,swapPanel,styleSettings,baseSettings})
 
 document.head.appendChild(document.createElement("style")).textContent=fontFaces()
 const availableConnections=new Set<string>()
@@ -151,420 +147,7 @@ function draw(flash?:string){
     }
   }
 }
-function closeEditor(){
-  if(!editor)return
-  const discard=editor.discard
-  setTyping(undefined);setEditor(undefined)
-  inspector.hidden=true;inspector.replaceChildren();delete inspector.dataset.id
-  navigatorPanel.hidden=false;setSel(undefined)
-  discard?.()
-}
-function backToList(){
-  const back=editor?.back
-  if(!back)raise(undefined)
-  if(pending)cancel()
-  else closeEditor()
-  if(back){back();return}
-  render()
-  if(!narrow())svg.focus({preventScroll:true})
-}
-function inspect(title:string,body:string,options:Editor){
-  if(options.id||options.apply)cancel()
-  else{closeEditor();closeMenu()}
-  setEditor(options)
-  const {id,submit,focus,accent}=options
-  if(id){
-    inspector.dataset.id=id
-    setSel({id,kind:route(id)?'route':stop(id)?'stop':chosenZone(id)?'zone':terrain(id)?'feature':'note'})
-    if(route(id))setActive(id)
-  }
-  navigatorPanel.hidden=true;inspector.hidden=false
-  inspector.innerHTML=inspectorForm(title,body,submit,accent)
-  if(narrow()&&!quiet)setDrawer(true)
-  raise(phone()&&!!options.tall&&drawn()?title:undefined)
-  render()
-  if(focus){
-    const field=inspector.querySelector<HTMLInputElement>(`input[name="${focus}"]`)!
-    field.focus({preventScroll:true});field.select();mirrorCaret()
-  }
-}
-inspector.addEventListener('submit',e=>{
-  e.preventDefault()
-  if(!editor)return
-  if(pending){svg.focus({preventScroll:true});return}
-  const data=new FormData(inspector),commit=editor.commit
-  backToList()
-  commit?.(data)
-})
-installColorPicker(inspector)
-inspector.addEventListener('focusout',()=>{setTyping(undefined)})
-inspector.addEventListener('input',e=>{
-  const t=e.target as HTMLInputElement
-  if(!editor?.apply||!t.name)return
-  if(t.required)t.setCustomValidity(t.value.trim()?'':'Enter a value')
-  if(!inspector.checkValidity())return
-  // Coalesce keystrokes while a field has focus.
-  if((editor.id||editor.live)&&typing!==t)checkpoint()
-  setTyping(['text','number','range','color'].includes(t.type)?t:undefined)
-  if(t.dataset.unit!==undefined)t.parentElement!.querySelector('output')!.textContent=t.value+t.dataset.unit
-  editor.apply(new FormData(inspector),t)
-  if(editor.id||editor.live)changed()
-  else if(pending)render()
-  else preview()
-})
-function editRoute(exists?:Route){
-  let n=p.routes.length
-  while(p.routes.some(r=>r.code===newRoute(n).code))n++
-  const r=exists||newRoute(n)
-  if(!exists)r.name=routeName(p,lineColor(p,r))
-  const display={...r,color:lineColor(p,r)}
-  const body=(exists?'':routeSample(p,display))+routeForm(display,themeFor(p))+(exists?routeTools(r)+serviceList(r):'')
-  inspect(exists?'Route settings':'New route',body,{
-    id:exists?.id,
-    apply:(fd,t)=>{
-      const color=val(fd,'color'),mode=val(fd,'mode')
-      if(color!==lineColor(p,r)){r.customColor=true;r.color=color}
-      if(t.name==='code')r.autoCode=false
-      let name=val(fd,'name')
-      const code=t.name==='name'&&r.autoCode&&!rolling?codeFrom(name)||r.code:val(fd,'code')
-      if(code!==val(fd,'code'))inspector.querySelector<HTMLInputElement>('input[name=code]')!.value=code
-      // A name given by color follows a new color or mode; a name the user wrote stays.
-      if(t.name==='color')name=recolorName(p,name,color,mode,r.id)
-      if(t.name==='mode')name=remodeName(name,r.mode,mode)
-      if(name!==val(fd,'name'))inspector.querySelector<HTMLInputElement>('input[name=name]')!.value=name
-      Object.assign(r,{name,code,mode,frequency:val(fd,'frequency'),hideCode:!fd.has('show')})
-      // Showing a route's badges also turns badges on for the map, or they would stay hidden.
-      if(t.name==='show'&&!r.hideCode)p.codes=true
-      if(t.name==='days'){
-        setServiceDay(r,t.value as ServiceDay,t.checked)
-        if(!exists&&!runsOn(r,v.serviceDay))v.serviceDay=undefined
-      }
-      syncCodeLink(r)
-      if(!exists)inspector.querySelector('.sample')!.outerHTML=routeSample(p,{...r,color})
-      const tag=inspector.querySelector<HTMLElement>('.sample .badge')
-      if(tag){
-        tag.textContent=r.code;tag.style.background=color;tag.style.color=textColor(color)
-        tag.style.visibility=r.hideCode?'hidden':'visible'
-      }
-    }
-  })
-  if(!exists){
-    setPending(r);setActive(r.id)
-    inspector.insertAdjacentHTML('beforeend','<div class="panelFoot"><button type="button" class="button outline" data-act="back">Cancel</button></div>')
-  }
-}
-function syncCodeLink(r:Route){
-  const link=inspector.querySelector('.codeLink'),hint=inspector.querySelector('#codeHint')
-  if(link&&link.getAttribute('aria-pressed')!==String(!!r.autoCode))link.outerHTML=codeLink(!!r.autoCode)
-  if(hint)hint.textContent=codeHint(!!r.autoCode)
-}
-function applyType(obj:Lettering,fd:FormData){
-  obj.size=Number(fd.get('size'))
-  const font=val(fd,'font'),bold=val(fd,'weight')
-  obj.font=font==='Map default'?undefined:font as Font
-  obj.bold=bold==='Map default'?undefined:bold==='Bold'
-}
-function editZone(z:Zone){
-  const actions=`<div class="quick">${item('vertices','zone','Reshape')}</div><hr>`
-  const extra='<hr>'+typeForm(z,14)
-  inspect('Zone settings',actions+zoneForm(z,themeFor(p))+extra,{
-    id:z.id,
-    apply:(fd,t)=>{
-      z.name=val(fd,'name');z.color=val(fd,'color');z.type=val(fd,'type');applyType(z,fd)
-      $('zoneDays').hidden=z.type!=='Microtransit'
-      if(t.name==='days')setServiceDay(z,t.value as ServiceDay,t.checked)
-    }
-  })
-}
-function serviceRow(r:Route,s:Stop,showRoute:boolean){
-  const on=r.stops.includes(s.id)&&serves(r,s)
-  return `<label class="service">${showRoute?badge({...r,color:lineColor(p,r)}):''}<span>${esc(showRoute?r.name:s.name)}</span>
-  <input type="checkbox" data-service="${r.id}" data-stop="${s.id}" ${on?'checked':''}><b>Stops</b><b>Passes</b></label>`
-}
-function serviceList(r:Route){
-  const stops=[...new Set(r.stops)].map(id=>stop(id)!).filter(s=>!s.bend)
-  if(!stops.length)return ''
-  return `<details class="serviceList"><summary>Stop service</summary>${stops.map(s=>serviceRow(r,s,false)).join('')}</details>`
-}
-function editStop(s:Stop){
-  if(s.bend){
-    inspect('Route bend','<p>Drag the diamond to reshape this route.</p>',{id:s.id})
-    return
-  }
-  const links=p.routes.filter(r=>r.stops[0]===s.id||r.stops.at(-1)===s.id)
-  const actions=links.length>1?'<hr>'+links.map(k=>item('from-stop','line','Extend '+k.name,`data-rid="${k.id}"`)).join(''):''
-  const nearby=p.routes.filter(r=>r.stops.includes(s.id)||d.segments.get(r.id)?.some(seg=>length(minus(nearest(s,seg.a,seg.b),s))<.01))
-  const service=nearby.length?'<label>Route service</label>'+nearby.map(r=>serviceRow(r,s,true)).join(''):''
-  inspect('Stop settings',nameField('Stop name',s.name)+service+`<hr><label class="checkline"><input type="checkbox" name="show" ${s.hidden?'':'checked'}>Show stop label</label>
-  ${typeForm(s,(d.counts.get(s.id)||0)>1?15:14)}
-  ${actions}
-  ${p.routes.some(r=>r.stops.includes(s.id))?stopTransfers(s):''}`,{id:s.id,apply:fd=>{
-    if(s.hidden&&fd.has('show'))p.labels=true
-    s.name=val(fd,'name');s.hidden=!fd.has('show');applyType(s,fd)
-  }})
-}
-function editNote(pos:XY,n?:Note,landmark=false){
-  const note:Note=n||{id:uid(),x:pos.x,y:pos.y,text:landmark?'Landmark':'Label',color:landmark?landmarkInk:labelInk,size:landmark?15:18,symbol:landmark?'Landmark':undefined}
-  if(!n){checkpoint();p.notes.push(note);cancel();changed()}
-  const signs=note.symbol?symbols(note.symbol):''
-  const visible=note.symbol?`<label class="checkline"><input type="checkbox" name="show" ${note.hidden?'':'checked'}>Show name</label>`:''
-  const body=signs+field(note.symbol?'Name':'Text','name',note.text,120)+visible+typeForm(note,note.size)+colors('Color',note.color,themeFor(p))
-  inspect(note.symbol?'Landmark settings':'Label settings',body,{
-    id:note.id,focus:n?undefined:'name',
-    apply:fd=>{
-      note.text=val(fd,'name');note.color=val(fd,'color');applyType(note,fd)
-      if(note.symbol){
-        const symbol=val(fd,'symbol') as Landmark
-        if(note.text===note.symbol&&symbol!==note.symbol){
-          note.text=symbol
-          inspector.querySelector<HTMLInputElement>('input[name=name]')!.value=symbol
-        }
-        note.symbol=symbol;note.hidden=!fd.has('show')
-      }
-    },
-
-  })
-}
-function copyLabel(id:string){
-  const s=d.stops.get(id),z=chosenZone(id),source=s||z
-  if(!source)return
-  const origin=s||mean(z!.points),position=plus(plus(origin,source.label),pt(0,(source.size||14)+12))
-  const copy:Note={...position,id:uid(),text:source.name,size:source.size||14,color:z?.color||themeFor(p).ink,font:source.font,bold:source.bold}
-  checkpoint();p.notes.push(copy);editNote(copy,copy);changed()
-}
-function editable(group:Group){
-  if(canEdit(p,group))return true
-  toast('Show and unlock the layer in Layers')
-  return false
-}
-function owner(id:string):Group{
-  return terrain(id)?'base':route(id)||stop(id)?'transit':chosenZone(id)?'zones':'labels'
-}
-function edit(id:string){
-  if(!editable(owner(id)))return
-  if(id==='legend'){legendSettings();return}
-  const f=terrain(id)
-  if(f&&!f.locked){editFeature(f);return}
-  const r=route(id),z=chosenZone(id),s=stop(id),n=p.notes.find(k=>k.id===id)
-  if(r)editRoute(r)
-  if(z)editZone(z)
-  if(s)editStop(s)
-  if(n)editNote(n,n)
-}
-function remove(id:string){
-  if(id==='legend'){if(p.legend?.on)toggleLegend();return}
-  const r=route(id)
-  if(!obj(id)||!editable(owner(id))||terrain(id)?.locked)return
-  closeEditor()
-  checkpoint()
-  if(terrain(id)){p.features=p.features.filter(f=>f.id!==id);baseSettings()}
-  else if(r)removeRoute(p,r)
-  else if(stop(id))removeStop(p,id)
-  else{p.notes=p.notes.filter(n=>n.id!==id);p.zones=p.zones.filter(z=>z.id!==id)}
-  setSel(undefined)
-  if(r&&r.id===active&&tool==='line')cancel()
-  if(r&&single()){cancel();setLastRouteView(v);setV(defaultView());home()}
-  changed()
-}
-function duplicate(id:string){
-  const r=route(id),z=chosenZone(id),note=p.notes.find(n=>n.id===id)
-  if(!editable(owner(id)))return
-  const f=terrain(id)
-  if(f&&!f.locked){
-    checkpoint()
-    const copy={...structuredClone(f),id:uid(),name:f.name.slice(0,74)+' copy',points:f.points.map(q=>plus(q,pt(p.grid,p.grid)))}
-    p.features.splice(p.features.indexOf(f),0,copy)
-    editFeature(copy);changed();return
-  }
-  if(!r&&!z&&!note)return
-  closeEditor()
-  checkpoint()
-  const delta=pt(p.grid,p.grid)
-  if(r){
-    let n=0
-    while(p.routes.some(k=>k.code===newRoute(n).code))n++
-    const copy=newRoute(n)
-    const stops=new Map<string,string>()
-    for(const key of r.stops){
-      if(stops.has(key))continue
-      const s=stop(key)!
-      if(!s.bend){stops.set(key,key);continue}
-      const clone={...structuredClone(s),id:uid()}
-      p.stops.push(clone);stops.set(key,clone.id)
-    }
-    const baseName=r.name.slice(0,48)+' copy'
-    let name=recolorName(p,r.name,lineColor(p,copy),r.mode)
-    if(name===r.name){name=baseName;for(let i=2;p.routes.some(k=>k.name===name);i++)name=baseName+' '+i}
-    // A copy keeps its distinct numeric badge even when renamed later.
-    const added={...structuredClone(r),id:copy.id,code:copy.code,autoCode:false,color:copy.color,customColor:false,
-      name,visible:true,stops:r.stops.map(key=>stops.get(key)!),
-      skipped:r.skipped?.map(key=>stops.get(key)!)}
-    p.routes.push(added)
-    setActive(copy.id);setSel({kind:'route',id:active})
-    editRoute(added)
-    const section=inspector.querySelector<HTMLDetailsElement>('details.serviceList')
-    if(section){section.open=true;section.scrollIntoView({block:'nearest'})}
-  }else if(z){
-    const copy={...structuredClone(z),id:uid(),name:z.name+' copy',points:z.points.map(q=>plus(q,delta)),visible:true}
-    p.zones.push(copy);setSel({kind:'zone',id:copy.id})
-  }else if(note){
-    const copy={...note,id:uid(),...plus(note,delta)}
-    p.notes.push(copy);editNote(copy,copy)
-  }
-  changed()
-}
-function changeView(id?:string){
-  if(id&&!route(id))return
-  if(!id&&single()){setLastRouteView(v);setV({...defaultView(),serviceDay:v.serviceDay});cancel();render();fitMap();return}
-  const routes=p.routes.filter(r=>runsOn(r,v.serviceDay))
-  const r=routes.find(r=>r.id===(id||lastRouteView?.routeId||active))||routes.find(r=>r.id===active)||routes[0]
-  if(!r){toast(v.serviceDay?'No routes scheduled for this day.':'Add a route first');return}
-  cancel();setActive(r.id)
-  const last=lastRouteView&&{layout:lastRouteView.layout,sx:lastRouteView.sx,sy:lastRouteView.sy,flipped:lastRouteView.flipped,connections:lastRouteView.connections,connectionOptions:lastRouteView.connectionOptions}
-  setV({...v,...last,view:'route',routeId:r.id})
-  render();fitMap()
-}
-function setting(act:string,ic:string,name:string,enabled:boolean){
-  return `<div class="setting">${icon(ic)}${name}${toggle(act,name,enabled)}</div>`
-}
-function swapPanel(open:()=>void){
-  const panel=inspector.querySelector('.panelBody')
-  const scroll=panel?.scrollTop||0
-  const expanded=Array.from(panel?.querySelectorAll('details')??[],section=>section.open)
-  open()
-  inspector.querySelectorAll('details').forEach((section,i)=>{
-    if(i<expanded.length)section.open=expanded[i]
-  })
-  inspector.querySelector('.panelBody')!.scrollTop=scroll
-}
-let selectedMode='Bus'
-function modeSettings(){
-  inspect('Style by mode',modePanel(p,selectedMode),{back:styleSettings,reopen:modeSettings,live:true,tall:true,apply:fd=>{
-    const styles=p.modeStyles??={}
-    styles[selectedMode]={width:Number(fd.get('modeWidth')),stop:Number(fd.get('modeStop')),pattern:val(fd,'pattern') as ModeStyle['pattern']}
-    inspector.querySelector('.mode-card [aria-expanded=true] .mode-preview')!.outerHTML=modePreview(p,selectedMode)
-  }})
-}
-function styleSettings(){
-  inspect('Map options',styleCards(p,!single(),moving(p)),{reopen:styleSettings,live:true,tall:true,apply:(fd,t)=>{
-    if(t.name==='stamp'){
-      if(t.value==='draft'||t.value==='approved')p.stamp=t.value;else delete p.stamp
-      return
-    }
-    const m=p.mods??={}
-    if(p.dark&&t.name==='paper')m.nightPaper=t.value
-    else if(p.dark&&t.name==='ink')m.nightInk=t.value
-    else if(t.name==='palettePreset'){
-      if(t.value)m.palette=[...themes[t.value].palette]
-      else delete m.palette
-    }else if(t.name==='badgeScale'||t.name==='badgeDensity')p[t.name]=Number(t.value)
-    else if(t.name==='width'||t.name==='radius')m[t.name]=Number(t.value)
-    else Object.assign(m,{[t.name]:t.value})
-    const preview=document.createElement('div')
-    preview.innerHTML=styleCards(p)
-    const strip=inspector.querySelector('.paletteStrip'),fresh=preview.querySelector('.paletteStrip')
-    if(strip&&fresh)strip.innerHTML=fresh.innerHTML
-    inspector.querySelector('.styles')!.replaceChildren(...preview.querySelector('.styles')!.children)
-  }})
-}
-function baseSettings(){
-  // Opening the panel cancels any tool, but an adjustment of the street map carries on.
-  const adjusting=streetAdjust
-  inspect('Layers',basePanel(p,!!adjusting),{reopen:baseSettings,live:true,tall:true,apply:(fd,t)=>{
-    if(['lat','lon','z','opacity'].includes(t.name))p.street[t.name as 'lat']=Number(fd.get(t.name))
-  }})
-  if(adjusting){setStreetAdjust(adjusting);render()}
-}
-function insetSettings(index:number,source=false){
-  const inset=p.insets?.[index]
-  if(!inset){baseSettings();return}
-  source=source&&!!inset.showSource&&inset.visible
-  const attr='data-index="'+index+'"'
-  inspect('Inset '+(index+1),`<p>Drag an edge or corner to resize. Drag inside to move the frame. Middle-drag or Shift-drag to pan inside. Scroll to zoom.</p>
-    <div class="fieldlabel" id="frameStyle">Frame style</div>
-    <div class="insetStyles" role="radiogroup" aria-labelledby="frameStyle">
-      ${insetStyles.map(style=>`<label><input type="radio" name="frameStyle" value="${style}" ${(inset.style??'Classic')===style?'checked':''}>
-        <span class="frameSample ${style}" aria-hidden="true"></span>${style}</label>`).join('')}
-    </div>
-    <label class="checkline"><input type="checkbox" name="showSource" ${inset.showSource?'checked':''}>Show source area on map</label>
-    <p class="hint" id="sourceHint" ${inset.showSource?'':'hidden'}>Click the dashed box. Drag inside to pan or drag a corner to zoom.</p>
-    <table class="insetDetails"><thead><tr><th>Hide details</th><th>Inset</th><th>Main map</th></tr></thead>
-      <tbody>${(['Stop labels','Route badges'] as const).map((name,row)=>`<tr><th scope="row">${name}</th>${['in inset','in source area on main map'].map((where,col)=>{
-        const key=insetVisibility[row+col*2]
-        return `<td><input type="checkbox" name="${key}" aria-label="Hide ${name.toLowerCase()} ${where}" ${inset[key]?'checked':''}></td>`
-      }).join('')}</tr>`).join('')}</tbody>
-    </table>
-    <p class="hint">Main map changes apply only inside this inset’s source area.</p>
-    ${item('center-inset','locate','Use current map center',attr)}
-    <label class="checkline"><input type="checkbox" name="visible" ${inset.visible?'checked':''}>Show inset</label>
-    ${item('drop-inset','trash','Delete inset',attr+' data-danger="true"')}`,{
-    inset:index,source,live:true,back:baseSettings,reopen:()=>insetSettings(index,source),apply:fd=>{
-      inset.visible=fd.has('visible')
-      inset.showSource=fd.has('showSource')
-      for(const key of insetVisibility)inset[key]=fd.has(key)
-      $('sourceHint').hidden=!inset.showSource
-      if(editor?.source&&(!inset.showSource||!inset.visible))editor.inset=null
-      inset.style=insetStyles.find(style=>style===fd.get('frameStyle'))
-    }
-  })
-  // Keep the panel open for comparisons. Clicking the current radio also clears selection.
-  inspector.querySelector('.insetStyles')!.addEventListener('click',e=>{
-    if(!(e.target instanceof HTMLInputElement)||editor?.inset!==index)return
-    editor.inset=null
-    if(e.target.value===(inset.style??'Classic'))draw()
-  })
-}
-function newFeature(kind:Kind){
-  if(p.locked?.includes('base'))return
-  cancel();setShape(feature(kind,1+p.features.filter(f=>f.kind===kind).length))
-  setTool('terrain');svg.focus({preventScroll:true});render()
-}
-function editFeature(f:Feature){
-  if(f.locked||p.locked?.includes('base'))return
-  if(!p.scenery||!f.visible){checkpoint();p.scenery=true;f.visible=true}
-  inspect(f.kind+' settings',featureForm(f,p),{
-    id:f.id,back:baseSettings,
-    apply:(fd,t)=>{
-      f.name=val(fd,'name');f.color=val(fd,'color');f.text=val(fd,'text')
-      f.labelColor=val(fd,'labelColor')
-      if(fd.has('outline')){f.outline=val(fd,'outline');f.filled=fd.has('filled')}
-      f.width=Number(fd.get('width'));f.curve=Number(fd.get('curve'));f.opacity=Number(fd.get('opacity'))
-      f.snap=fd.has('geoSnap');f.extend=fd.has('extend');f.exported=fd.has('exported');f.dashed=fd.has('dashed');f.decoration=fd.has('decoration')
-      f.position=Number(fd.get('position'))
-      if(t.name==='follow'){
-        f.label=pt();f.follow=fd.has('follow');$('followFields').hidden=!f.follow
-        setRange('offset',0)
-      }
-      if(t.name==='offset')f.label.y=Number(t.value)
-      applyType(f,fd)
-    }
-  })
-  changed()
-}
-function setRange(key:string,value:number){
-  const input=inspector.querySelector<HTMLInputElement>('input[name='+key+']')
-  if(input){input.value=String(value);input.parentElement!.querySelector('output')!.textContent=input.value+input.dataset.unit}
-}
-function dropVertex(f:Feature){
-  if(corner<0){toast('Select a vertex first');return}
-  if(f.points.length<=minimum(f.kind)){toast('Too few points');return}
-  checkpoint();f.points.splice(corner,1);setCorner(-1);syncCorner(f);changed()
-}
-function syncCorner(f:Feature){
-  const button=inspector.querySelector<HTMLButtonElement>('[data-act=drop-point]')
-  if(button)button.disabled=f.points.length<=minimum(f.kind)
-}
-function changeGroup(g:Group,lock:boolean){
-  checkpoint()
-  if(!lock&&g==='base')p.scenery=!p.scenery
-  else{
-    const list=lock?p.locked??=[]:p.hidden??=[]
-    const i=list.indexOf(g)
-    if(i<0)list.push(g)
-    else list.splice(i,1)
-  }
-  swapPanel(baseSettings);changed()
-}
+installEditors()
 function viewControls(id:string){
   return `<div class="view-head"><strong>Grid &amp; drawing</strong></div>
     <label for="${id}">Grid size <output for="${id}" data-grid-name></output></label>
@@ -778,10 +361,10 @@ document.addEventListener('click',e=>{
       else {delete p.mods;delete p.badgeScale;delete p.badgeDensity}
       swapPanel(styleSettings);changed();break
     case 'styles':styleSettings();break
-    case 'mode-styles':selectedMode='Bus';modeSettings();break
+    case 'mode-styles':setSelectedMode('Bus');modeSettings();break
     case 'edit-mode':{
       const mode=el.closest<HTMLElement>('[data-mode]')!.dataset.mode!
-      selectedMode=mode===selectedMode?'':mode
+      setSelectedMode(mode===selectedMode?'':mode)
       swapPanel(modeSettings)
       const card=inspector.querySelector<HTMLElement>(`[data-mode="${mode}"]`)!
       card.querySelector('button')!.focus({preventScroll:true})
@@ -1078,11 +661,7 @@ function keyboardMenu(){
   const at=screenPoint(q)
   openContext(o?t:undefined,at.x,at.y,true)
 }
-// Rebuild an open editor or layer list after a menu action changes what it shows.
-function refresh(id:string){
-  if(editor?.id===id)swapPanel(()=>edit(id))
-  else if(editor?.reopen===baseSettings)swapPanel(baseSettings)
-}
+// Multi-select: shift+click toggles an item, shift+drag selects an area.
 const groupKinds=new Set(['stop','label','route','badge','note','zone','zoneLabel','feature','geoLabel'])
 function selectable(t:Target){
   if(!groupKinds.has(t.kind))return
@@ -1245,73 +824,6 @@ function multiOverlay(){
     }
   }
   return body
-}
-// Legend: drawn on the map and in exports, moved by dragging.
-function legendHome(){
-  const pts=[...d.stops.values()].filter(s=>!s.bend)
-  if(!pts.length)return pt(camera.center.x-120,camera.center.y)
-  const b=bounds(pts)
-  return pt(b.x,b.y+b.h+70)
-}
-function toggleLegend(){
-  checkpoint()
-  if(!p.legend)p.legend={on:true,...legendHome()}
-  else p.legend.on=!p.legend.on
-  if(!p.legend.on&&editor?.reopen===legendSettings)backToList()
-  changed()
-}
-function legendSettings(){
-  const l=p.legend
-  if(!l)return
-  const check=(name:string,label:string,on:boolean)=>`<label class="checkline"><input type="checkbox" name="${name}" ${on?'checked':''}>${label}</label>`
-  inspect('Legend',`<label>Title<input name="title" value="${esc(l.title??'Legend')}" maxlength="60" autocomplete="off" placeholder="No title"></label>
-    ${check('byMode','Group routes by mode',l.byMode!==false)}${check('symbols','Show station symbols',l.symbols!==false)}${check('zones','Show service zones',l.zones!==false)}
-    <p class="hint">Drag the legend on the map to move it. It is included in exports.</p><hr>
-    ${item('legend-home','reset','Move below the map')}${item('legend','hide','Hide legend')}`,{live:true,reopen:legendSettings,apply:fd=>{
-    l.title=val(fd,'title');l.byMode=fd.has('byMode');l.symbols=fd.has('symbols');l.zones=fd.has('zones')
-  }})
-}
-// Route tools: straighten and lane order.
-function runStraighten(r:Route){
-  if(!editable('transit'))return
-  checkpoint()
-  const n=straighten(p,r,p.snap?p.grid:0)
-  if(!n){undo.pop();toast('Already straight');return}
-  toast('Straightened '+plural(n,'point'));refresh(r.id);changed()
-}
-function toggleSwap(a:string,b:string){
-  checkpoint()
-  const key=swapKey(a,b),list=p.laneSwaps??=[]
-  const i=list.indexOf(key)
-  if(i<0)list.push(key);else list.splice(i,1)
-  if(!list.length)delete p.laneSwaps
-  changed()
-}
-function toggleTransfer(a:string,b:string){
-  if(!editable('transit'))return
-  checkpoint()
-  const list=p.transfers??=[]
-  const i=list.findIndex(t=>swapKey(...t)===swapKey(a,b))
-  if(i<0)list.push([a,b]);else list.splice(i,1)
-  if(!list.length)delete p.transfers
-  dropTransfers(p);refresh(a);changed(a)
-}
-function routeTools(r:Route){
-  const partners=lanePartners(p,d,r)
-  const lanes=partners.length?`<label>Lane order</label>`+
-    partners.map(k=>`<label class="checkline"><input type="checkbox" data-swap="${k.id}" ${p.laneSwaps?.includes(swapKey(r.id,k.id))?'checked':''}>Swap lanes with ${esc(k.name)}</label>`).join(''):''
-  return `<hr><div class="quick">${item('straighten','straighten','Straighten route',r.stops.length<2?'disabled':'')}</div>${lanes}`
-}
-function stopTransfers(s:Stop){
-  const {linked,near}=transferOptions(p,s)
-  if(!linked.length&&!near.length)return ''
-  return '<hr><label>Walking transfers</label>'+linked.map(k=>item('unlink-transfer','unlink','Remove transfer to '+k.name,`data-to="${k.id}"`)).join('')+
-    near.map(k=>item('link-transfer','transfer','Add transfer to '+k.name,`data-to="${k.id}"`)).join('')
-}
-function reorder(f:Feature,to:string){
-  const i=p.features.indexOf(f),j={front:0,forward:i-1,backward:i+1,back:p.features.length-1}[to]
-  if(j===undefined||j<0||j>=p.features.length||j===i)return
-  checkpoint();p.features.splice(i,1);p.features.splice(j,0,f);refresh(f.id);changed()
 }
 function contextAction(act:string,el:HTMLElement,keyboard:boolean){
   const c=last

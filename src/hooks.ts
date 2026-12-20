@@ -19,6 +19,9 @@ type Hooks={
   editRoute(exists?:Route):void
   editStop(s:Stop):void
   editFeature(f:Feature):void
+  legendSettings():void
+  toggleLegend():void
+  mirrorCaret():void
 }
 const h={} as Hooks
 export function bind(fns:Partial<Hooks>){Object.assign(h,fns)}
@@ -37,3 +40,6 @@ export const edit=(id:string)=>h.edit(id)
 export const editRoute=(exists?:Route)=>h.editRoute(exists)
 export const editStop=(s:Stop)=>h.editStop(s)
 export const editFeature=(f:Feature)=>h.editFeature(f)
+export const legendSettings=()=>h.legendSettings()
+export const toggleLegend=()=>h.toggleLegend()
+export const mirrorCaret=()=>h.mirrorCaret()

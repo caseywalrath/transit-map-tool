@@ -1,0 +1,382 @@
+// The sidebar's item editors: opening and closing a panel, the route, stop, zone, label and basemap
+// shape editors, and the item actions they offer (edit, delete, duplicate, straighten, lane swaps,
+// transfers and layer order).
+import {canEdit,minimum,type Feature,type Group} from './features.ts'
+import {featureForm} from './baseUI.ts'
+import {type Font,type Landmark,lineColor,themeFor,landmarkInk,labelInk} from './styles.ts'
+import {colors,installColorPicker} from './colorPicker.ts'
+import {straighten} from './straighten.ts'
+import {type Lettering,swapKey,dropTransfers,runsOn,setServiceDay,type ServiceDay,serves,pt,plus,minus,uid,mean,length,newRoute,removeStop,removeRoute,textColor,codeFrom,type Route,type Note,type Zone,type XY,type Stop} from './model.ts'
+import {nearest} from './geometry.ts'
+import {esc} from './render.ts'
+import {symbols,typeForm,item,badge,field,nameField,routeForm,zoneForm,inspectorForm,routeSample,codeLink,codeHint} from './ui.ts'
+import {routeName,recolorName,remodeName} from './whimsy.ts'
+import {lanePartners,transferOptions} from './contextMenu.ts'
+import {narrow,phone} from './breakpoints.ts'
+import {$,svg,inspector,navigatorPanel,drawn,toast,val} from './dom.ts'
+import {quiet,setDrawer,raise} from './sheet.ts'
+import {home} from './camera.ts'
+import {checkpoint,changed} from './projects.ts'
+import {closeMenu} from './menus.ts'
+import {plural} from './bar.ts'
+import {preview,cancel} from './drawing.ts'
+import {type Editor,editor,rolling,p,defaultView,v,tool,undo,obj,terrain,route,stop,chosenZone,single,setEditor,setTyping,setPending,setCorner,setV,setSel,setActive,setLastRouteView,typing,pending,corner,d,active} from './state.ts'
+import {render,baseSettings,legendSettings,toggleLegend,mirrorCaret} from './hooks.ts'
+
+export function closeEditor(){
+  if(!editor)return
+  const discard=editor.discard
+  setTyping(undefined);setEditor(undefined)
+  inspector.hidden=true;inspector.replaceChildren();delete inspector.dataset.id
+  navigatorPanel.hidden=false;setSel(undefined)
+  discard?.()
+}
+export function backToList(){
+  const back=editor?.back
+  if(!back)raise(undefined)
+  if(pending)cancel()
+  else closeEditor()
+  if(back){back();return}
+  render()
+  if(!narrow())svg.focus({preventScroll:true})
+}
+export function inspect(title:string,body:string,options:Editor){
+  if(options.id||options.apply)cancel()
+  else{closeEditor();closeMenu()}
+  setEditor(options)
+  const {id,submit,focus,accent}=options
+  if(id){
+    inspector.dataset.id=id
+    setSel({id,kind:route(id)?'route':stop(id)?'stop':chosenZone(id)?'zone':terrain(id)?'feature':'note'})
+    if(route(id))setActive(id)
+  }
+  navigatorPanel.hidden=true;inspector.hidden=false
+  inspector.innerHTML=inspectorForm(title,body,submit,accent)
+  if(narrow()&&!quiet)setDrawer(true)
+  raise(phone()&&!!options.tall&&drawn()?title:undefined)
+  render()
+  if(focus){
+    const field=inspector.querySelector<HTMLInputElement>(`input[name="${focus}"]`)!
+    field.focus({preventScroll:true});field.select();mirrorCaret()
+  }
+}
+export function editRoute(exists?:Route){
+  let n=p.routes.length
+  while(p.routes.some(r=>r.code===newRoute(n).code))n++
+  const r=exists||newRoute(n)
+  if(!exists)r.name=routeName(p,lineColor(p,r))
+  const display={...r,color:lineColor(p,r)}
+  const body=(exists?'':routeSample(p,display))+routeForm(display,themeFor(p))+(exists?routeTools(r)+serviceList(r):'')
+  inspect(exists?'Route settings':'New route',body,{
+    id:exists?.id,
+    apply:(fd,t)=>{
+      const color=val(fd,'color'),mode=val(fd,'mode')
+      if(color!==lineColor(p,r)){r.customColor=true;r.color=color}
+      if(t.name==='code')r.autoCode=false
+      let name=val(fd,'name')
+      const code=t.name==='name'&&r.autoCode&&!rolling?codeFrom(name)||r.code:val(fd,'code')
+      if(code!==val(fd,'code'))inspector.querySelector<HTMLInputElement>('input[name=code]')!.value=code
+      // A name given by color follows a new color or mode; a name the user wrote stays.
+      if(t.name==='color')name=recolorName(p,name,color,mode,r.id)
+      if(t.name==='mode')name=remodeName(name,r.mode,mode)
+      if(name!==val(fd,'name'))inspector.querySelector<HTMLInputElement>('input[name=name]')!.value=name
+      Object.assign(r,{name,code,mode,frequency:val(fd,'frequency'),hideCode:!fd.has('show')})
+      // Showing a route's badges also turns badges on for the map, or they would stay hidden.
+      if(t.name==='show'&&!r.hideCode)p.codes=true
+      if(t.name==='days'){
+        setServiceDay(r,t.value as ServiceDay,t.checked)
+        if(!exists&&!runsOn(r,v.serviceDay))v.serviceDay=undefined
+      }
+      syncCodeLink(r)
+      if(!exists)inspector.querySelector('.sample')!.outerHTML=routeSample(p,{...r,color})
+      const tag=inspector.querySelector<HTMLElement>('.sample .badge')
+      if(tag){
+        tag.textContent=r.code;tag.style.background=color;tag.style.color=textColor(color)
+        tag.style.visibility=r.hideCode?'hidden':'visible'
+      }
+    }
+  })
+  if(!exists){
+    setPending(r);setActive(r.id)
+    inspector.insertAdjacentHTML('beforeend','<div class="panelFoot"><button type="button" class="button outline" data-act="back">Cancel</button></div>')
+  }
+}
+export function syncCodeLink(r:Route){
+  const link=inspector.querySelector('.codeLink'),hint=inspector.querySelector('#codeHint')
+  if(link&&link.getAttribute('aria-pressed')!==String(!!r.autoCode))link.outerHTML=codeLink(!!r.autoCode)
+  if(hint)hint.textContent=codeHint(!!r.autoCode)
+}
+function applyType(obj:Lettering,fd:FormData){
+  obj.size=Number(fd.get('size'))
+  const font=val(fd,'font'),bold=val(fd,'weight')
+  obj.font=font==='Map default'?undefined:font as Font
+  obj.bold=bold==='Map default'?undefined:bold==='Bold'
+}
+function editZone(z:Zone){
+  const actions=`<div class="quick">${item('vertices','zone','Reshape')}</div><hr>`
+  const extra='<hr>'+typeForm(z,14)
+  inspect('Zone settings',actions+zoneForm(z,themeFor(p))+extra,{
+    id:z.id,
+    apply:(fd,t)=>{
+      z.name=val(fd,'name');z.color=val(fd,'color');z.type=val(fd,'type');applyType(z,fd)
+      $('zoneDays').hidden=z.type!=='Microtransit'
+      if(t.name==='days')setServiceDay(z,t.value as ServiceDay,t.checked)
+    }
+  })
+}
+function serviceRow(r:Route,s:Stop,showRoute:boolean){
+  const on=r.stops.includes(s.id)&&serves(r,s)
+  return `<label class="service">${showRoute?badge({...r,color:lineColor(p,r)}):''}<span>${esc(showRoute?r.name:s.name)}</span>
+  <input type="checkbox" data-service="${r.id}" data-stop="${s.id}" ${on?'checked':''}><b>Stops</b><b>Passes</b></label>`
+}
+function serviceList(r:Route){
+  const stops=[...new Set(r.stops)].map(id=>stop(id)!).filter(s=>!s.bend)
+  if(!stops.length)return ''
+  return `<details class="serviceList"><summary>Stop service</summary>${stops.map(s=>serviceRow(r,s,false)).join('')}</details>`
+}
+export function editStop(s:Stop){
+  if(s.bend){
+    inspect('Route bend','<p>Drag the diamond to reshape this route.</p>',{id:s.id})
+    return
+  }
+  const links=p.routes.filter(r=>r.stops[0]===s.id||r.stops.at(-1)===s.id)
+  const actions=links.length>1?'<hr>'+links.map(k=>item('from-stop','line','Extend '+k.name,`data-rid="${k.id}"`)).join(''):''
+  const nearby=p.routes.filter(r=>r.stops.includes(s.id)||d.segments.get(r.id)?.some(seg=>length(minus(nearest(s,seg.a,seg.b),s))<.01))
+  const service=nearby.length?'<label>Route service</label>'+nearby.map(r=>serviceRow(r,s,true)).join(''):''
+  inspect('Stop settings',nameField('Stop name',s.name)+service+`<hr><label class="checkline"><input type="checkbox" name="show" ${s.hidden?'':'checked'}>Show stop label</label>
+  ${typeForm(s,(d.counts.get(s.id)||0)>1?15:14)}
+  ${actions}
+  ${p.routes.some(r=>r.stops.includes(s.id))?stopTransfers(s):''}`,{id:s.id,apply:fd=>{
+    if(s.hidden&&fd.has('show'))p.labels=true
+    s.name=val(fd,'name');s.hidden=!fd.has('show');applyType(s,fd)
+  }})
+}
+export function editNote(pos:XY,n?:Note,landmark=false){
+  const note:Note=n||{id:uid(),x:pos.x,y:pos.y,text:landmark?'Landmark':'Label',color:landmark?landmarkInk:labelInk,size:landmark?15:18,symbol:landmark?'Landmark':undefined}
+  if(!n){checkpoint();p.notes.push(note);cancel();changed()}
+  const signs=note.symbol?symbols(note.symbol):''
+  const visible=note.symbol?`<label class="checkline"><input type="checkbox" name="show" ${note.hidden?'':'checked'}>Show name</label>`:''
+  const body=signs+field(note.symbol?'Name':'Text','name',note.text,120)+visible+typeForm(note,note.size)+colors('Color',note.color,themeFor(p))
+  inspect(note.symbol?'Landmark settings':'Label settings',body,{
+    id:note.id,focus:n?undefined:'name',
+    apply:fd=>{
+      note.text=val(fd,'name');note.color=val(fd,'color');applyType(note,fd)
+      if(note.symbol){
+        const symbol=val(fd,'symbol') as Landmark
+        if(note.text===note.symbol&&symbol!==note.symbol){
+          note.text=symbol
+          inspector.querySelector<HTMLInputElement>('input[name=name]')!.value=symbol
+        }
+        note.symbol=symbol;note.hidden=!fd.has('show')
+      }
+    },
+
+  })
+}
+export function copyLabel(id:string){
+  const s=d.stops.get(id),z=chosenZone(id),source=s||z
+  if(!source)return
+  const origin=s||mean(z!.points),position=plus(plus(origin,source.label),pt(0,(source.size||14)+12))
+  const copy:Note={...position,id:uid(),text:source.name,size:source.size||14,color:z?.color||themeFor(p).ink,font:source.font,bold:source.bold}
+  checkpoint();p.notes.push(copy);editNote(copy,copy);changed()
+}
+export function editable(group:Group){
+  if(canEdit(p,group))return true
+  toast('Show and unlock the layer in Layers')
+  return false
+}
+export function owner(id:string):Group{
+  return terrain(id)?'base':route(id)||stop(id)?'transit':chosenZone(id)?'zones':'labels'
+}
+export function edit(id:string){
+  if(!editable(owner(id)))return
+  if(id==='legend'){legendSettings();return}
+  const f=terrain(id)
+  if(f&&!f.locked){editFeature(f);return}
+  const r=route(id),z=chosenZone(id),s=stop(id),n=p.notes.find(k=>k.id===id)
+  if(r)editRoute(r)
+  if(z)editZone(z)
+  if(s)editStop(s)
+  if(n)editNote(n,n)
+}
+export function remove(id:string){
+  if(id==='legend'){if(p.legend?.on)toggleLegend();return}
+  const r=route(id)
+  if(!obj(id)||!editable(owner(id))||terrain(id)?.locked)return
+  closeEditor()
+  checkpoint()
+  if(terrain(id)){p.features=p.features.filter(f=>f.id!==id);baseSettings()}
+  else if(r)removeRoute(p,r)
+  else if(stop(id))removeStop(p,id)
+  else{p.notes=p.notes.filter(n=>n.id!==id);p.zones=p.zones.filter(z=>z.id!==id)}
+  setSel(undefined)
+  if(r&&r.id===active&&tool==='line')cancel()
+  if(r&&single()){cancel();setLastRouteView(v);setV(defaultView());home()}
+  changed()
+}
+export function duplicate(id:string){
+  const r=route(id),z=chosenZone(id),note=p.notes.find(n=>n.id===id)
+  if(!editable(owner(id)))return
+  const f=terrain(id)
+  if(f&&!f.locked){
+    checkpoint()
+    const copy={...structuredClone(f),id:uid(),name:f.name.slice(0,74)+' copy',points:f.points.map(q=>plus(q,pt(p.grid,p.grid)))}
+    p.features.splice(p.features.indexOf(f),0,copy)
+    editFeature(copy);changed();return
+  }
+  if(!r&&!z&&!note)return
+  closeEditor()
+  checkpoint()
+  const delta=pt(p.grid,p.grid)
+  if(r){
+    let n=0
+    while(p.routes.some(k=>k.code===newRoute(n).code))n++
+    const copy=newRoute(n)
+    const stops=new Map<string,string>()
+    for(const key of r.stops){
+      if(stops.has(key))continue
+      const s=stop(key)!
+      if(!s.bend){stops.set(key,key);continue}
+      const clone={...structuredClone(s),id:uid()}
+      p.stops.push(clone);stops.set(key,clone.id)
+    }
+    const baseName=r.name.slice(0,48)+' copy'
+    let name=recolorName(p,r.name,lineColor(p,copy),r.mode)
+    if(name===r.name){name=baseName;for(let i=2;p.routes.some(k=>k.name===name);i++)name=baseName+' '+i}
+    // A copy keeps its distinct numeric badge even when renamed later.
+    const added={...structuredClone(r),id:copy.id,code:copy.code,autoCode:false,color:copy.color,customColor:false,
+      name,visible:true,stops:r.stops.map(key=>stops.get(key)!),
+      skipped:r.skipped?.map(key=>stops.get(key)!)}
+    p.routes.push(added)
+    setActive(copy.id);setSel({kind:'route',id:active})
+    editRoute(added)
+    const section=inspector.querySelector<HTMLDetailsElement>('details.serviceList')
+    if(section){section.open=true;section.scrollIntoView({block:'nearest'})}
+  }else if(z){
+    const copy={...structuredClone(z),id:uid(),name:z.name+' copy',points:z.points.map(q=>plus(q,delta)),visible:true}
+    p.zones.push(copy);setSel({kind:'zone',id:copy.id})
+  }else if(note){
+    const copy={...note,id:uid(),...plus(note,delta)}
+    p.notes.push(copy);editNote(copy,copy)
+  }
+  changed()
+}
+export function swapPanel(open:()=>void){
+  const panel=inspector.querySelector('.panelBody')
+  const scroll=panel?.scrollTop||0
+  const expanded=Array.from(panel?.querySelectorAll('details')??[],section=>section.open)
+  open()
+  inspector.querySelectorAll('details').forEach((section,i)=>{
+    if(i<expanded.length)section.open=expanded[i]
+  })
+  inspector.querySelector('.panelBody')!.scrollTop=scroll
+}
+export function editFeature(f:Feature){
+  if(f.locked||p.locked?.includes('base'))return
+  if(!p.scenery||!f.visible){checkpoint();p.scenery=true;f.visible=true}
+  inspect(f.kind+' settings',featureForm(f,p),{
+    id:f.id,back:baseSettings,
+    apply:(fd,t)=>{
+      f.name=val(fd,'name');f.color=val(fd,'color');f.text=val(fd,'text')
+      f.labelColor=val(fd,'labelColor')
+      if(fd.has('outline')){f.outline=val(fd,'outline');f.filled=fd.has('filled')}
+      f.width=Number(fd.get('width'));f.curve=Number(fd.get('curve'));f.opacity=Number(fd.get('opacity'))
+      f.snap=fd.has('geoSnap');f.extend=fd.has('extend');f.exported=fd.has('exported');f.dashed=fd.has('dashed');f.decoration=fd.has('decoration')
+      f.position=Number(fd.get('position'))
+      if(t.name==='follow'){
+        f.label=pt();f.follow=fd.has('follow');$('followFields').hidden=!f.follow
+        setRange('offset',0)
+      }
+      if(t.name==='offset')f.label.y=Number(t.value)
+      applyType(f,fd)
+    }
+  })
+  changed()
+}
+export function setRange(key:string,value:number){
+  const input=inspector.querySelector<HTMLInputElement>('input[name='+key+']')
+  if(input){input.value=String(value);input.parentElement!.querySelector('output')!.textContent=input.value+input.dataset.unit}
+}
+export function dropVertex(f:Feature){
+  if(corner<0){toast('Select a vertex first');return}
+  if(f.points.length<=minimum(f.kind)){toast('Too few points');return}
+  checkpoint();f.points.splice(corner,1);setCorner(-1);syncCorner(f);changed()
+}
+export function syncCorner(f:Feature){
+  const button=inspector.querySelector<HTMLButtonElement>('[data-act=drop-point]')
+  if(button)button.disabled=f.points.length<=minimum(f.kind)
+}
+// Rebuild an open editor or layer list after a menu action changes what it shows.
+export function refresh(id:string){
+  if(editor?.id===id)swapPanel(()=>edit(id))
+  else if(editor?.reopen===baseSettings)swapPanel(baseSettings)
+}
+// Route tools: straighten and lane order.
+export function runStraighten(r:Route){
+  if(!editable('transit'))return
+  checkpoint()
+  const n=straighten(p,r,p.snap?p.grid:0)
+  if(!n){undo.pop();toast('Already straight');return}
+  toast('Straightened '+plural(n,'point'));refresh(r.id);changed()
+}
+export function toggleSwap(a:string,b:string){
+  checkpoint()
+  const key=swapKey(a,b),list=p.laneSwaps??=[]
+  const i=list.indexOf(key)
+  if(i<0)list.push(key);else list.splice(i,1)
+  if(!list.length)delete p.laneSwaps
+  changed()
+}
+export function toggleTransfer(a:string,b:string){
+  if(!editable('transit'))return
+  checkpoint()
+  const list=p.transfers??=[]
+  const i=list.findIndex(t=>swapKey(...t)===swapKey(a,b))
+  if(i<0)list.push([a,b]);else list.splice(i,1)
+  if(!list.length)delete p.transfers
+  dropTransfers(p);refresh(a);changed(a)
+}
+function routeTools(r:Route){
+  const partners=lanePartners(p,d,r)
+  const lanes=partners.length?`<label>Lane order</label>`+
+    partners.map(k=>`<label class="checkline"><input type="checkbox" data-swap="${k.id}" ${p.laneSwaps?.includes(swapKey(r.id,k.id))?'checked':''}>Swap lanes with ${esc(k.name)}</label>`).join(''):''
+  return `<hr><div class="quick">${item('straighten','straighten','Straighten route',r.stops.length<2?'disabled':'')}</div>${lanes}`
+}
+function stopTransfers(s:Stop){
+  const {linked,near}=transferOptions(p,s)
+  if(!linked.length&&!near.length)return ''
+  return '<hr><label>Walking transfers</label>'+linked.map(k=>item('unlink-transfer','unlink','Remove transfer to '+k.name,`data-to="${k.id}"`)).join('')+
+    near.map(k=>item('link-transfer','transfer','Add transfer to '+k.name,`data-to="${k.id}"`)).join('')
+}
+export function reorder(f:Feature,to:string){
+  const i=p.features.indexOf(f),j={front:0,forward:i-1,backward:i+1,back:p.features.length-1}[to]
+  if(j===undefined||j<0||j>=p.features.length||j===i)return
+  checkpoint();p.features.splice(i,1);p.features.splice(j,0,f);refresh(f.id);changed()
+}
+// The sidebar form's own listeners, installed by app.ts in their place among the others.
+export function installEditors(){
+  inspector.addEventListener('submit',e=>{
+    e.preventDefault()
+    if(!editor)return
+    if(pending){svg.focus({preventScroll:true});return}
+    const data=new FormData(inspector),commit=editor.commit
+    backToList()
+    commit?.(data)
+  })
+  installColorPicker(inspector)
+  inspector.addEventListener('focusout',()=>{setTyping(undefined)})
+  inspector.addEventListener('input',e=>{
+    const t=e.target as HTMLInputElement
+    if(!editor?.apply||!t.name)return
+    if(t.required)t.setCustomValidity(t.value.trim()?'':'Enter a value')
+    if(!inspector.checkValidity())return
+    // Coalesce keystrokes while a field has focus.
+    if((editor.id||editor.live)&&typing!==t)checkpoint()
+    setTyping(['text','number','range','color'].includes(t.type)?t:undefined)
+    if(t.dataset.unit!==undefined)t.parentElement!.querySelector('output')!.textContent=t.value+t.dataset.unit
+    editor.apply(new FormData(inspector),t)
+    if(editor.id||editor.live)changed()
+    else if(pending)render()
+    else preview()
+  })
+}
