@@ -1,6 +1,7 @@
 // Ambient motion for the fixed styles: snow, petals, fog, stars, candlelight and neon
 // flicker, drawn on a canvas over the editor. It is never part of an export.
 import type {Bespoke} from './styles.ts'
+import {reducedMotionQuery} from './breakpoints.ts'
 
 type Kind=NonNullable<Bespoke['ambient']>
 type Mote={x:number,y:number,r:number,v:number,phase:number,spin:number}
@@ -9,7 +10,7 @@ let kind:Kind|undefined,frame=0,last=0,time=0,motes:Mote[]=[],flickerAt=0
 // a canvas no sharper than twice its size in CSS pixels, so the motion costs less on a phone.
 let top=0,small=false
 let canvas:HTMLCanvasElement|undefined,fog:HTMLCanvasElement|undefined
-const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+const reduced=reducedMotionQuery
 
 function layer(){
   if(canvas)return canvas

@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
-const types = { 'index.html':'text/html', 'mark.svg':'image/svg+xml', 'styles.css':'text/css', 'dist/app.js':'text/javascript',
+const types = { 'index.html':'text/html', 'mark.svg':'image/svg+xml', 'styles.css':'text/css', 'dist/app.js':'text/javascript', 'sw.js':'text/javascript',
   'manifest.webmanifest':'application/manifest+json', 'icons/app.svg':'image/svg+xml', 'icons/icon-192.png':'image/png', 'icons/icon-512.png':'image/png', 'icons/apple-touch-icon.png':'image/png' }
 const port = Number(process.env.PORT || 4173)
 createServer(async (request, response)=>{

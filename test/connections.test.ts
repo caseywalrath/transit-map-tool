@@ -40,7 +40,7 @@ test('insets and badges validate before opening a project',()=>{
   assert.ok(isProject(p))
   p.insets[0].style='Lifted'
   assert.ok(isProject(JSON.parse(JSON.stringify(p))))
-  assert.ok(!isProject({...p,insets:[{...p.insets[0],style:'unknown'}]}))
+  assert.ok(!isProject({...p,insets:[{...p.insets[0],style:'unknown' as never}]}))
   p.insets[0].zoom=0
   assert.ok(!isProject(p))
 })

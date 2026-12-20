@@ -49,7 +49,7 @@ export const header=(p:Project,undo:boolean,redo:boolean,saved:boolean,bar:strin
  <span class="status" id="status" role="img" aria-label="${saved?'Saved on this device':'Not saved'}" data-tip="${saved?'Saved on this device':'Not saved. Download a copy from the project menu.'}">${icon(saved?'saved':'unsaved',16)}</span></div>
  ${bar}
  <div class="hRight">${btn('undo','undo','Undo  Ctrl Z','',undo?'':'disabled',18)}${btn('redo','redo','Redo  Ctrl Shift Z','',redo?'':'disabled',18)}
- ${sep}<button data-act="export" class="button primary">${icon('download',17)}<span>Export</span></button></div>`
+ ${sep}<button data-act="export" class="button primary" aria-label="Export">${icon('download',17)}<span>Export</span></button></div>`
 // Map tools shown in the bar when nothing is selected: select, then lines and areas, then points, then the eraser.
 export const barTools:Exclude<Tool,'terrain'>[]=['pointer','line','zone','stop','text','landmark','erase']
 const groupStarts=new Set<Tool>(['line','stop','erase'])

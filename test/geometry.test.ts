@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {blank,pt,sample,corridorDemo,isProject,newRoute,codeFrom,stopAt,removeRoute,removeStop,setService,setServiceDay,countStops,palette} from '../src/model.ts'
+import {blank,pt,sample,corridorDemo,isProject,newRoute,codeFrom,stopAt,removeRoute,removeStop,setService,setServiceDay,countStops,palette,textColor,luminance} from '../src/model.ts'
 import {feature,prepare,canEdit,insertFeature,presets,type Kind} from '../src/features.ts'
 import {lineColor,gridSizes,gridName,themeFor,themes,chooseStyle,modeStyle,additionalColors,parseHex,parseRGB,rgbValues,inSeason} from '../src/styles.ts'
 import {elbow,snap,layout,nearest,world,unworld} from '../src/geometry.ts'
@@ -138,8 +138,8 @@ test('styles preserve explicit colors, accept old saves and validate fonts, icon
   p.notes.push({x:1,y:2,id:'test',text:'Gate',color:'#af56d2',size:20,font:'Mono',symbol:'Airport'})
   assert.ok(isProject(p))
   assert.equal(isProject({...p,style:'__proto__'}),false)
-  assert.equal(isProject({...p,notes:[{...p.notes[0],symbol:'wrong'}]}),false)
-  assert.equal(isProject({...p,notes:[{...p.notes[0],font:'wrong'}]}),false)
+  assert.equal(isProject({...p,notes:[{...p.notes[0],symbol:'wrong' as never}]}),false)
+  assert.equal(isProject({...p,notes:[{...p.notes[0],font:'wrong' as never}]}),false)
   r.skipped=['unknown']
   assert.equal(isProject(p),false)
   assert.equal(new Set(gridSizes.map(gridName)).size,5)
@@ -253,7 +253,7 @@ test('bus weight is independent of BRT and mode overrides scale with map style',
   assert.equal(modeStyle(p,'Bus').pattern,'Dashed')
   assert.ok(!isProject({...p,modeStyles:{Plane:p.modeStyles.Bus}}))
   assert.ok(!isProject({...p,modeStyles:{Bus:{...p.modeStyles.Bus,width:0}}}))
-  assert.ok(!isProject({...p,modeStyles:{Bus:{...p.modeStyles.Bus,pattern:'invalid'}}}))
+  assert.ok(!isProject({...p,modeStyles:{Bus:{...p.modeStyles.Bus,pattern:'invalid' as never}}}))
 })
 test('mixed-width lanes stay separated, centered and proportional through a turn',()=>{
   const p=blank('Shared line')
@@ -518,4 +518,14 @@ test('Bauhaus side title stays small on a phone-width editor screen but keeps it
   assert.ok(small<=390*.05+.01&&wide>100)
   // An export has a margin for the title, so a narrow export keeps the full size.
   assert.ok(font(furniture(theme,phone,phone.w/52,furnitureInfo(p,true),'over'))>small)
+})
+
+test('badge text keeps at least 3:1 contrast on every palette color, preferring white', ()=>{
+  const full=(c:string)=>c==='#fff'?'#ffffff':c,contrast=(a:string,b:string)=>{const [x,y]=[luminance(full(a)),luminance(full(b))].sort((m,n)=>n-m);return (x+.05)/(y+.05)}
+  for(const color of palette)assert.ok(contrast(color,textColor(color))>=3,color)
+  // White stays on reds, blues and dark colors; amber, green and cyan take dark text.
+  for(const color of ['#f34652','#3076f6','#9056ee','#164d94','#273249'])assert.equal(textColor(color),'#fff',color)
+  for(const color of ['#ffa610','#0cbb83','#12b8da'])assert.equal(textColor(color),'#182134',color)
+  assert.equal(textColor('#ffffff'),'#182134')
+  assert.equal(textColor('#000000'),'#fff')
 })

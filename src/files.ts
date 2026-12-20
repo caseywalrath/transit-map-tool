@@ -1,9 +1,10 @@
 import {type Drawing} from './geometry.ts'
 import {scenery} from './scenery.ts'
-import {themeFor} from './styles.ts'
+import {themeFor,fonts} from './styles.ts'
 import {paperArt,ornament,furniture,furnitureInfo,furnitureMargin} from './bespoke.ts'
 import {insetArt,artwork,fontFaces,type Camera} from './render.ts'
 import {type Settings,type Project} from './model.ts'
+import {coarse} from './breakpoints.ts'
 
 export async function exportMap(p:Project,v:Settings,d:Drawing,c:Camera,data:FormData):Promise<'shared'|'saved'|'cancelled'>{
   const format=String(data.get('format')),ratio=Number(data.get('resolution'))
@@ -41,7 +42,7 @@ export async function exportMap(p:Project,v:Settings,d:Drawing,c:Camera,data:For
   const frame=theme.bespoke?ornament(theme,area,u,p.name)+(single?'':furniture(theme,area,u,info,'over')):''
   const under=theme.bespoke&&!single?furniture(theme,area,u,info,'under'):''
   const body=texture+under+art.replace(/ data-(kind|id|i)="[^"]*"/g,'')+frame
-  const content=`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${x} ${y} ${w} ${h}" font-family="DM,Arial,sans-serif">
+  const content=`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${x} ${y} ${w} ${h}" font-family="${fonts['DM Sans']}">
     <style>${fontFaces(body)}</style>${transparent?'':`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${theme.paper}"/>`}
     ${body}</svg>`
   let blob=new Blob([content],{type:'image/svg+xml;charset=utf-8'})
@@ -57,7 +58,7 @@ export async function exportMap(p:Project,v:Settings,d:Drawing,c:Camera,data:For
   // On a touch screen the image goes to the share sheet (Photos, Messages, Mail), where the browser
   // allows it; a refusal, such as an expired tap, falls back to the download.
   const file=new File([blob],name,{type:blob.type})
-  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[file]}))try{
+  if(coarse()&&navigator.canShare?.({files:[file]}))try{
     await navigator.share({files:[file],title:p.name});return 'shared'
   }catch(error){if((error as Error).name==='AbortError')return 'cancelled'}
   const a=document.createElement('a')

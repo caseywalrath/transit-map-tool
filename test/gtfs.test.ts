@@ -5,7 +5,7 @@ import {isProject,pt} from '../src/model.ts'
 import {simplifyRing} from '../src/geometry.ts'
 import {readFeed,stopKey,mergeStops,foldDirection,representative} from '../src/gtfs.ts'
 
-const zip=(files:Record<string,string>)=>new File([zipSync(Object.fromEntries(Object.entries(files).map(([k,v])=>[k,strToU8(v)])))],'flex.zip')
+const zip=(files:Record<string,string>)=>new File([zipSync(Object.fromEntries(Object.entries(files).map(([k,v])=>[k,strToU8(v)]))) as Uint8Array<ArrayBuffer>],'flex.zip')
 // A Flex-only feed: stop_times name a location_id area and no stop_id, like demand-response exports.
 const circle=Array.from({length:4001},(_,i)=>{const a=i/4000*2*Math.PI;return [-104.8+.1*Math.cos(a),38.9+.08*Math.sin(a)]})
 const flex={
