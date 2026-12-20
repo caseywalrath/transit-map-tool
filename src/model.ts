@@ -14,6 +14,8 @@ export type Route = {
 // A zone's fill strength in percent: five steps from the faint default up to a solid tint.
 export const zoneFills=[10,20,30,45,60]
 export const zoneFill=(z:{opacity?:number})=>(z.opacity??zoneFills[0])/100
+// Space between routes sharing a corridor, as a share of the lane width there: None, Small and Medium.
+export const laneGaps=[0,.3,.6],laneGapNames=['None','Small','Medium']
 export type Zone = Lettering & {days?:string[],id:string, name:string, type:string, color:string, opacity?:number, points:XY[], visible:boolean, label:XY}
 export type Note = XY & Lettering & {id:string, text:string, size:number, color:string, symbol?:Landmark, hidden?:boolean}
 export type Street = {on:boolean, lat:number, lon:number, z:number, opacity:number}
@@ -22,7 +24,7 @@ export const insetVisibility=['hideStopLabels','hideBadges','hideSourceStopLabel
 export type Inset=Partial<Record<typeof insetVisibility[number],boolean>>&{showSource?:boolean,style?:typeof insetStyles[number],center:XY,frame:XY,width:number,height:number,zoom:number,visible:boolean}
 export type Project = {
   version:1, id:string, name:string, routes:Route[], stops:Stop[], zones:Zone[], notes:Note[],
-  insets?:Inset[],badgeScale?:number,grid:number, dots:boolean, snap:boolean, labels:boolean, codes:boolean, scenery:boolean, street:Street, style?:string,
+  insets?:Inset[],badgeScale?:number,laneGap?:number,grid:number, dots:boolean, snap:boolean, labels:boolean, codes:boolean, scenery:boolean, street:Street, style?:string,
   features:Feature[],stamp?:'draft'|'approved',locked?:Group[],hidden?:Group[],vehicles?:boolean,dark?:boolean,mods?:StyleMods,savedMods?:Record<string,StyleMods>
   modeHierarchy?:boolean,modeStyles?:Record<string,ModeStyle>
   legend?:Legend, transfers?:[string,string][], laneSwaps?:string[], angles?:boolean
@@ -218,6 +220,7 @@ export function isProject(v:Project):boolean{
     (v.style===undefined||str(v.style)&&Object.hasOwn(themes,v.style))&&
     (v.insets===undefined||Array.isArray(v.insets)&&v.insets.every(i=>i&&insetVisibility.every(k=>i[k]===undefined||typeof i[k]==='boolean')&&(i.showSource===undefined||typeof i.showSource==='boolean')&&(i.style===undefined||insetStyles.includes(i.style))&&pos(i.center)&&pos(i.frame)&&typeof i.visible==='boolean'&&
       Number.isFinite(i.width)&&i.width>=120&&i.width<=600&&Number.isFinite(i.height)&&i.height>=100&&i.height<=480&&Number.isFinite(i.zoom)&&i.zoom>=1&&i.zoom<=5))&&
+    (v.laneGap===undefined||[0,1,2].includes(v.laneGap))&&
     (v.badgeScale===undefined||Number.isFinite(v.badgeScale)&&v.badgeScale>=60&&v.badgeScale<=150)&&
     (v.mods===undefined||validMods(v.mods))&&
     (v.modeHierarchy===undefined||typeof v.modeHierarchy==='boolean')&&

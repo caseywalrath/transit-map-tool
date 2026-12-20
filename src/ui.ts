@@ -14,7 +14,7 @@ import {slider,colorField} from './baseUI.ts'
 import {routeInk,paperArt,shapedInterchange} from './bespoke.ts'
 import {fonts,landmarks,themes,themeFor,lineColor,modeStyle,fillOf,dashArray,inSeason,type Landmark,type ModeStyle,type MapTheme} from './styles.ts'
 import {colors} from './colorPicker.ts'
-import {type Project,type Route,type Settings,type Zone,type Lettering,serves,textColor,modes,serviceDays,runsOn,pt,zoneFills} from './model.ts'
+import {type Project,type Route,type Settings,type Zone,type Lettering,serves,textColor,modes,serviceDays,runsOn,pt,zoneFills,laneGaps,laneGapNames} from './model.ts'
 import {transfersAt,showConnections,type Transfer} from './connections.ts'
 const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,moon:Moon,pointer:MousePointer2,bend:Spline,styles:Palette,landmark:MapPin,line:Line,stop:CircleDot,text:Type,zone:Pentagon,erase:Eraser,undo:Undo2,redo:Redo2,
   saved:CloudCheck,unsaved:CloudOff,save:Save,download:Download,down:ChevronDown,right:ChevronRight,add:Plus,minus:Minus,fit:Maximize,eye:Eye,hide:EyeOff,more:Ellipsis,
@@ -216,7 +216,10 @@ export function stylePicker(p:Project){
       <span>${t.name}${!t.bespoke&&(current?p.mods:p.savedMods?.[key])?' · Custom':''}${inSeason(t)?'<em class="season">In season</em>':''}${icon('check',17)}</span></button>`
   }).join('')}</div>`).join('')+'<p class="hint">Custom route colors are preserved. Fixed styles show them in the nearest color from their own palette.</p>'
 }
-const badgeSlider=(p:Project)=>slider('Badge size','badgeScale',p.badgeScale??100,150,60)
+const badgeSlider=(p:Project)=>slider('Badge size','badgeScale',p.badgeScale??100,150,60)+laneGapSlider(p)
+// Three steps; the readout names the step rather than a number.
+const laneGapSlider=(p:Project)=>{const n=p.laneGap??0
+  return `<label>Space between routes<output id="laneGapOut">${laneGapNames[n]}</output><input type="range" name="laneGap" min="0" max="${laneGaps.length-1}" step="1" value="${n}" aria-valuetext="${laneGapNames[n]}"></label>`}
 // A preset's own settings: paper, text, palette, badge size, line width, bends, stops and font.
 export function customizeFields(p:Project){
   const style=themeFor(p)

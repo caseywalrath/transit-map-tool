@@ -11,11 +11,20 @@ export const pointKey=(q:XY)=>Math.round(q.x*1000)+','+Math.round(q.y*1000)
 export const normal=(q:XY)=>pt(-q.y,q.x)
 export const laneOffset=(band:Band,id:string)=>band.offsets.get(id)!
 
-// Compress all modes proportionally in a shared corridor, retaining a small gap.
-function packLanes(ids:string[],weights:Map<string,number>){
-  const gap=Math.min(.5,22/ids.length*.075)
-  const sum=ids.reduce((n,id)=>n+weights.get(id)!,0)
-  const ratio=ids.length===1?1:Math.min(1,(22-ids.length*gap)/sum)
+// A corridor's width before lanes are thinned, and the most it may widen to make room for lane gaps.
+export const CORRIDOR=22,CORRIDOR_MAX=30
+// Compress all modes proportionally in a shared corridor, retaining a small gap. A chosen gap (laneGap,
+// a share of the corridor's average lane width) widens the corridor up to CORRIDOR_MAX; past that, lanes
+// and gaps thin together, so the gap always keeps the same proportion to the lines beside it.
+function packLanes(ids:string[],weights:Map<string,number>,laneGap=0){
+  const n=ids.length,sum=ids.reduce((k,id)=>k+weights.get(id)!,0)
+  if(laneGap&&n>1){
+    const space=(n-1)*laneGap*sum/n
+    const ratio=Math.min(1,Math.min(CORRIDOR_MAX,CORRIDOR+space)/(sum+space)),gap=laneGap*sum/n*ratio
+    return {total:(sum+space)*ratio,gap,offsets:new Map<string,number>(),widths:new Map(ids.map(id=>[id,weights.get(id)!*ratio]))}
+  }
+  const gap=Math.min(.5,CORRIDOR/n*.075)
+  const ratio=n===1?1:Math.min(1,(CORRIDOR-n*gap)/sum)
   return {total:sum*ratio+(ids.length-1)*gap,gap,offsets:new Map<string,number>(),
     widths:new Map(ids.map(id=>[id,weights.get(id)!*ratio]))}
 }
@@ -23,7 +32,7 @@ function packLanes(ids:string[],weights:Map<string,number>){
 // Split at actual overlap boundaries, including when an express skips a station.
 // served: the stop positions (pointKey) at which each route calls.
 // swaps: pairs of route ids (swapKey) whose lanes trade places wherever they share a bundle.
-export function corridors(segments:Map<string,Segment[]>,weights:Map<string,number>,served=new Map<string,Set<string>>(),swaps=new Set<string>()){
+export function corridors(segments:Map<string,Segment[]>,weights:Map<string,number>,served=new Map<string,Set<string>>(),swaps=new Set<string>(),laneGap=0){
   const rank=new Map([...segments.keys()].map((id,i)=>[id,i]))
   const spans=new Map<string,Span>(),pieces=new Map<string,Piece[]>(),bands=new Map<string,Band>()
   const tracks=new Map<string,XY[]>(),runs=new Map<string,Run[]>()
@@ -40,7 +49,7 @@ export function corridors(segments:Map<string,Segment[]>,weights:Map<string,numb
         let span=spans.get(key)
         if(!span){
           const ids=[...new Set(shared.filter(s=>s.lo<mid&&s.hi>mid).map(s=>s.r.id))]
-          span={axis,ids,...packLanes(ids,weights),sign:0,links:new Map(),approach:new Map(),ends:[pointKey(start),pointKey(end)]}
+          span={axis,ids,...packLanes(ids,weights,laneGap),sign:0,links:new Map(),approach:new Map(),ends:[pointKey(start),pointKey(end)]}
           spans.set(key,span)
         }
         const prev=list.at(-1)

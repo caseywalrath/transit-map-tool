@@ -212,7 +212,7 @@ export function installActions(){
         checkpoint()
         // An older project could set the editor theme separately.
         if(act==='dark'){p.dark=!p.dark;delete (p as {darkUI?:boolean}).darkUI}
-        else {delete p.mods;delete p.badgeScale}
+        else {delete p.mods;delete p.badgeScale;delete p.laneGap}
         swapPanel(editor?.reopen??styleSettings);changed();break
       case 'styles':styleSettings();break
       case 'style-gallery':styleGallery();break

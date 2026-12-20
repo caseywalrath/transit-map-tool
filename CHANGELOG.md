@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Space between routes, under Customize style, adds a Small or Medium gap between routes that share a corridor. It is saved as an optional `laneGap` (1 or 2); older projects open unchanged.
 - Right-click a stop and choose Draw Route from here to start a new route at that stop.
 - Zones have a Fill opacity slider with five steps, from the faint default tint to a solid one. It is saved as an optional `opacity` on each zone (10, 20, 30, 45 or 60); older projects open unchanged.
 - On a phone, a pill above the peek bar names each change ("Moved Market St", "Recolored Crosstown") with Undo beside it, and after an undo offers Redo.

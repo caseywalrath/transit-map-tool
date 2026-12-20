@@ -532,3 +532,26 @@ test('badge text keeps at least 3:1 contrast on every palette color, preferring 
   assert.equal(textColor('#ffffff'),'#182134')
   assert.equal(textColor('#000000'),'#fff')
 })
+
+test('lane gaps widen shared corridors up to a ceiling, then thin the lanes', () => {
+  const view={view:'network' as const,routeId:'',layout:'drawn' as const,sx:1,sy:1}
+  const widest=(laneGap?:number)=>{
+    const p=corridorDemo();p.laneGap=laneGap
+    const bands=[...layout(p,view).bands.values()]
+    return bands.reduce((a,b)=>b.ids.length>a.ids.length?b:a)
+  }
+  const none=widest(),small=widest(1),medium=widest(2)
+  assert.ok(none.gap<=.5)
+  assert.ok(small.gap>none.gap&&medium.gap>small.gap)
+  assert.ok(medium.total<=30.001)
+  assert.ok(small.total>=none.total)
+  // Lanes keep their order and never overlap.
+  for(const band of [none,small,medium]){
+    const centers=band.ids.map(id=>band.offsets.get(id)!)
+    for(let i=1;i<centers.length;i++)assert.ok(centers[i]-centers[i-1]>=(band.widths.get(band.ids[i])!+band.widths.get(band.ids[i-1])!)/2+band.gap-.001)
+  }
+  const p=corridorDemo();p.laneGap=1
+  assert.ok(isProject(JSON.parse(JSON.stringify(p))))
+  p.laneGap=3
+  assert.ok(!isProject(JSON.parse(JSON.stringify(p))))
+})

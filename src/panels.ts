@@ -5,7 +5,7 @@ import {basePanel} from './baseUI.ts'
 import {moving} from './vehicles.ts'
 import {type ModeStyle,themes,themeFor} from './styles.ts'
 import {phone} from './breakpoints.ts'
-import {bounds,runsOn,pt,insetStyles,insetVisibility} from './model.ts'
+import {bounds,runsOn,pt,insetStyles,insetVisibility,laneGapNames} from './model.ts'
 import {esc} from './render.ts'
 import {modePanel,modePreview,styleCards,stylePicker,customizeFields,icon,item,toggle} from './ui.ts'
 import {$,svg,inspector,toast,val} from './dom.ts'
@@ -52,6 +52,11 @@ function styleApply(fd:FormData,t:HTMLInputElement){
     if(t.value)m.palette=[...themes[t.value].palette]
     else delete m.palette
   }else if(t.name==='badgeScale')p.badgeScale=Number(t.value)
+  else if(t.name==='laneGap'){
+    const n=Number(t.value)
+    if(n)p.laneGap=n;else delete p.laneGap
+    $('laneGapOut').textContent=laneGapNames[n];t.setAttribute('aria-valuetext',laneGapNames[n])
+  }
   else if(t.name==='width'||t.name==='radius')m[t.name]=Number(t.value)
   else Object.assign(m,{[t.name]:t.value})
   const preview=document.createElement('div')

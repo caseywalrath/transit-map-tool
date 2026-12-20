@@ -1,6 +1,6 @@
 import {corridors,pointKey,type Segment} from './corridors.ts'
 import {lineColor,modeStyle,themeFor} from './styles.ts'
-import {runsOn,serves,pt,plus,minus,scale,unit,length,clamp,anchorFor,type XY,type Route,type Stop,type Project,type Settings} from './model.ts'
+import {runsOn,serves,pt,plus,minus,scale,unit,length,clamp,anchorFor,type XY,type Route,type Stop,type Project,type Settings,laneGaps} from './model.ts'
 export const coord=(p:XY)=>p.x+','+p.y
 export function snap(p:XY,g:number){return g?pt(Math.round(p.x/g)*g,Math.round(p.y/g)*g):p}
 export function elbow(a:XY,b:XY,reverse=false){
@@ -90,7 +90,7 @@ export function layout(p:Project,v:Settings){
   const styles=new Map(routes.map(r=>[r.id,modeStyle(p,r.mode)]))
   const baseWidth=themeFor(p).width
   const weights=new Map(routes.map(r=>[r.id,baseWidth*styles.get(r.id)!.width/100]))
-  const {tracks,runs,bands}=corridors(segments,weights,calls,new Set(p.laneSwaps||[]))
+  const {tracks,runs,bands}=corridors(segments,weights,calls,new Set(p.laneSwaps||[]),laneGaps[p.laneGap??0])
   if(!single){
     const attached=new Set(p.routes.flatMap(r=>r.stops))
     for(const s of p.stops)if(!attached.has(s.id)&&!s.bend)stops.set(s.id,s)
