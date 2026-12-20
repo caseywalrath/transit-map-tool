@@ -1,5 +1,5 @@
 import {
-  Lock,LockOpen,Anchor,ChevronUp,ArrowLeftRight,Moon,MousePointer2,Spline,Palette,Route as Line,CircleDot,Type,Pentagon,Eraser,Undo2,Redo2,Cloud as CloudCheck,CloudOff,
+  Lock,LockOpen,Anchor,ChevronUp,ArrowLeftRight,Moon,MousePointer2,Palette,Route as Line,CircleDot,Type,Pentagon,Eraser,Undo2,Redo2,Cloud as CloudCheck,CloudOff,
   Save,Download,ChevronDown,ChevronRight,Plus,Minus,Maximize,Eye,EyeOff,Ellipsis,BusFront,
   Map,Magnet,Settings2,HelpCircle,X,Check,Trash2,Copy,Pencil,
   FilePlus2,FolderOpen,Upload,FileJson,Keyboard,PanelLeft,Waypoints,MoveRight,MoveLeft,
@@ -16,7 +16,7 @@ import {fonts,landmarks,themes,themeFor,lineColor,modeStyle,fillOf,dashArray,inS
 import {colors} from './colorPicker.ts'
 import {type Project,type Route,type Settings,type Zone,type Lettering,serves,textColor,modes,serviceDays,runsOn,pt,zoneFills,laneGaps,laneGapNames} from './model.ts'
 import {transfersAt,showConnections,type Transfer} from './connections.ts'
-const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,moon:Moon,pointer:MousePointer2,bend:Spline,styles:Palette,landmark:MapPin,line:Line,stop:CircleDot,text:Type,zone:Pentagon,erase:Eraser,undo:Undo2,redo:Redo2,
+const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,moon:Moon,pointer:MousePointer2,styles:Palette,landmark:MapPin,line:Line,stop:CircleDot,text:Type,zone:Pentagon,erase:Eraser,undo:Undo2,redo:Redo2,
   saved:CloudCheck,unsaved:CloudOff,save:Save,download:Download,down:ChevronDown,right:ChevronRight,add:Plus,minus:Minus,fit:Maximize,eye:Eye,hide:EyeOff,more:Ellipsis,
   Bus:BusFront,
   map:Map,magnet:Magnet,settings:Settings2,help:HelpCircle,close:X,check:Check,trash:Trash2,copy:Copy,edit:Pencil,new:FilePlus2,
@@ -32,6 +32,8 @@ export function icon(name:string,size=18){
   if(name==='saved')return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 19a7 7 0 1 1 7.8-10.1A5.1 5.1 0 1 1 17 19H7.5Z"/><path d="m8.5 12.7 2.3 2.3 4.5-4.6"/></svg>`
   // Route view: one line through two ring stops, framed in a panel, so it never reads as the More menu's three dots.
   if(name==='strip')return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M6 12h.4M9.6 12h4.8M17.6 12h.4"/><circle cx="8" cy="12" r="1.6"/><circle cx="16" cy="12" r="1.6"/></svg>`
+  // Bend: a straight route, faint and dashed, lifted into a 45° corner marked by a dot, so it reads as bending a line.
+  if(name==='bend')return `<svg class="icon i-bend" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h20" stroke-dasharray="1.5 3.5" stroke-opacity=".55"/><path d="M2 20 8.5 9H22"/><circle cx="8.5" cy="9" r="3" fill="currentColor" stroke="none"/></svg>`
   const node=icons[name as keyof typeof icons]||Line
   const children=node[2]!.map(([tag,attrs])=>'<'+tag+' '+Object.entries(attrs).map(([key,v])=>key+'="'+v+'"').join(' ')+'/>').join('')
   return `<svg class="icon i-${name}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${children}</svg>`

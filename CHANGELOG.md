@@ -26,6 +26,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- The Bend tool has a new icon: a straight line lifted into a corner, in place of the curve with handles, so it reads at toolbar size.
 - The Map style gallery no longer lists the style in use; the Map style row already names it.
 - Wien sets station names in semibold without the swallowtail ribbons behind them.
 - Undo and redo on a narrow screen leave a lowered sheet or closed drawer as it was instead of opening it.
