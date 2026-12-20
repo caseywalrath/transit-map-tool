@@ -1,22 +1,22 @@
-import {presets,canEdit,minimum,harborScenery,type Kind,type Feature,type Group} from './features.ts'
+import {presets,canEdit,harborScenery,type Kind,type Feature,type Group} from './features.ts'
 import {scenery,vertices} from './scenery.ts'
 import {moving,traffic,poke} from './vehicles.ts'
 import {flourish} from './flourish.ts'
-import {gridName,gridNames,gridIndex,gridSizes,themeFor,chooseStyle} from './styles.ts'
+import {gridSizes,themeFor,chooseStyle} from './styles.ts'
 import {paperArt,ornament,furniture,furnitureInfo} from './bespoke.ts'
 import {ambient,styleTransition,typeOut} from './ambient.ts'
 import {runsOn,type ServiceDay,setService,pt,scale,plus,minus,mean,length,clamp,sample,corridorDemo,blank,anchorFor,codeFrom,type Settings,type Note,type XY,type Inset} from './model.ts'
 import {layout,snap} from './geometry.ts'
 import {resizeInset,resizeInsetSource,zoomInset} from './insets.ts'
 import {insetSourceHits,insetArt,artwork,grid,tileLayer,fontFaces,badgeOffset} from './render.ts'
-import {icon,btn,sep,side,tools,type Tool} from './ui.ts'
+import {btn,sep,side,tools,type Tool} from './ui.ts'
 import {stopName,rerollRoute,delay} from './whimsy.ts'
-import {contextMenu,resolve,type Draft,type MenuTarget} from './contextMenu.ts'
+import {resolve} from './contextMenu.ts'
 import {narrow,phone,coarse,reducedMotion} from './breakpoints.ts'
 import {accent} from './tokens.ts'
 import {getPref,setPref} from './storage.ts'
 import {$,svg,dialog,menu,inspector,navigatorPanel,drawn,mac,bendKey,toast,val} from './dom.ts'
-import {type Target,drag,setDrag,editor,prefix,p,shape,pending,corner,showVertices,defaultView,v,d,tool,sel,active,front,zoneDraft,nextBend,multi,undo,redo,camera,space,ctx,last,menuAt,pressTimer,terrain,route,stop,chosenZone,single,setTyping,setRolling,setP,setCorner,setShowVertices,setDeferredPoints,setV,setD,setTool,setSel,setBendRoute,setNextBend,setSpace,setCtx,setLast,setMenuAt,setPressTimer,setLastRouteView} from './state.ts'
+import {type Target,drag,setDrag,editor,prefix,p,shape,pending,corner,showVertices,defaultView,v,d,tool,sel,active,front,zoneDraft,nextBend,multi,undo,redo,camera,space,ctx,menuAt,pressTimer,terrain,route,stop,chosenZone,single,setTyping,setRolling,setP,setCorner,setShowVertices,setDeferredPoints,setV,setD,setSel,setBendRoute,setNextBend,setSpace,setLast,setMenuAt,setPressTimer,setLastRouteView} from './state.ts'
 import {hushed,setDrawer} from './sheet.ts'
 import {base,barCover,extent,setExtent,syncFit,home,fitMap,resize,place,restTimer,camTransform,moved,stopMotion,zoomAt,zoom,flyTo,zoomBy,fling} from './camera.ts'
 import {simplifying,simplifyPanel,refreshSimplify,centreHandle,compare,installSimplify} from './simplifyPanel.ts'
@@ -24,12 +24,14 @@ import {streetAdjust,setStreetAdjust,startStreetAdjust,endStreetAdjust,syncStree
 import {modal,showHelp} from './modal.ts'
 import {exportDialog} from './exportDialog.ts'
 import {save,checkpoint,changed,historyChange,openProject,downloadProject,saveCopy,openList,filePrompt} from './projects.ts'
-import {closeMenu,dismissMenu,asSheet,setHeldOpen,projectMenu,hideTip} from './menus.ts'
+import {closeMenu,dismissMenu,setHeldOpen,projectMenu,hideTip} from './menus.ts'
 import {barMenu,extendHandles,refreshBar,syncThemeColor} from './bar.ts'
-import {touchInput,setTouchInput,reach,gridPoint,preview,cancel,finish,extend,use,segmentAt,placeStop,previewStroke,commitStroke,insertBend,addStopOnRoute} from './drawing.ts'
-import {closeEditor,backToList,inspect,editRoute,syncCodeLink,editStop,editNote,copyLabel,editable,owner,edit,remove,duplicate,swapPanel,editFeature,setRange,dropVertex,syncCorner,refresh,runStraighten,toggleSwap,toggleTransfer,reorder,installEditors} from './editors.ts'
-import {changeView,setting,selectedMode,setSelectedMode,modeSettings,styleSettings,baseSettings,insetSettings,newFeature,changeGroup,legendHome,toggleLegend,legendSettings} from './panels.ts'
+import {touchInput,setTouchInput,reach,gridPoint,preview,cancel,finish,extend,use,segmentAt,placeStop,previewStroke,commitStroke,insertBend} from './drawing.ts'
+import {addVertex,addZoneVertex,closeEditor,backToList,inspect,editRoute,syncCodeLink,editStop,editNote,copyLabel,editable,edit,remove,duplicate,swapPanel,editFeature,setRange,dropVertex,refresh,runStraighten,toggleSwap,toggleTransfer,installEditors} from './editors.ts'
+import {changeView,selectedMode,setSelectedMode,modeSettings,styleSettings,baseSettings,insetSettings,newFeature,changeGroup,legendHome,toggleLegend,legendSettings} from './panels.ts'
 import {selectable,picked,selectionSummary,toggleMulti,afterMulti,openMulti,arrange,mergeStops,deleteSelection,collectGroup,selectArea,multiOverlay} from './multiSelect.ts'
+import {viewDock,viewButton,viewPanel,syncGrid,showViewPanel} from './viewDock.ts'
+import {pickAt,openContext,keyboardMenu,contextAction} from './context.ts'
 import {bind} from './hooks.ts'
 
 bind({mirrorCaret,legendSettings,toggleLegend,editRoute,editStop,editFeature,refreshBar,draw,selectionSummary,edit,render,cancel,closeEditor,editable,inspect,swapPanel,styleSettings,baseSettings})
@@ -149,44 +151,6 @@ function draw(flash?:string){
   }
 }
 installEditors()
-function viewControls(id:string){
-  return `<div class="view-head"><strong>Grid &amp; drawing</strong></div>
-    <label for="${id}">Grid size <output for="${id}" data-grid-name></output></label>
-    <input id="${id}" data-grid-size type="range" min="0" max="${gridSizes.length-1}" step="1">
-    <div class="ticks" aria-hidden="true">${gridNames.map(()=>'<i></i>').join('')}</div>
-    <div class="grid-ends" aria-hidden="true"><span>${gridNames[0]}</span><span>${gridNames.at(-1)}</span></div>`+
-    setting('dots','grid','Show grid',p.dots)+setting('snap','magnet','Snap to grid',p.snap)+setting('angles','angles','Draw lines at 45°',!!p.angles)
-}
-// Keep the lower-right controls mounted during redraws so a drag keeps its pointer and focus.
-$('bottom').innerHTML=`<div id="viewDock" class="float">
-    <button id="viewButton" class="view-btn" data-act="view" aria-label="Grid &amp; drawing" aria-controls="viewPanel" aria-expanded="false">
-      ${icon('sliders',17)}<span>Grid &amp; drawing</span>${icon('up',15)}
-    </button>
-    <div id="viewPanel" class="float" role="group" aria-label="Grid &amp; drawing" hidden>
-      <div class="view-body">${viewControls('gridSize')}</div>
-    </div>
-  </div>${btn('help','help',coarse()?'Gestures':'Keyboard shortcuts  ?','float help','',20)}`
-const viewDock=$('viewDock'),viewButton=$('viewButton'),viewPanel=$('viewPanel')
-function syncGrid(){
-  const name=gridName(p.grid)
-  for(const field of document.querySelectorAll<HTMLInputElement>('[data-grid-size]')){
-    field.value=String(gridIndex(p.grid))
-    field.setAttribute('aria-valuetext',name)
-  }
-  for(const label of document.querySelectorAll('[data-grid-name]'))if(label.textContent!==name)label.textContent=name
-  const states={dots:p.dots,snap:p.snap,labels:p.labels,codes:p.codes,vehicles:moving(p),street:p.street.on,legend:!!p.legend?.on,angles:!!p.angles}
-  for(const [key,on] of Object.entries(states)){
-    for(const button of document.querySelectorAll(`.switch[data-act="${key}"]`))button.setAttribute('aria-checked',String(on))
-  }
-}
-function showViewPanel(open:boolean){
-  viewPanel.hidden=!open
-  viewButton.setAttribute('aria-expanded',String(open))
-  if(open){
-    setDrawer(false)
-    $('gridSize').focus({preventScroll:true})
-  }
-}
 installStreetAdjust()
 installSimplify()
 // A setting's whole row flips its switch, as in system settings, not only the small switch itself.
@@ -545,15 +509,6 @@ function pick(e:MouseEvent){
   }
   return direct
 }
-function pickAt(target:Element):Target|undefined{
-  const el=target.closest<SVGElement>('[data-kind],[data-hit]')
-  if(el?.dataset.hit)return {kind:'route',id:el.dataset.hit,i:0}
-  if(el){
-    const id=el.dataset.id!
-    if(!single()&&!canEdit(p,owner(id)))return
-    return {kind:el.dataset.kind!,id,i:Number(el.dataset.i)}
-  }
-}
 function dragPoint(t:Target):XY|undefined{
   const {kind,id,i}=t
   if(kind==='feature')return terrain(id)?.points[0]
@@ -568,18 +523,6 @@ function dragPoint(t:Target):XY|undefined{
   if(kind==='zoneLabel')return chosenZone(id)?.label
   if(kind==='badge')return badgeOffset(route(id)!,i,d)
   if(kind==='legend')return p.legend
-}
-function addVertex(t:Target,q:XY){
-  const f=terrain(t.id)!
-  const pos=f.snap?snap(q,p.grid):q
-  f.points.splice(t.i,0,pos);t.kind='corner';setCorner(t.i);syncCorner(f)
-  return pos
-}
-// Insert a zone corner at a + handle; the target becomes that corner so a drag keeps moving it.
-function addZoneVertex(t:Target,q:XY){
-  const z=chosenZone(t.id)!,pos=gridPoint(q)
-  z.points.splice(t.i,0,pt(pos.x,pos.y));t.kind='vertex'
-  return pt(pos.x,pos.y)
 }
 function moveAlong(f:Feature,q:XY){
   const path=document.querySelector<SVGPathElement>('#terrain-'+f.id)!
@@ -600,135 +543,6 @@ function moveAlong(f:Feature,q:XY){
 }
 function fingerGap(){const [a,b]=[...fingers.values()];return length(minus(a,b))}
 
-// Context menus
-function drafting():Draft|undefined{
-  if(shape)return {kind:'shape',obj:shape,ready:shape.points.length>=minimum(shape.kind),undo:shape.points.length>0}
-  if(tool==='zone'&&zoneDraft)return {kind:'zone',obj:zoneDraft,ready:zoneDraft.points.length>=3,undo:zoneDraft.points.length>0}
-  const r=tool==='line'?route():undefined
-  if(r)return {kind:'route',obj:r,ready:!pending,undo:!pending&&undo.length>0,bend:nextBend}
-}
-// Everything editable under the pointer, so stacked routes and shapes stay reachable.
-function underPointer(x:number,y:number,skip=''):MenuTarget[]{
-  const seen=new Set([skip]),list:MenuTarget[]=[]
-  for(const el of document.elementsFromPoint(x,y)){
-    if(!svg.contains(el))continue
-    const t=pickAt(el),o=t&&resolve(p,t)
-    if(!o||seen.has(o.obj.id))continue
-    seen.add(o.obj.id);list.push({kind:o.type,id:o.obj.id,i:0})
-  }
-  return list.slice(0,4)
-}
-function openContext(t:Target|undefined,x:number,y:number,keyboard=false){
-  clearTimeout(pressTimer);setDrag(undefined);hideTip()
-  const draft=drafting()
-  const o=t&&!single()&&!draft?resolve(p,t):undefined
-  const legendHit=t?.kind==='legend'&&!single()&&!draft
-  if(!o&&!legendHit)t=undefined
-  // Select the item, as a click would, but keep the sidebar on the list until an action needs it.
-  if(o&&t&&!editor?.submit&&!multi.has(o.obj.id)){
-    if(editor?.id&&editor.id!==o!.obj.id)closeEditor()
-    setSel(t);setCorner(t.kind==='corner'?t.i:-1)
-    render()
-  }
-  const others=keyboard||draft||single()||legendHit?[]:underPointer(x,y,o?.obj.id)
-  const body=contextMenu(p,d,t,{single:single(),tool,draft,others})
-  menu.className='ctx';menu.setAttribute('role','menu');menu.setAttribute('aria-label',o?'Item actions':'Map actions')
-  menu.tabIndex=-1;menu.innerHTML=body
-  setCtx({t,q:place({clientX:x,clientY:y}),x,y})
-  if(asSheet(o||legendHit?'':'Map')){menu.focus({preventScroll:true});return}
-  const mw=menu.offsetWidth,mh=menu.offsetHeight
-  const left=clamp(x+mw>innerWidth-8?x-mw:x,8,innerWidth-mw-8),top=clamp(y+mh>innerHeight-8?y-mh:y,8,innerHeight-mh-8)
-  menu.style.left=left+'px';menu.style.top=top+'px'
-  menu.style.transformOrigin=`${x>left+mw/2?'right':'left'} ${y>top+mh/2?'bottom':'top'}`
-  setCtx({t,q:place({clientX:x,clientY:y}),x,y})
-  const first=menu.querySelector<HTMLButtonElement>('button:enabled')
-  if(keyboard&&first)first.focus({preventScroll:true})
-  else menu.focus({preventScroll:true})
-}
-function screenPoint(q:XY){
-  const r=svg.getBoundingClientRect()
-  return pt(clamp(r.left+r.width/2+(q.x-camera.center.x)*camera.scale,r.left+8,r.right-8),clamp(r.top+r.height/2+(q.y-camera.center.y)*camera.scale,r.top+8,r.bottom-8))
-}
-// Shift F10 or the Menu key opens the menu for the selection, or for the middle of the map.
-function keyboardMenu(){
-  const t=sel&&!single()?{i:0,...sel} as Target:undefined
-  const o=t&&resolve(p,t)
-  let q=camera.center
-  if(o?.type==='stop')q=o.obj
-  if(o?.type==='note')q=o.obj
-  if(o?.type==='zone')q=mean(o.obj.points)
-  if(o?.type==='feature')q=t!.kind==='corner'?o.obj.points[t!.i]:mean(o.obj.points)
-  if(o?.type==='route'){const s=d.segments.get(o.obj.id)?.[0];if(s)q=mean([s.a,s.b])}
-  const at=screenPoint(q)
-  openContext(o?t:undefined,at.x,at.y,true)
-}
-function contextAction(act:string,el:HTMLElement,keyboard:boolean){
-  const c=last
-  if(!c)return
-  const id=el.closest<HTMLElement>('[data-id]')?.dataset.id||'',i=Number(el.dataset.i)
-  const f=terrain(id),s=stop(id),r=route(id),z=chosenZone(id),n=p.notes.find(k=>k.id===id)
-  switch(act){
-    case 'ctx-pick':openContext({kind:el.dataset.target!,id,i:0},c.x,c.y,keyboard);break
-    case 'ctx-route':
-      use('line')
-      if(tool==='line'&&pending)placeStop(c.q,undefined,false,false)
-      break
-    case 'ctx-zone':
-      use('zone')
-      if(zoneDraft){zoneDraft.points.push(gridPoint(c.q));render()}
-      break
-    case 'ctx-stop':
-      // Place one stop as the Add stop tool would, on a nearby line or the grid, then return to selecting.
-      if(!editable('transit'))break
-      use('pointer');setTool('stop')
-      placeStop(c.q,undefined,false,false)
-      setTool('pointer');render()
-      break
-    case 'ctx-label':case 'ctx-landmark':
-      if(editable('labels'))editNote(gridPoint(c.q),undefined,act==='ctx-landmark')
-      break
-    case 'ctx-center':flyTo(c.q,camera.scale,300);break
-    case 'ctx-zoom-in':zoomBy(1.5,c.q);break
-    case 'ctx-zoom-out':zoomBy(1/1.5,c.q);break
-    case 'ctx-add-stop':addStopOnRoute(c.q,id);break
-    case 'ctx-add-bend':
-      if(editable('transit')&&insertBend(c.q,{kind:'route',id,i:0}))changed()
-      break
-    case 'ctx-straighten':if(r)runStraighten(r);break
-    case 'ctx-swap':if(r&&el.dataset.with)toggleSwap(r.id,el.dataset.with);break
-    case 'ctx-legend-reset':if(p.legend){checkpoint();Object.assign(p.legend,legendHome());changed()}break
-    case 'ctx-badges':
-      if(r){checkpoint();const show=r.hideCode||!p.codes;r.hideCode=!show;if(show)p.codes=true;refresh(id);changed()}
-      break
-    case 'ctx-reset-badge':if(r){checkpoint();r.badges[i]=pt();changed()}break
-    case 'ctx-stop-label':
-      if(s){checkpoint();s.hidden=!s.hidden;if(!s.hidden)p.labels=true;refresh(id);changed()}
-      break
-    case 'ctx-zone-vertex':
-      if(z&&z.points.length>3){checkpoint();z.points.splice(i,1);changed()}
-      break
-    case 'ctx-note-name':if(n){checkpoint();n.hidden=!n.hidden;refresh(id);changed()}break
-    case 'ctx-order':if(f)reorder(f,el.dataset.to!);break
-    case 'ctx-reverse':
-      if(f){checkpoint();f.points.reverse();f.position=100-f.position;refresh(id);changed()}
-      break
-    case 'ctx-zone-add':if(z){checkpoint();addZoneVertex({kind:'zoneMid',id,i},c.q);changed()}break
-    case 'ctx-add-vertex':if(f){checkpoint();addVertex({kind:'midpoint',id,i},c.q);changed()}break
-    case 'ctx-drop-vertex':if(f){setCorner(i);dropVertex(f)}break
-    case 'ctx-export':if(f){checkpoint();f.exported=!f.exported;refresh(id);changed()}break
-    case 'ctx-feature-lock':case 'ctx-feature-hide':{
-      if(!f)break
-      const lock=act==='ctx-feature-lock'
-      checkpoint()
-      if(lock)f.locked=true
-      else f.visible=false
-      if(editor?.id===id)closeEditor()
-      setSel(undefined);setCorner(-1);refresh(id)
-      toast(`${f.name} ${lock?'locked':'hidden'}. Find it in Layers.`)
-      changed();break
-    }
-  }
-}
 // On a narrow screen the sidebar, a menu or the view panel covers part of the map, and a tap
 // meant to put it away often lands on another object. The first press on the map only closes
 // what is open; it can still pan or pinch, but it selects, edits and places nothing.

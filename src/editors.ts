@@ -7,7 +7,7 @@ import {type Font,type Landmark,lineColor,themeFor,landmarkInk,labelInk} from '.
 import {colors,installColorPicker} from './colorPicker.ts'
 import {straighten} from './straighten.ts'
 import {type Lettering,swapKey,dropTransfers,runsOn,setServiceDay,type ServiceDay,serves,pt,plus,minus,uid,mean,length,newRoute,removeStop,removeRoute,textColor,codeFrom,type Route,type Note,type Zone,type XY,type Stop} from './model.ts'
-import {nearest} from './geometry.ts'
+import {nearest,snap} from './geometry.ts'
 import {esc} from './render.ts'
 import {symbols,typeForm,item,badge,field,nameField,routeForm,zoneForm,inspectorForm,routeSample,codeLink,codeHint} from './ui.ts'
 import {routeName,recolorName,remodeName} from './whimsy.ts'
@@ -19,8 +19,8 @@ import {home} from './camera.ts'
 import {checkpoint,changed} from './projects.ts'
 import {closeMenu} from './menus.ts'
 import {plural} from './bar.ts'
-import {preview,cancel} from './drawing.ts'
-import {type Editor,editor,rolling,p,defaultView,v,tool,undo,obj,terrain,route,stop,chosenZone,single,setEditor,setTyping,setPending,setCorner,setV,setSel,setActive,setLastRouteView,typing,pending,corner,d,active} from './state.ts'
+import {gridPoint,preview,cancel} from './drawing.ts'
+import {type Editor,type Target,editor,rolling,p,defaultView,v,tool,undo,obj,terrain,route,stop,chosenZone,single,setEditor,setTyping,setPending,setCorner,setV,setSel,setActive,setLastRouteView,typing,pending,corner,d,active} from './state.ts'
 import {render,baseSettings,legendSettings,toggleLegend,mirrorCaret} from './hooks.ts'
 
 export function closeEditor(){
@@ -302,7 +302,7 @@ export function dropVertex(f:Feature){
   if(f.points.length<=minimum(f.kind)){toast('Too few points');return}
   checkpoint();f.points.splice(corner,1);setCorner(-1);syncCorner(f);changed()
 }
-export function syncCorner(f:Feature){
+function syncCorner(f:Feature){
   const button=inspector.querySelector<HTMLButtonElement>('[data-act=drop-point]')
   if(button)button.disabled=f.points.length<=minimum(f.kind)
 }
@@ -379,4 +379,16 @@ export function installEditors(){
     else if(pending)render()
     else preview()
   })
+}
+export function addVertex(t:Target,q:XY){
+  const f=terrain(t.id)!
+  const pos=f.snap?snap(q,p.grid):q
+  f.points.splice(t.i,0,pos);t.kind='corner';setCorner(t.i);syncCorner(f)
+  return pos
+}
+// Insert a zone corner at a + handle; the target becomes that corner so a drag keeps moving it.
+export function addZoneVertex(t:Target,q:XY){
+  const z=chosenZone(t.id)!,pos=gridPoint(q)
+  z.points.splice(t.i,0,pt(pos.x,pos.y));t.kind='vertex'
+  return pt(pos.x,pos.y)
 }
