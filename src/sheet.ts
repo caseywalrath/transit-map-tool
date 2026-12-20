@@ -6,7 +6,8 @@ import {narrow,phone,phoneQuery} from './breakpoints.ts'
 import {getPref,setPref} from './storage.ts'
 import {$,svg,inspector,navigatorPanel,sheet,grab,peekLabel,drawn} from './dom.ts'
 import {editor,p,d,sel,camera} from './state.ts'
-import {refreshBar,flyTo} from './hooks.ts'
+import {flyTo} from './camera.ts'
+import {refreshBar} from './hooks.ts'
 
 export let quiet=false,barStale=false
 export function hushed(f:()=>void){quiet=narrow();try{f()}finally{quiet=false}}
