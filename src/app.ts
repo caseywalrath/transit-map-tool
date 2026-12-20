@@ -1,17 +1,17 @@
-import {presets,canEdit,minimum,insertFeature,feature,harborScenery,type Kind,type Feature,type Group} from './features.ts'
-import {scenery,drawFeature,vertices} from './scenery.ts'
+import {presets,canEdit,minimum,feature,harborScenery,type Kind,type Feature,type Group} from './features.ts'
+import {scenery,vertices} from './scenery.ts'
 import {basePanel,featureForm} from './baseUI.ts'
 import {moving,traffic,poke} from './vehicles.ts'
 import {flourish} from './flourish.ts'
-import {type Font,type Landmark,type ModeStyle,themes,fonts,modeStyle,dashArray,gridName,gridNames,gridIndex,gridSizes,lineColor,themeFor,chooseStyle,landmarkInk,labelInk} from './styles.ts'
+import {type Font,type Landmark,type ModeStyle,themes,fonts,gridName,gridNames,gridIndex,gridSizes,lineColor,themeFor,chooseStyle,landmarkInk,labelInk} from './styles.ts'
 import {paperArt,ornament,furniture,furnitureInfo} from './bespoke.ts'
 import {ambient,styleTransition,typeOut} from './ambient.ts'
 import {colors,installColorPicker} from './colorPicker.ts'
-import {straighten,rayPoint} from './straighten.ts'
-import {type Lettering,swapKey,dropTransfers,bounds,modes,runsOn,setServiceDay,type ServiceDay,setService,serves,pt,scale,plus,minus,uid,mean,length,unit,clamp,sample,corridorDemo,newRoute,blank,removeStop,removeRoute,stopAt,palette,anchorFor,textColor,codeFrom,type Settings,type Route,type Note,type Zone,type XY,type Stop,type Inset,insetStyles,insetVisibility} from './model.ts'
-import {layout,rounded,nearest,snap,elbow,coord} from './geometry.ts'
+import {straighten} from './straighten.ts'
+import {type Lettering,swapKey,dropTransfers,bounds,modes,runsOn,setServiceDay,type ServiceDay,setService,serves,pt,scale,plus,minus,uid,mean,length,unit,clamp,sample,corridorDemo,newRoute,blank,removeStop,removeRoute,anchorFor,textColor,codeFrom,type Settings,type Route,type Note,type Zone,type XY,type Stop,type Inset,insetStyles,insetVisibility} from './model.ts'
+import {layout,nearest,snap,coord} from './geometry.ts'
 import {resizeInset,resizeInsetSource,zoomInset} from './insets.ts'
-import {insetSourceHits,insetArt,artwork,grid,tileLayer,esc,fontFaces,badgeOffset,drawZone,type Selection} from './render.ts'
+import {insetSourceHits,insetArt,artwork,grid,tileLayer,esc,fontFaces,badgeOffset} from './render.ts'
 import {serviceControls,modePanel,modePreview,styleCards,symbols,typeForm,icon,btn,item,sep,badge,header,side,tools,type Tool,help,gestures,field,nameField,routeForm,zoneForm,toggle,inspectorForm,routeSample,action,codeLink,codeHint,options} from './ui.ts'
 
 import {stopName,routeName,rerollRoute,recolorName,remodeName,delay} from './whimsy.ts'
@@ -21,8 +21,8 @@ import {narrow,phone,coarse,reducedMotion} from './breakpoints.ts'
 import {accent} from './tokens.ts'
 import {getPref,setPref} from './storage.ts'
 import {$,svg,dialog,menu,input,inspector,navigatorPanel,sheet,drawn,mac,bendKey,toast,val} from './dom.ts'
-import {type Editor,type Target,editor,typing,rolling,prefix,p,shape,pending,corner,showVertices,defaultView,v,d,tool,sel,active,front,zoneDraft,bendRoute,nextBend,multi,undo,redo,camera,space,ctx,last,menuAt,pressTimer,obj,terrain,route,stop,chosenZone,single,lastRouteView,
-  setEditor,setTyping,setRolling,setP,setShape,setPending,setCorner,setShowVertices,setDeferredPoints,setV,setD,setTool,setSel,setActive,setFront,setZoneDraft,setBendRoute,setNextBend,setBatching,setMulti,setSpace,setCtx,setLast,setMenuAt,setPressTimer,setLastRouteView} from './state.ts'
+import {type Editor,type Target,drag,setDrag,editor,typing,rolling,prefix,p,shape,pending,corner,showVertices,defaultView,v,d,tool,sel,active,front,zoneDraft,nextBend,multi,undo,redo,camera,space,ctx,last,menuAt,pressTimer,obj,terrain,route,stop,chosenZone,single,lastRouteView,
+  setEditor,setTyping,setRolling,setP,setShape,setPending,setCorner,setShowVertices,setDeferredPoints,setV,setD,setTool,setSel,setActive,setBendRoute,setNextBend,setMulti,setSpace,setCtx,setLast,setMenuAt,setPressTimer,setLastRouteView} from './state.ts'
 import {quiet,hushed,setDrawer,raise} from './sheet.ts'
 import {base,barCover,extent,setExtent,syncFit,home,fitMap,resize,place,restTimer,camTransform,moved,stopMotion,zoomAt,zoom,flyTo,zoomBy,fling} from './camera.ts'
 import {simplifying,simplifyPanel,refreshSimplify,centreHandle,compare,installSimplify} from './simplifyPanel.ts'
@@ -32,9 +32,10 @@ import {exportDialog} from './exportDialog.ts'
 import {save,checkpoint,changed,historyChange,openProject,downloadProject,saveCopy,openList,filePrompt} from './projects.ts'
 import {closeMenu,dismissMenu,asSheet,setHeldOpen,projectMenu,hideTip} from './menus.ts'
 import {plural,barMenu,extendHandles,refreshBar,syncThemeColor} from './bar.ts'
+import {touchInput,setTouchInput,reach,gridPoint,preview,cancel,finish,extend,use,segmentAt,placeStop,previewStroke,simplify,commitStroke,insertBend,addStopOnRoute} from './drawing.ts'
 import {bind} from './hooks.ts'
 
-bind({refreshBar,draw,selectionSummary,edit,render,cancel,closeEditor,editable,inspect,swapPanel,styleSettings,baseSettings})
+bind({editRoute,editStop,editFeature,refreshBar,draw,selectionSummary,edit,render,cancel,closeEditor,editable,inspect,swapPanel,styleSettings,baseSettings})
 
 document.head.appendChild(document.createElement("style")).textContent=fontFaces()
 const availableConnections=new Set<string>()
@@ -149,187 +150,6 @@ function draw(flash?:string){
       ],{duration:235,easing:'ease-out'})
     }
   }
-}
-function gridPoint(q:XY){return snap(q,p.snap?p.grid:0)}
-function nearStop(q:XY){
-  return [...d.stops.values()].filter(s=>!s.bend).find(s=>length(minus(s,q))*camera.scale<reach(13)||length(minus(s,gridPoint(q)))<.01)
-}
-function endStop(){
-  const r=route()
-  return r?stop(front?r.stops[0]:r.stops.at(-1)!):undefined
-}
-function preview(q?:XY,flip=false,alt=false){
-  const g=$('draft')
-  if(!g)return
-  let body=editor?.preview?.()||''
-  if(shape){
-    const points=[...shape.points,...q?[shape.snap?snap(q,p.grid):q]:[]]
-    const draft={...shape,points}
-    body=drawFeature(draft,themeFor(p))+vertices(draft,camera.scale,-1,true)
-  }
-  if(tool==='zone'&&zoneDraft){
-    const points=[...zoneDraft.points,...q?[gridPoint(q)]:[]]
-    body=drawZone(points,zoneDraft.color)+points.map(point=>`<circle cx="${point.x}" cy="${point.y}" r="6" fill="white" stroke="${zoneDraft!.color}" stroke-width="3"/>`).join('')
-  }
-  if(q&&(tool==='line'||tool==='stop')){
-    const bend=tool==='line'&&(nextBend||alt)
-    const a=endStop(),near=!bend&&nearStop(q)
-    const b=near||(tool==='line'&&p.angles&&a?rayPoint(a,q,p.snap?p.grid:0):gridPoint(q)),color=tool==='line'&&route()?lineColor(p,route()!):accent
-    if(a&&tool==='line'){
-      const style=modeStyle(p,route()!.mode),theme=themeFor(p),width=theme.width*style.width/100
-      body+=`<path d="${rounded([a,...elbow(a,b,flip!==front),b],theme.radius)}" stroke="${color}" stroke-width="${width}" stroke-dasharray="${dashArray(style.pattern,width)}" fill="none" stroke-linecap="round" opacity=".55"/>`
-    }
-    body+=`<g transform="translate(${coord(b)})"><circle r="15" fill="${color}" opacity=".22"/>${bend?`<rect x="-5" y="-5" width="10" height="10" transform="rotate(45)" fill="white" stroke="${accent}" stroke-width="2.5"/>`:`<circle r="7" fill="white" stroke="${color}" stroke-width="3"/>`}</g>`
-  }
-  if(tool==='bend'&&q&&!drag){
-    const segment=segmentAt(q,bendRoute)
-    if(segment&&length(minus(q,segment.pos))*camera.scale<reach(18))body+=`<g transform="translate(${coord(gridPoint(segment.pos))})"><rect x="-5" y="-5" width="10" height="10" transform="rotate(45)" fill="white" stroke="${accent}" stroke-width="2.5"/></g>`
-  }
-  g.innerHTML=body
-}
-function cancel(){
-  closeEditor()
-  setShape(undefined);setCorner(-1);setShowVertices(true);setPending(undefined);setDeferredPoints([])
-  setStreetAdjust(undefined)
-  setZoneDraft(undefined);setSel(undefined);setNextBend(false);setBendRoute('');setTool('pointer');setFront(false);closeMenu();multi.clear()
-  setDrawer(false)
-}
-function finish(){
-  if(shape){
-    if(shape.points.length<minimum(shape.kind)){toast('Add more points to finish');return}
-    const f=shape;cancel();checkpoint();p.scenery=true;insertFeature(p,f)
-    editFeature(f);changed();return
-  }
-  if(tool==='zone'&&zoneDraft){
-    if(zoneDraft.points.length<3){toast('Place at least three corners');return}
-    const z=zoneDraft;cancel();checkpoint();p.zones.push(z);setSel({id:z.id,kind:'zone'});changed();return
-  }
-  cancel();render()
-}
-function extend(r:Route,start=false){
-  if(!editable('transit'))return
-  if(!runsOn(r,v.serviceDay))v.serviceDay=undefined
-  cancel();setActive(r.id);setFront(start);setTool('line')
-  if(!r.visible){checkpoint();r.visible=true;changed()}
-  else render()
-}
-function use(t:Tool){
-  if(single()&&t!=='pointer')return
-  if(['line','bend','stop'].includes(t)&&!editable('transit')||t==='zone'&&!editable('zones')||['text','landmark'].includes(t)&&!editable('labels'))return
-  if(editor&&t==='pointer'&&!pending){
-    setTool(t);render();return
-  }
-  cancel()
-  if(t==='line'){
-    editRoute()
-    setTool('line');setDrawer(false)
-    svg.focus({preventScroll:true});render();return
-  }
-  if(t==='zone')setZoneDraft({id:uid(),color:palette[(4+p.zones.length)%palette.length],name:'Zone '+(p.zones.length+1),type:'Microtransit',points:[],visible:true,label:pt()})
-  setTool(t);render()
-}
-function segmentAt(q:XY,id?:string){
-  let best=Infinity,match:{r:Route,index:number,pos:XY}|undefined
-  for(const [rid,edges] of d.segments){
-    if(id&&id!==rid)continue
-    for(const s of edges){
-      const pos=nearest(q,s.a,s.b),dist=length(minus(pos,q))
-      if(dist<best&&(id||dist*camera.scale<reach(13))){best=dist;match={r:s.r,index:s.index,pos}}
-    }
-  }
-  return match
-}
-// Every route whose line runs through a point, so a stop placed on a shared
-// corridor is served by each route there rather than only the nearest one.
-function segmentsThrough(q:XY,at:XY,first:{r:Route,index:number,pos:XY}){
-  const list=[first]
-  for(const [rid,edges] of d.segments){
-    if(rid===first.r.id)continue
-    let best=Infinity,match:{r:Route,index:number,pos:XY}|undefined
-    for(const s of edges){
-      const pos=nearest(at,s.a,s.b),dist=Math.min(length(minus(pos,at)),length(minus(nearest(q,s.a,s.b),q)))
-      if(dist<best){best=dist;match={r:s.r,index:s.index,pos}}
-    }
-    if(match&&best<1)list.push(match)
-  }
-  return list
-}
-function insertOnRoutes(s:Stop,q:XY,first:{r:Route,index:number,pos:XY}){
-  for(const seg of segmentsThrough(q,s,first)){
-    if(seg.r.stops.includes(s.id))continue
-    if(seg.r.stops.some(k=>length(minus(stop(k)!,s))<.01))continue
-    seg.r.stops.splice(seg.index,0,s.id)
-  }
-}
-function placeStop(q:XY,target:Selection|undefined,bend:boolean,reverse:boolean){
-  const old=bend&&tool==='line'?undefined:nearStop(q)
-  if(tool==='stop'&&old){editStop(stop(old.id)!);return}
-  const r=route()
-  const segment=tool==='stop'?segmentAt(q,target?.kind==='route'?target.id:undefined):undefined
-  // Clicking the far end of the route closes it into a loop.
-  if(tool==='line'&&r&&old&&!pending&&r.stops.length>2&&!r.loop&&old.id===(front?r.stops.at(-1):r.stops[0])){
-    checkpoint();r.loop=true;cancel();setSel({kind:'route',id:r.id});toast('Loop closed');changed();return
-  }
-  const anchor=tool==='line'&&r&&p.angles?endStop():undefined
-  const point=old||(anchor?rayPoint(anchor,q,p.snap?p.grid:0):gridPoint(segment?.pos||q))
-  const s=old||stopAt(point,stopName(p))
-  if(!old&&bend&&tool==='line'){s.bend=true;s.name='Bend'}
-  if(tool==='line'&&r){
-    const a=endStop()
-    if(a&&(a.id===s.id||length(minus(s,a))<.01))return
-    setNextBend(false)
-    checkpoint()
-    if(pending){p.routes.push(pending);setPending(undefined);closeEditor()}
-    if(a&&reverse){
-      const b=elbow(a,s,!front)[0]
-      if(b){const via=stopAt(b,'Bend');via.bend=true;p.stops.push(via);front?r.stops.unshift(via.id):r.stops.push(via.id)}
-    }
-    if(front)r.badges[0]=pt();else r.badges[1]=pt()
-    front?r.stops.unshift(s.id):r.stops.push(s.id)
-  }else{
-    checkpoint()
-    if(segment)insertOnRoutes(s,segment.pos,segment)
-  }
-  if(!old)p.stops.push(s)
-  changed(s.id)
-}
-// Drag to draw: the stroke is a guide while held, then simplified into bends with a stop where it ends.
-function previewStroke(points:XY[]){
-  const g=$('draft'),r=route()
-  if(!g||!r)return
-  const a=endStop(),line=[...a?[a]:[],...points]
-  g.innerHTML=`<path d="M${line.map(coord).join('L')}" stroke="${lineColor(p,r)}" stroke-width="${3/camera.scale}" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/>`
-}
-function simplify(points:XY[],tolerance:number):XY[]{
-  if(points.length<3)return points
-  const a=points[0],b=points.at(-1)!
-  let worst=0,at=0
-  for(let i=1;i<points.length-1;i++){
-    const dist=length(minus(points[i],nearest(points[i],a,b)))
-    if(dist>worst){worst=dist;at=i}
-  }
-  if(worst<=tolerance)return [a,b]
-  return [...simplify(points.slice(0,at+1),tolerance).slice(0,-1),...simplify(points.slice(at),tolerance)]
-}
-function commitStroke(stroke:XY[]){
-  const r=route()
-  if(!r)return
-  // A stroke that starts at the first stop extends the start of the route.
-  const first=stop(r.stops[0]),last=stop(r.stops.at(-1)!),near=(s:Stop|undefined)=>!!s&&length(minus(s,stroke[0]))*camera.scale<reach(16)
-  if(r.stops.length>1&&near(first)&&!near(last))setFront(true)
-  else if(near(last))setFront(false)
-  const tolerance=Math.max(10/camera.scale,p.snap?p.grid/2:0)
-  const points=simplify(stroke,tolerance)
-  // Without a route to extend, where the stroke begins is the first stop.
-  const corners=endStop()?points.slice(1):points
-  checkpoint();setBatching(true)
-  try{
-    corners.forEach((q,i)=>{
-      const end=i===corners.length-1||!endStop()&&i===0
-      placeStop(q,undefined,!end&&!nearStop(q),false)
-    })
-  }finally{setBatching(false)}
-  setNextBend(false)
 }
 function closeEditor(){
   if(!editor)return
@@ -1118,23 +938,7 @@ function resizeLabel(t:Target,delta:XY){
   const field=inspector.querySelector<HTMLInputElement>('input[name=size]')
   if(field)field.value=String(size)
 }
-function insertBend(q:XY,t?:Target,dest?:XY){
-  const seg=segmentAt(q,bendRoute||(t?.kind==='route'?t.id:undefined))
-  if(!seg||length(minus(seg.pos,q))*camera.scale>Math.max(reach(17),14*camera.scale))return
-  const pos=gridPoint(dest||seg.pos)
-  if(!dest&&[seg.index-1,seg.index%seg.r.stops.length].some(i=>length(minus(stop(seg.r.stops[i])!,pos))<.01)){
-    toast('Choose a point between stops or drag the line');return
-  }
-  checkpoint()
-  const s=stopAt(pos,'Bend')
-  s.bend=true
-  p.stops.push(s);seg.r.stops.splice(seg.index,0,s.id)
-  setSel({kind:'stop',id:s.id})
-  return s
-}
-type Drag={inset?:number,source?:boolean,start:XY,client:XY,center:XY,moving:boolean,pan:boolean,target?:Target,original?:XY,stroke?:XY[],finishStroke?:boolean,marquee?:boolean,group?:[XY,XY][],dismiss?:boolean}
 let lastLabelClick:{id:string,time:number}|undefined
-let drag:Drag|undefined
 const fingers=new Map<number,XY>()
 let pinch=0,pinchMid=pt(0,0)
 // A two-finger tap zooms out; it is a tap while both fingers go down and up quickly, barely moving.
@@ -1145,9 +949,7 @@ let emptyTap:{x:number,y:number,t:number}|undefined
 // A press that misses (or lands only on a zone or basemap area) takes the nearest item within
 // 8 px for a mouse or 22 px for a fingertip, so a line stays easy to hit however far out the view
 // is zoomed. On touch the snapping and closing distances grow too.
-let touchInput=false
-for(const type of ['pointerdown','pointermove'] as const)svg.addEventListener(type,e=>{if(type==='pointerdown'||e.pointerType==='mouse')touchInput=e.pointerType!=='mouse'},{capture:true})
-const reach=(px:number)=>touchInput?Math.round(px*1.7):px
+for(const type of ['pointerdown','pointermove'] as const)svg.addEventListener(type,e=>{if(type==='pointerdown'||e.pointerType==='mouse')setTouchInput(e.pointerType!=='mouse')},{capture:true})
 const broad=new Set(['feature','zone'])
 function pick(e:MouseEvent){
   const direct=pickAt(e.target as Element)
@@ -1233,7 +1035,7 @@ function underPointer(x:number,y:number,skip=''):MenuTarget[]{
   return list.slice(0,4)
 }
 function openContext(t:Target|undefined,x:number,y:number,keyboard=false){
-  clearTimeout(pressTimer);drag=undefined;hideTip()
+  clearTimeout(pressTimer);setDrag(undefined);hideTip()
   const draft=drafting()
   const o=t&&!single()&&!draft?resolve(p,t):undefined
   const legendHit=t?.kind==='legend'&&!single()&&!draft
@@ -1281,20 +1083,6 @@ function refresh(id:string){
   if(editor?.id===id)swapPanel(()=>edit(id))
   else if(editor?.reopen===baseSettings)swapPanel(baseSettings)
 }
-function addStopOnRoute(q:XY,id:string){
-  if(!editable('transit'))return
-  const seg=segmentAt(q,id)
-  if(!seg)return
-  const pos=gridPoint(seg.pos)
-  if(seg.r.stops.some(k=>length(minus(stop(k)!,pos))<.01)){toast('Choose a point between stops');return}
-  const old=p.stops.find(s=>!s.bend&&length(minus(s,pos))<.01)
-  checkpoint()
-  const s=old||stopAt(pos,stopName(p))
-  if(!old)p.stops.push(s)
-  insertOnRoutes(s,seg.pos,seg)
-  editStop(s);changed(s.id)
-}
-// Multi-select: shift+click toggles an item, shift+drag selects an area.
 const groupKinds=new Set(['stop','label','route','badge','note','zone','zoneLabel','feature','geoLabel'])
 function selectable(t:Target){
   if(!groupKinds.has(t.kind))return
@@ -1615,14 +1403,14 @@ svg.addEventListener('pointerdown',e=>{
   const client=pt(e.clientX,e.clientY)
   fingers.set(e.pointerId,client)
   if(fingers.size>=2){
-    pinch=fingerGap();pinchMid=mean([...fingers.values()]);drag=undefined;emptyTap=undefined
+    pinch=fingerGap();pinchMid=mean([...fingers.values()]);setDrag(undefined);emptyTap=undefined
     twoTap=fingers.size===2?{t:performance.now(),gap:pinch,mid:pinchMid,moved:false}:undefined
     return
   }
   panTrail=[]
   if(dismiss){
     closeMenu();showViewPanel(false);dismissedAt=performance.now()
-    drag={start:place(e),client,center:camera.center,moving:false,pan:true,dismiss:true}
+    setDrag({start:place(e),client,center:camera.center,moving:false,pan:true,dismiss:true})
     return
   }
   const target=pick(e)
@@ -1640,7 +1428,7 @@ svg.addEventListener('pointerdown',e=>{
   const marquee=e.shiftKey&&e.button===0&&tool==='pointer'&&!target&&inset===undefined&&!space&&!single()
   const unselectedBend=tool==='bend'&&target?.kind==='stop'&&!!stop(target.id)?.bend&&!selected
   const pan=!marquee&&(e.button===1||space||single()||unselectedBend||tool==='pointer'&&(!original||!!editor?.submit))
-  drag={inset,source:!!frame&&frame.hasAttribute('data-source'),finishStroke:e.shiftKey,start:place(e),client,center:camera.center,moving:false,pan,target,original:original&&pt(original.x,original.y),marquee,group}
+  setDrag({inset,source:!!frame&&frame.hasAttribute('data-source'),finishStroke:e.shiftKey,start:place(e),client,center:camera.center,moving:false,pan,target,original:original&&pt(original.x,original.y),marquee,group})
   // Press and hold stands in for a right-click on touch screens.
   if(e.pointerType!=='mouse')setPressTimer(window.setTimeout(()=>{
     if(!drag||drag.moving||fingers.size!==1)return
@@ -1731,7 +1519,7 @@ svg.addEventListener('pointermove',e=>{
     draw()
   }else preview(q,e.shiftKey,bendKey(e))
 })
-svg.addEventListener('pointercancel',e=>{clearTimeout(pressTimer);fingers.delete(e.pointerId);drag=undefined})
+svg.addEventListener('pointercancel',e=>{clearTimeout(pressTimer);fingers.delete(e.pointerId);setDrag(undefined)})
 svg.addEventListener('pointerleave',()=>{if(!drag)preview()})
 svg.addEventListener('pointerup',e=>{
   clearTimeout(pressTimer)
@@ -1741,7 +1529,7 @@ svg.addEventListener('pointerup',e=>{
     const tap=twoTap;twoTap=undefined
     if(!tap.moved&&performance.now()-tap.t<300)zoomBy(.5,place({clientX:tap.mid.x,clientY:tap.mid.y}))
   }
-  const prev=drag;drag=undefined
+  const prev=drag;setDrag(undefined)
   if(!prev)return
   const t=prev.target
   svg.dataset.tool=space?'pan':tool

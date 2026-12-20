@@ -1,6 +1,7 @@
 // Calls from a module into one that sits above it (ultimately app.ts), bound once at startup with
 // bind(). Calling through here keeps the modules free of import cycles.
-import type {Group} from './features.ts'
+import type {Group,Feature} from './features.ts'
+import type {Route,Stop} from './model.ts'
 import type {Editor} from './state.ts'
 type Hooks={
   refreshBar():void
@@ -15,6 +16,9 @@ type Hooks={
   styleSettings():void
   baseSettings():void
   edit(id:string):void
+  editRoute(exists?:Route):void
+  editStop(s:Stop):void
+  editFeature(f:Feature):void
 }
 const h={} as Hooks
 export function bind(fns:Partial<Hooks>){Object.assign(h,fns)}
@@ -30,3 +34,6 @@ export const swapPanel=(open:()=>void)=>h.swapPanel(open)
 export const styleSettings=()=>h.styleSettings()
 export const baseSettings=()=>h.baseSettings()
 export const edit=(id:string)=>h.edit(id)
+export const editRoute=(exists?:Route)=>h.editRoute(exists)
+export const editStop=(s:Stop)=>h.editStop(s)
+export const editFeature=(f:Feature)=>h.editFeature(f)
