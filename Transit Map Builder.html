@@ -654,7 +654,6 @@ svg.adjustStreet #art,svg.adjustStreet #terrain,svg.adjustStreet #insets,svg.adj
 .setting small{margin-left:auto;font-size:11.5px;font-weight:550;color:var(--muted)}
 .setting small+.switch{margin-left:8px}
 .switch:disabled{opacity:.45;cursor:not-allowed}
-.fixedStyle .hint{margin:6px 0 4px}
 /* Fixed styles: ambient motion, station hover glow and the Cyberpunk label glitch. Editor only. */
 #ambient{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 /* Only where something can hover: on a touch screen a tap leaves :hover behind, which would leave these on. */
@@ -918,7 +917,7 @@ svg.adjustStreet #art,svg.adjustStreet #terrain,svg.adjustStreet #insets,svg.adj
    <div class="setting">${le("line")}Route badges${Qt("codes","Route badges",e.codes)}</div>
    ${r?`<div class="setting">${le("legend")}Legend${Qt("legend","Legend",!!e.legend?.on)}</div>`:""}
    <div class="setting">${le("Bus")}Animated vehicles${Qt("vehicles","Animated vehicles",t)}</div>
-   <hr><div class="fieldlabel">Appearance</div>`,s=kt("Badge size","badgeScale",e.badgeScale??100,150,60)+kt("Mid-route badge density","badgeDensity",e.badgeDensity??0,5,0,""),i=`<button type="button" class="mode-nav" data-act="mode-styles">${le("layers",17)}Style by mode${le("right",16)}</button>`,l=o.bespoke?.furniture?.includes("stamp")?`<label>Stamp<select name="stamp">${[["","None"],["draft","Draft"],["approved","Approved"]].map(([u,h])=>`<option value="${u}" ${(e.stamp||"")===u?"selected":""}>${h}</option>`).join("")}</select></label>`:"",f=a?`<div class="fixedStyle"><p class="hint">${re(o.name)} is a fixed style: its colors, fonts and line treatment can't be changed. Choose a preset above to customize.</p>${l}${s}</div>${i}`:`<details class="customize" name="appearance"><summary>${le("settings",17)}Customize style</summary>
+   <hr><div class="fieldlabel">Appearance</div>`,s=kt("Badge size","badgeScale",e.badgeScale??100,150,60)+kt("Mid-route badge density","badgeDensity",e.badgeDensity??0,5,0,""),i=`<button type="button" class="mode-nav" data-act="mode-styles">${le("layers",17)}Style by mode${le("right",16)}</button>`,l=o.bespoke?.furniture?.includes("stamp")?`<label>Stamp<select name="stamp">${[["","None"],["draft","Draft"],["approved","Approved"]].map(([u,h])=>`<option value="${u}" ${(e.stamp||"")===u?"selected":""}>${h}</option>`).join("")}</select></label>`:"",f=a?`<div class="fixedStyle">${l}${s}</div>${i}`:`<details class="customize" name="appearance"><summary>${le("settings",17)}Customize style</summary>
      <div class="row">${Uo("Paper","paper",o.paper)}${Uo("Text","ink",o.ink)}</div>
      <label>Route palette<select name="palettePreset"><option value="">Match map style</option>${e.mods?.palette&&!Object.values(ur).some(u=>u.palette.join()===o.palette.join())?"<option selected disabled>Custom</option>":""}${Object.entries(ur).filter(([,u])=>!u.bespoke).map(([u,h])=>`<option value="${u}" ${e.mods?.palette&&h.palette.join()===o.palette.join()?"selected":""}>${h.name}</option>`).join("")}</select></label>
      <div class="paletteStrip">${o.palette.map(u=>`<i style="background:${u}"></i>`).join("")}</div>
