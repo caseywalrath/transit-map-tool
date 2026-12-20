@@ -5,7 +5,7 @@
 Settings that change the exported map stay in the sidebar footer. Editing aids that never appear in an export sit beside the canvas.
 
 - **Layers** (network view only) holds feature drawing, layer visibility and locks, the basemap feature list and the street map. The footer row shows a Street map tag while tiles are on.
-- **Map options** starts with Simplify network in network view. Display groups Dark mode, stop and zone labels, route badges, the network legend and animated vehicles. Appearance groups the collapsible Map style gallery, Customize style and Style by mode.
+- **Map options** starts with Simplify network in network view. Display groups Dark mode, stop and zone labels, route badges, the network legend and animated vehicles. Appearance groups the collapsible Map style gallery (it lists the other styles; the one in use is named on the row), Customize style and Style by mode.
 - The lower-right **Grid** button opens a panel with Size, Show, Snap and Draw lines at 45°. The panel keeps the active sidebar editor and drawing draft intact, and its controls stay mounted during map redraws so the slider retains focus throughout a drag. Escape closes it first and returns focus to the button. Clicking outside or tabbing away also closes it.
 - Clear map is in the project menu.
 
