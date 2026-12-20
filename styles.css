@@ -77,7 +77,8 @@ aside{width:var(--side);background:white;flex:none;border-right:1px solid var(--
 #inspector .days{gap:4px;margin-top:9px}
 #inspector .days span{font-size:11.5px}
 .days input:focus-visible+span{outline:2px solid var(--violet);outline-offset:2px}
-#inspector .colors{display:grid;grid-template-columns:repeat(6,28px);gap:11px 0;margin:12px 3px 18px}
+#inspector .colors{display:grid;grid-template-columns:repeat(6,28px);gap:11px 0;margin:0}
+#inspector .swatches{display:grid;row-gap:11px;margin:12px 3px 18px}
 #inspector .colors button{width:28px;height:28px}
 #inspector .colors button:hover{transform:scale(1.08)}
 #inspector .colors .picked{outline-color:#3a425a}
@@ -220,7 +221,12 @@ input[type=checkbox]{width:16px;height:16px;margin:0 8px 0 0}
 .row>label{flex:1;min-width:0;margin-block:0}
 .row:not(.equal)>label:first-child{flex:0 0 76px}
 .colors{justify-content:space-between;margin:11px 0 18px}
-.colors button{display:grid;place-items:center;border-radius:50%;position:relative;margin:0;box-shadow:inset 0 0 0 1px #7181a022}
+/* Every color swatch is the same rounded square: base colors, their tints and shades, the custom well and the summary chip. */
+.colors button{display:grid;place-items:center;border-radius:8px;position:relative;margin:0;box-shadow:inset 0 0 0 1px #7181a022}
+.color-picker:not(.more) .tone{display:none}
+/* With More colors each column reads as one color from pale to dark, so its rows sit close together. */
+#inspector .color-picker.more .colors{row-gap:6px}
+#inspector .color-picker.more .swatches{row-gap:16px}
 .colors button:not(.picked) svg{display:none}
 .colors button.picked{outline:2px solid #323d55;outline-offset:2px}
 .color-head{display:flex;align-items:center;gap:8px;margin-top:14px}
@@ -229,13 +235,11 @@ input[type=checkbox]{width:16px;height:16px;margin:0 8px 0 0}
 .color-head button:hover{box-shadow:inset 0 0 0 1px var(--violet)}
 .color-well{position:relative;display:grid;place-items:center}
 .color-well svg{position:absolute;pointer-events:none}
-#customColor{width:29px;height:26px;padding:0;border:none;background:transparent;cursor:pointer;border-radius:7px;box-shadow:0 0 0 1px var(--rule)}
+#customColor{width:28px;height:28px;padding:0;border:none;background:transparent;cursor:pointer;border-radius:8px;box-shadow:0 0 0 1px var(--rule)}
 #customColor::-webkit-color-swatch-wrapper{padding:0}
-#customColor::-webkit-color-swatch{border:none;border-radius:6px}
+#customColor::-webkit-color-swatch{border:none;border-radius:8px}
+#customColor::-moz-color-swatch{border:none;border-radius:8px}
 #moreColors{border-block:1px solid var(--rule);padding:12px 0 14px;margin-bottom:14px;animation:appear .15s ease-out}
-#moreColors strong{color:var(--muted);font-size:12px;font-weight:660}
-#inspector #moreColors .colors{row-gap:8px;margin:10px 3px 14px}
-#inspector #moreColors .colors button{height:23px;border-radius:7px}
 .color-values{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:6px}
 .color-values label{margin:0;min-width:0;font-size:12px}
 #inspector .color-values input[type=text]{height:32px;margin-top:4px;padding:3px;font-size:12.5px;text-align:center;font-variant-numeric:tabular-nums;border-radius:7px}
@@ -365,7 +369,7 @@ p{font-size:13.5px;line-height:1.55;color:#5c6980;margin:10px 0}
  .panelBody{padding-block:12px}.panelBody hr{margin-block:11px}
  .panelBody>label{margin-top:11px}
  .sample{margin-bottom:14px;padding-block:7px}
- #inspector .colors{margin-block:10px 13px;row-gap:9px}
+ #inspector .swatches{margin-block:10px 13px;row-gap:9px}#inspector .colors{row-gap:9px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 /* Basemap drawing and layer controls */
