@@ -1,8 +1,9 @@
 import type {Drawing} from './geometry.ts'
 import {clamp,type Project,type Route,type XY} from './model.ts'
-import {mix,themeFor,type Bespoke,type MapTheme} from './styles.ts'
+import {mix,themeFor,fonts,type Bespoke,type MapTheme} from './styles.ts'
+import {reducedMotionQuery} from './breakpoints.ts'
 
-const motion=window.matchMedia('(prefers-reduced-motion: reduce)')
+const motion=reducedMotionQuery
 export const moving=(p:Project)=>p.vehicles??!motion.matches
 const bus=(mode:string)=>mode==='Bus'||mode==='BRT'
 const R=5.8
@@ -149,7 +150,7 @@ function depart(s:Slot,progress=0){
   node.innerHTML=part.map(({path})=>strokes.map(([w,c,o,dots])=>`<path d="${path.getAttribute('d')}" fill="none" stroke="${c}" stroke-width="${dots?Math.max(1.6,w*width):w*width}" stroke-opacity="${o}" stroke-linecap="round" stroke-dasharray="0 1000000"/>`).join('')).join('')+
     (kind==='train'?'<circle fill="#f3e6c4"/><circle fill="#f3e6c4"/><circle fill="#f3e6c4"/>':'')+
     `<g class="bounce"><g class="vehicleHead">${heads(s,color,width).map((h,i)=>`<g class="frame"${i?' visibility="hidden"':''}>${h}</g>`).join('')}</g></g>`+
-    (kind==='dimension'?`<text font-size="9" fill="#ffffff" text-anchor="middle" font-family="'Share Tech Mono',monospace"></text>`:'')
+    (kind==='dimension'?`<text font-size="9" fill="#ffffff" text-anchor="middle" font-family="${fonts['Share Tech Mono']}"></text>`:'')
   const paths=[...node.querySelectorAll<SVGPathElement>(':scope > path')]
   part.forEach((p,i)=>{p.trail=paths.slice(i*strokes.length,(i+1)*strokes.length)})
   if(kind==='pieces')layPieces(node,part,color,width)

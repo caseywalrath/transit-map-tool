@@ -1,6 +1,8 @@
 import type {Project,Route} from './model.ts'
 
 export const palette = ['#f34652','#3076f6','#0cbb83','#ffa610','#9056ee','#12b8da','#f26ba9','#f87532','#164d94','#008e84','#ac5b42','#273249']
+// Default colors for new map text: navy for landmarks, slate for labels.
+export const landmarkInk=palette[8],labelInk=palette[11]
 export const fonts = {
   'DM Sans':'DM,Arial,sans-serif',
   'Humanist':'Trebuchet MS,Segoe UI,sans-serif',

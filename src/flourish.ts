@@ -3,8 +3,9 @@
 // on every redraw while it lasts, and nothing is left behind once it ends. Exports draw their own SVG.
 import type {Project,XY} from './model.ts'
 import type {Drawing} from './geometry.ts'
+import {reducedMotionQuery} from './breakpoints.ts'
 
-const still=matchMedia('(prefers-reduced-motion: reduce)')
+const still=reducedMotionQuery
 const DROP=480,GROW_MAX=1000
 // A stretch grows from where the line used to end (from) toward its new end (to); a new line grows from its start.
 type Grow={start:number,from?:string,to?:string,loop?:boolean}

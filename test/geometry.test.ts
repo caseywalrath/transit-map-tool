@@ -138,8 +138,8 @@ test('styles preserve explicit colors, accept old saves and validate fonts, icon
   p.notes.push({x:1,y:2,id:'test',text:'Gate',color:'#af56d2',size:20,font:'Mono',symbol:'Airport'})
   assert.ok(isProject(p))
   assert.equal(isProject({...p,style:'__proto__'}),false)
-  assert.equal(isProject({...p,notes:[{...p.notes[0],symbol:'wrong'}]}),false)
-  assert.equal(isProject({...p,notes:[{...p.notes[0],font:'wrong'}]}),false)
+  assert.equal(isProject({...p,notes:[{...p.notes[0],symbol:'wrong' as never}]}),false)
+  assert.equal(isProject({...p,notes:[{...p.notes[0],font:'wrong' as never}]}),false)
   r.skipped=['unknown']
   assert.equal(isProject(p),false)
   assert.equal(new Set(gridSizes.map(gridName)).size,5)
@@ -253,7 +253,7 @@ test('bus weight is independent of BRT and mode overrides scale with map style',
   assert.equal(modeStyle(p,'Bus').pattern,'Dashed')
   assert.ok(!isProject({...p,modeStyles:{Plane:p.modeStyles.Bus}}))
   assert.ok(!isProject({...p,modeStyles:{Bus:{...p.modeStyles.Bus,width:0}}}))
-  assert.ok(!isProject({...p,modeStyles:{Bus:{...p.modeStyles.Bus,pattern:'invalid'}}}))
+  assert.ok(!isProject({...p,modeStyles:{Bus:{...p.modeStyles.Bus,pattern:'invalid' as never}}}))
 })
 test('mixed-width lanes stay separated, centered and proportional through a turn',()=>{
   const p=blank('Shared line')

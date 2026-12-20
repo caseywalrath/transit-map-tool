@@ -4,7 +4,7 @@ import {basePanel,featureForm,slider} from './baseUI.ts'
 import {SimplifyRun,presets as simplifyPresets,presetOf,runsOff,type SimplifySettings,type RunStats,type Lines} from './pipeline.ts'
 import {moving,traffic,poke,rescale} from './vehicles.ts'
 import {flourish} from './flourish.ts'
-import {type Font,type Landmark,type ModeStyle,themes,fonts,modeStyle,dashArray,gridName,gridNames,gridIndex,gridSizes,lineColor,themeFor,chooseStyle} from './styles.ts'
+import {type Font,type Landmark,type ModeStyle,themes,fonts,modeStyle,dashArray,gridName,gridNames,gridIndex,gridSizes,lineColor,themeFor,chooseStyle,landmarkInk,labelInk} from './styles.ts'
 import {paperArt,ornament,furniture,furnitureInfo} from './bespoke.ts'
 import {ambient,styleTransition,typeOut} from './ambient.ts'
 import {colors,installColorPicker} from './colorPicker.ts'
@@ -19,6 +19,9 @@ import {exportMap} from './files.ts'
 import {stopName,routeName,rerollRoute,recolorName,remodeName,delay} from './whimsy.ts'
 import {readFeed} from './gtfs.ts'
 import {contextMenu,resolve,lanePartners,transferOptions,type Draft,type MenuTarget} from './contextMenu.ts'
+import {narrow,phone,coarse,reducedMotion,phoneQuery} from './breakpoints.ts'
+import {accent} from './tokens.ts'
+import {getPref,setPref} from './storage.ts'
 
 const $=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id)! as T
 const svg=document.querySelector<SVGSVGElement>('#canvas')!
@@ -29,14 +32,12 @@ const inspector=$<HTMLFormElement>('inspector'),navigatorPanel=$('navigator')
 // and the map stays in view. Settings open from the bar's Settings button, the item's name in the
 // bar, a second tap, or the sheet itself. "opened" means the drawer is out, or the sheet is raised.
 const sheet=$('sidebar'),grab=$('grab'),peekLabel=$('peekTitle')
-const narrow=()=>matchMedia('(max-width:930px)').matches
-const phone=()=>matchMedia('(max-width:740px)').matches
 const drawn=()=>document.body.classList.contains('opened')
 let quiet=false,barStale=false
 function hushed(f:()=>void){quiet=narrow();try{f()}finally{quiet=false}}
 // The sheet reopens at the height last chosen, half or full.
 let tall=false
-try{tall=localStorage.getItem('sheetHeight')==='full'}catch{}
+tall=getPref('sheetHeight')==='full'
 function setDrawer(open:boolean){
   if(drawn()===open)return
   document.body.classList.toggle('opened',open)
@@ -316,7 +317,7 @@ function extendHandles(r:Route,enter:boolean){
     }
     const name=stop(end?ids.at(-1)!:ids[0])?.name||''
     return `<g data-kind="extend" data-id="${r.id}" data-i="${end}" transform="translate(${coord(at)})" role="button" aria-label="Extend from ${esc(name)}"><title>Extend from ${esc(name)}</title>
-      <g class="extendHandle${enter?' enter':''}"><circle r="16" fill="transparent"/><circle r="11" fill="#6745eb" stroke="white" stroke-width="2.4"/><path d="M-4.6 0H4.6M0 -4.6V4.6" stroke="white" stroke-width="2.2" stroke-linecap="round"/></g></g>`
+      <g class="extendHandle${enter?' enter':''}"><circle r="16" fill="transparent"/><circle r="11" fill="${accent}" stroke="white" stroke-width="2.4"/><path d="M-4.6 0H4.6M0 -4.6V4.6" stroke="white" stroke-width="2.2" stroke-linecap="round"/></g></g>`
   }).join('')
 }
 function refreshBar(){
@@ -324,8 +325,17 @@ function refreshBar(){
   renderHeader(draft?!!draft.points.length:!!undo.length,draft?!!deferredPoints.length:!!redo.length)
   peekTitle()
 }
+// The browser chrome on phones (theme-color) matches the header, light or dark.
+let themed:boolean|undefined
+function syncThemeColor(){
+  if(themed===!!p.dark)return
+  themed=!!p.dark
+  const meta=document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+  if(meta)meta.content=getComputedStyle($('header')).backgroundColor
+}
 function render(flash?:string){
   document.documentElement.classList.toggle('dark',!!p.dark)
+  syncThemeColor()
   $('workspace').style.background=themeFor(p).paper
   refreshBar()
   syncGrid()
@@ -340,7 +350,7 @@ function render(flash?:string){
   if(tool==='erase')guide='Click an item to erase'
   if(streetAdjust)guide='Drag to move the street map. Scroll or pinch to zoom it. Hold Space to move your view.'
   // Touch screens tap rather than click and have no Shift or Enter. The guide names the tool, as the bar shows icons alone.
-  if(guide&&matchMedia('(pointer:coarse)').matches)guide=forTouch(guide)
+  if(guide&&coarse())guide=forTouch(guide)
   if(guide&&tool!=='pointer'&&tool!=='terrain'&&!streetAdjust)guide=`<span><b>${tools[tool][0]}</b> ${guide}</span>`
   // Before a route or zone has its first point, the bar shows the tool pressed and the guide offers the exit.
   const drawing=tool==='line'&&!pending||tool==='zone'&&!!zoneDraft?.points.length||!!shape||tool==='bend'
@@ -426,7 +436,7 @@ function draw(flash?:string){
   if(simplifying)$('handles').insertAdjacentHTML('beforeend',centreHandle())
   preview()
   mirrorCaret()
-  if(flash&&tool==='line'&&route()&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
+  if(flash&&tool==='line'&&route()&&!reducedMotion()){
     const line=svg.querySelector<SVGPathElement>(`[data-kind="route"][data-id="${active}"] path:last-child`)
     const stop=d.stops.get(flash)
     if(line&&stop){
@@ -479,7 +489,7 @@ function place(e:{clientX:number,clientY:number}){
 let restTimer=0,motion=0
 let tween:{c0:XY,z0:number,c1:XY,z1:number,at?:XY,t0:number,dur:number}|undefined
 const minScale=()=>Math.min(.04,base*.2),maxScale=()=>base*6
-const still=()=>matchMedia('(prefers-reduced-motion:reduce)').matches
+const still=reducedMotion
 function camTransform(){
   const {center,w,h,scale:z}=camera
   return `translate(${w/2} ${h/2}) scale(${z}) translate(${-center.x} ${-center.y})`
@@ -556,16 +566,16 @@ function preview(q?:XY,flip=false,alt=false){
   if(q&&(tool==='line'||tool==='stop')){
     const bend=tool==='line'&&(nextBend||alt)
     const a=endStop(),near=!bend&&nearStop(q)
-    const b=near||(tool==='line'&&p.angles&&a?rayPoint(a,q,p.snap?p.grid:0):gridPoint(q)),color=tool==='line'&&route()?lineColor(p,route()!):'#6944ed'
+    const b=near||(tool==='line'&&p.angles&&a?rayPoint(a,q,p.snap?p.grid:0):gridPoint(q)),color=tool==='line'&&route()?lineColor(p,route()!):accent
     if(a&&tool==='line'){
       const style=modeStyle(p,route()!.mode),theme=themeFor(p),width=theme.width*style.width/100
       body+=`<path d="${rounded([a,...elbow(a,b,flip!==front),b],theme.radius)}" stroke="${color}" stroke-width="${width}" stroke-dasharray="${dashArray(style.pattern,width)}" fill="none" stroke-linecap="round" opacity=".55"/>`
     }
-    body+=`<g transform="translate(${coord(b)})"><circle r="15" fill="${color}" opacity=".22"/>${bend?'<rect x="-5" y="-5" width="10" height="10" transform="rotate(45)" fill="white" stroke="#6745eb" stroke-width="2.5"/>':`<circle r="7" fill="white" stroke="${color}" stroke-width="3"/>`}</g>`
+    body+=`<g transform="translate(${coord(b)})"><circle r="15" fill="${color}" opacity=".22"/>${bend?`<rect x="-5" y="-5" width="10" height="10" transform="rotate(45)" fill="white" stroke="${accent}" stroke-width="2.5"/>`:`<circle r="7" fill="white" stroke="${color}" stroke-width="3"/>`}</g>`
   }
   if(tool==='bend'&&q&&!drag){
     const segment=segmentAt(q,bendRoute)
-    if(segment&&length(minus(q,segment.pos))*camera.scale<reach(18))body+=`<g transform="translate(${coord(gridPoint(segment.pos))})"><rect x="-5" y="-5" width="10" height="10" transform="rotate(45)" fill="white" stroke="#6745eb" stroke-width="2.5"/></g>`
+    if(segment&&length(minus(q,segment.pos))*camera.scale<reach(18))body+=`<g transform="translate(${coord(gridPoint(segment.pos))})"><rect x="-5" y="-5" width="10" height="10" transform="rotate(45)" fill="white" stroke="${accent}" stroke-width="2.5"/></g>`
   }
   g.innerHTML=body
 }
@@ -759,7 +769,7 @@ function backToList(){
   else closeEditor()
   if(back){back();return}
   render()
-  if(!matchMedia('(max-width:930px)').matches)svg.focus({preventScroll:true})
+  if(!narrow())svg.focus({preventScroll:true})
 }
 function inspect(title:string,body:string,options:Editor){
   if(options.id||options.apply)cancel()
@@ -897,7 +907,7 @@ function editStop(s:Stop){
   }})
 }
 function editNote(pos:XY,n?:Note,landmark=false){
-  const note:Note=n||{id:uid(),x:pos.x,y:pos.y,text:landmark?'Landmark':'Label',color:landmark?'#164d94':'#273249',size:landmark?15:18,symbol:landmark?'Landmark':undefined}
+  const note:Note=n||{id:uid(),x:pos.x,y:pos.y,text:landmark?'Landmark':'Label',color:landmark?landmarkInk:labelInk,size:landmark?15:18,symbol:landmark?'Landmark':undefined}
   if(!n){checkpoint();p.notes.push(note);cancel();changed()}
   const signs=note.symbol?symbols(note.symbol):''
   const visible=note.symbol?`<label class="checkline"><input type="checkbox" name="show" ${note.hidden?'':'checked'}>Show name</label>`:''
@@ -1233,7 +1243,7 @@ $('bottom').innerHTML=`<div id="viewDock" class="float">
     <div id="viewPanel" class="float" role="group" aria-label="Grid &amp; drawing" hidden>
       <div class="view-body">${viewControls('gridSize')}</div>
     </div>
-  </div>${btn('help','help',matchMedia('(pointer:coarse)').matches?'Gestures':'Keyboard shortcuts  ?','float help','',20)}`
+  </div>${btn('help','help',coarse()?'Gestures':'Keyboard shortcuts  ?','float help','',20)}`
 const viewDock=$('viewDock'),viewButton=$('viewButton'),viewPanel=$('viewPanel')
 function syncGrid(){
   const name=gridName(p.grid)
@@ -1463,9 +1473,9 @@ function centreHandle(){
   const st=simplifying
   if(!st?.handle||st.comparing||st.settings.outskirts<=0)return ''
   const at=st.drag?.at||st.handle.at,z=camera.scale
-  return `<path d="M${st.handle.ring.map(coord).join('L')}Z" fill="none" stroke="#6745eb" stroke-width="${1.6/z}" stroke-dasharray="${6/z} ${6/z}" opacity=".65" pointer-events="none"/>
+  return `<path d="M${st.handle.ring.map(coord).join('L')}Z" fill="none" stroke="${accent}" stroke-width="${1.6/z}" stroke-dasharray="${6/z} ${6/z}" opacity=".65" pointer-events="none"/>
     <g data-kind="simplifyCentre" transform="translate(${coord(at)}) scale(${1/z})" style="cursor:move" role="button" aria-label="Compression center"><title>Drag to move the compression center</title>
-    <circle r="18" fill="transparent"/><circle r="11" fill="white" stroke="#6745eb" stroke-width="3"/><circle r="3.5" fill="#6745eb"/></g>`
+    <circle r="18" fill="transparent"/><circle r="11" fill="white" stroke="${accent}" stroke-width="3"/><circle r="3.5" fill="${accent}"/></g>`
 }
 function compare(on:boolean){
   const st=simplifying
@@ -1598,7 +1608,7 @@ svg.addEventListener('pointerup',e=>{
 type ExportChoice={format:string,area:string,resolution:string,transparent:boolean,scenery:boolean}
 function lastExport():ExportChoice{
   const first={format:coarse()?'png':'svg',area:'full',resolution:'2',transparent:false,scenery:true}
-  try{return {...first,...JSON.parse(localStorage.getItem('exportChoice')||'{}')}}catch{return first}
+  try{return {...first,...JSON.parse(getPref('exportChoice')||'{}')}}catch{return first}
 }
 function exportDialog(){
   const c=lastExport(),basemap=!!(p.scenery&&p.features.length&&!single())
@@ -1609,7 +1619,7 @@ function exportDialog(){
     <label class="checkline"><input type="checkbox" name="transparent" ${c.transparent?'checked':''}>Transparent background (SVG, PNG)</label>
     ${basemap?`<label class="checkline"><input type="checkbox" name="scenery" ${c.scenery?'checked':''}>Include basemap</label>`:''}`,'Export',async fd=>{
       const choice:ExportChoice={format:String(fd.get('format')),area:String(fd.get('area')),resolution:String(fd.get('resolution')),transparent:fd.has('transparent'),scenery:basemap?fd.has('scenery'):c.scenery}
-      try{localStorage.setItem('exportChoice',JSON.stringify(choice))}catch{}
+      setPref('exportChoice',JSON.stringify(choice))
       try{const done=await exportMap(p,v,d,camera,fd);if(done!=='cancelled')toast(done==='shared'?'Map shared':'Map exported')}catch{toast(delay('the export never arrived. Try a lower resolution.'))}
     })
 }
@@ -1621,7 +1631,6 @@ document.addEventListener('click',e=>{
   if(toggles?.length===1)toggles[0].click()
 })
 // Touch screens get their gestures instead of keyboard shortcuts.
-const coarse=()=>matchMedia('(pointer:coarse)').matches
 function showHelp(){
   if(coarse())modal('Gestures',gestures,'',()=>{})
   else modal('Keyboard shortcuts',help,'',()=>{})
@@ -1950,9 +1959,9 @@ function labelHandle(id:string){
   const x=box.x+box.width/2< -1?left:left+w,y=top+h
   const size=Number((label.getAttribute('font-size')||labelObject(id)?.size||14))
   $('handles').innerHTML=`<g transform="${label.getAttribute('transform')}">
-    <rect x="${left}" y="${top}" width="${w}" height="${h}" rx="${3*unit}" fill="none" stroke="#7550ef" stroke-width="${unit}" pointer-events="none"/>
+    <rect x="${left}" y="${top}" width="${w}" height="${h}" rx="${3*unit}" fill="none" stroke="${accent}" stroke-width="${unit}" pointer-events="none"/>
     <g data-kind="size" data-id="${id}" data-i="${size}" transform="translate(${x} ${y})">
-    <circle r="${11*unit}" fill="transparent"/><rect x="${-5*unit}" y="${-5*unit}" width="${10*unit}" height="${10*unit}" rx="${2*unit}" stroke="#6944ed" stroke-width="${2*unit}" fill="white"/></g></g>`
+    <circle r="${11*unit}" fill="transparent"/><rect x="${-5*unit}" y="${-5*unit}" width="${10*unit}" height="${10*unit}" rx="${2*unit}" stroke="${accent}" stroke-width="${2*unit}" fill="white"/></g></g>`
 }
 function resizeLabel(t:Target,delta:XY){
   const item=labelObject(t.id)!
@@ -2289,7 +2298,7 @@ function selectArea(a:XY,b:XY,add:boolean){
 }
 function multiOverlay(){
   if(multi.size<2)return ''
-  const c='#7550ef',u=1/camera.scale
+  const c=accent,u=1/camera.scale
   let body=''
   for(const id of multi){
     const s=d.stops.get(id),track=d.tracks.get(id),n=p.notes.find(k=>k.id===id),z=chosenZone(id),f=terrain(id)
@@ -2462,7 +2471,7 @@ menu.addEventListener('contextmenu',e=>e.preventDefault())
 // at least one height its way. Tapping the handle steps up.
 function setSheet(full:boolean){
   tall=full
-  try{localStorage.setItem('sheetHeight',full?'full':'half')}catch{}
+  setPref('sheetHeight',full?'full':'half')
   document.body.classList.toggle('sheetFull',full)
   syncSheet()
   if(!full)queueMicrotask(reveal)
@@ -2473,7 +2482,7 @@ function syncSheet(){
   navigatorPanel.inert=peeking;inspector.inert=peeking
   grab.setAttribute('aria-label',peeking?'Open panel: '+peekLabel.textContent:document.body.classList.contains('sheetFull')?'Shrink panel':'Expand panel')
 }
-matchMedia('(max-width:740px)').addEventListener('change',syncSheet)
+phoneQuery.addEventListener('change',syncSheet)
 function peekTitle(){
   let text='Routes · '+p.routes.length
   if(editor){
@@ -2617,7 +2626,7 @@ function reveal(){
 // meant to put it away often lands on another object. The first press on the map only closes
 // what is open; it can still pan or pinch, but it selects, edits and places nothing.
 function drawerOpen(){
-  return matchMedia('(max-width:930px)').matches&&
+  return narrow()&&
     (document.body.classList.contains('opened')||!!menu.childElementCount||!viewPanel.hidden)
 }
 let dismissedAt=-1e9
@@ -2718,7 +2727,7 @@ svg.addEventListener('pointermove',e=>{
   }
   if(drag.marquee){
     const a=drag.start,u=1/camera.scale
-    $('draft').innerHTML=`<rect x="${Math.min(a.x,q.x)}" y="${Math.min(a.y,q.y)}" width="${Math.abs(q.x-a.x)}" height="${Math.abs(q.y-a.y)}" fill="#7550ef" fill-opacity=".08" stroke="#7550ef" stroke-width="${1.5*u}" stroke-dasharray="${5*u} ${4*u}"/>`
+    $('draft').innerHTML=`<rect x="${Math.min(a.x,q.x)}" y="${Math.min(a.y,q.y)}" width="${Math.abs(q.x-a.x)}" height="${Math.abs(q.y-a.y)}" fill="${accent}" fill-opacity=".08" stroke="${accent}" stroke-width="${1.5*u}" stroke-dasharray="${5*u} ${4*u}"/>`
     return
   }
   if(drag.pan){
@@ -2958,7 +2967,7 @@ for(const type of ['gesturestart','gesturechange'])document.addEventListener(typ
 coachGestures()
 // The first time the editor opens on a touch screen, a card names the map gestures once.
 function coachGestures(){
-  try{if(!coarse()||localStorage.getItem('gestureHint'))return;localStorage.setItem('gestureHint','seen')}catch{return}
+  if(!coarse()||getPref('gestureHint'))return;setPref('gestureHint','seen')
   const card=document.createElement('div')
   card.id='coach';card.setAttribute('role','status')
   card.innerHTML=`<div><b>Pinch</b> to zoom and move · <b>double-tap</b> to zoom in · <b>two-finger tap</b> to zoom out${phone()?'<small>More in the project menu, under Gestures &amp; tips</small>':''}</div><button type="button" class="button">Got it</button>`
@@ -3007,7 +3016,7 @@ function mirrorCaret(){
   const end=Math.min(field.selectionEnd??0,text.getNumberOfChars()),start=Math.min(field.selectionStart??end,end)
   const point=(i:number)=>i?text.getEndPositionOfChar(i-1):text.getStartPositionOfChar(0)
   const a=point(start),b=point(end),box=text.getBBox()
-  text.insertAdjacentHTML('afterend',`<rect id="textCaret" pointer-events="none" transform="${text.getAttribute('transform')||''}" x="${a.x}" y="${box.y}" width="${Math.max(1.6,b.x-a.x)}" height="${box.height}" fill="#8762ff" opacity="${start===end?1:.32}"/>`)
+  text.insertAdjacentHTML('afterend',`<rect id="textCaret" pointer-events="none" transform="${text.getAttribute('transform')||''}" x="${a.x}" y="${box.y}" width="${Math.max(1.6,b.x-a.x)}" height="${box.height}" fill="${accent}" opacity="${start===end?1:.32}"/>`)
 }
 document.addEventListener('selectionchange',mirrorCaret)
 inspector.addEventListener('focusout',()=>svg.querySelector('#textCaret')?.remove())
@@ -3049,3 +3058,6 @@ function releaseInset(e:PointerEvent){
 }
 svg.addEventListener('pointerup',releaseInset,true)
 svg.addEventListener('pointercancel',releaseInset,true)
+// Offline use of the published site. Local development (plain http) and the single-file copy,
+// which has no manifest, skip it.
+if('serviceWorker' in navigator&&location.protocol==='https:'&&document.querySelector('link[rel="manifest"]'))navigator.serviceWorker.register('sw.js').catch(()=>{})

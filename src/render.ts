@@ -6,6 +6,7 @@ import {normal,laneOffset,pointKey,type Band} from './corridors.ts'
 import {runsOn,type Lettering,type Note,type Stop,type XY,type Project,type Settings,type Route,pt,plus,minus,mean,scale,length,unit,textColor,clamp,anchorFor} from './model.ts'
 import {type Drawing,badgeWidth,rounded,coord,world,isLoop} from './geometry.ts'
 import {routeInk,shapedStop,shapedInterchange,squareEnds,badgeShape,dimensionLine,decoFrame,cityMark,chipPad,inside,type CarContext} from './bespoke.ts'
+import {accent} from './tokens.ts'
 declare const FONT_DATA:string
 declare const EXTRA_FONTS:Record<string,string>
 // Each face covers every weight, so single-weight faces are never synthetically bolded.
@@ -78,7 +79,7 @@ function serviceCodes(s:Stop,d:Drawing,served:Set<string>,pos:XY,anchor:string){
   let x=anchor==='middle'?-total/2:anchor==='end'?-total:0
   const marks=routes.map((r,i)=>{
     const w=widths[i],color=d.colors.get(r.id)!
-    const mark=`<g transform="translate(${x} ${dy})"><rect y="-8" width="${w}" height="16" rx="5" fill="${color}"/><text x="${w/2}" dy=".35em" font-family="DM,Arial,sans-serif" font-size="11" font-weight="800" fill="${textColor(color)}" text-anchor="middle">${esc(r.code)}</text></g>`
+    const mark=`<g transform="translate(${x} ${dy})"><rect y="-8" width="${w}" height="16" rx="5" fill="${color}"/><text x="${w/2}" dy=".35em" font-family="${fonts['DM Sans']}" font-size="11" font-weight="800" fill="${textColor(color)}" text-anchor="middle">${esc(r.code)}</text></g>`
     x+=w+2
     return mark
   }).join('')
@@ -319,7 +320,7 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
   if(show('transit'))for(const s of d.stops.values()){
     if(s.bend){
       if(edit&&!d.single&&(bends||sel?.id===s.id||d.routes.some(r=>r.id===sel?.id&&r.stops.includes(s.id))))
-        handles+=`<g ${data('stop',s.id)} transform="${at(s)}"><circle r="12" fill="transparent"/><rect x="-5.5" y="-5.5" width="11" height="11" rx="2" transform="rotate(45)" fill="white" stroke="#6745eb" stroke-width="2.5"/></g>`
+        handles+=`<g ${data('stop',s.id)} transform="${at(s)}"><circle r="12" fill="transparent"/><rect x="-5.5" y="-5.5" width="11" height="11" rx="2" transform="rotate(45)" fill="white" stroke="${accent}" stroke-width="2.5"/></g>`
       continue
     }
     const count=d.counts.get(s.id)
@@ -457,16 +458,16 @@ export function insetArt(p:Project,v:Settings,d:Drawing,base:string,editing=fals
       sourceHandles=['nw','ne','sw','se'].map(corner=>{
         const cx=corner.includes('w')?x:x+width,cy=corner.includes('n')?y:y+height
         return `<g transform="translate(${cx} ${cy})">
-          <rect x="${-r}" y="${-r}" width="${2*r}" height="${2*r}" rx="${r*.35}" fill="white" stroke="#6745eb" stroke-width="${r*.44}" pointer-events="none"/>
+          <rect x="${-r}" y="${-r}" width="${2*r}" height="${2*r}" rx="${r*.35}" fill="white" stroke="${accent}" stroke-width="${r*.44}" pointer-events="none"/>
           <rect data-inset="${n}" data-source data-edge="${corner}" style="cursor:${corner}-resize" x="${-pad}" y="${-pad}" width="${2*pad}" height="${2*pad}" fill="transparent"/>
         </g>`
       }).join('')
     }
     const bounds=`x="${x}" y="${y}" width="${width}" height="${height}"`
-    return `<g class="insetSource" pointer-events="none" fill="none" stroke="${active?'#6745eb':theme.ink}" stroke-linejoin="round">
+    return `<g class="insetSource" pointer-events="none" fill="none" stroke="${active?accent:theme.ink}" stroke-linejoin="round">
       ${lines.map(([a,b])=>`<path d="M${coord(a)}L${coord(b)}" stroke-width="1.25" opacity=".42"/>`).join('')}
       <rect ${bounds} stroke-width="${active?2.5/viewScale:1.8}" stroke-dasharray="6 4" opacity="${active?1:.68}"/>
-      ${editing?`<rect ${bounds} data-inset="${n}" data-source class="${active?'movable':''}" fill="${active?'#6745eb':'none'}" fill-opacity=".09" stroke="transparent" stroke-width="${12/viewScale}"/>`:''}
+      ${editing?`<rect ${bounds} data-inset="${n}" data-source class="${active?'movable':''}" fill="${active?accent:'none'}" fill-opacity=".09" stroke="transparent" stroke-width="${12/viewScale}"/>`:''}
     </g>`
   }).join('')
   return `<defs>${shadow}${clean}</defs>`+sources+p.insets.map((i,n)=>{
@@ -485,7 +486,7 @@ export function insetArt(p:Project,v:Settings,d:Drawing,base:string,editing=fals
     const edges=active?['n','s','e','w','nw','ne','sw','se'].map(edge=>{
       const x=edge.includes('w')?0:edge.includes('e')?w:null
       const y=edge.includes('n')?0:edge.includes('s')?h:null
-      const grip=active?`<rect class="insetGrip" pointer-events="none" x="${f.x+(x??w/2)-radius}" y="${f.y+(y??h/2)-radius}" width="${2*radius}" height="${2*radius}" rx="${radius*.35}" fill="white" stroke="#6745eb" stroke-width="${radius*.44}"/>`:''
+      const grip=active?`<rect class="insetGrip" pointer-events="none" x="${f.x+(x??w/2)-radius}" y="${f.y+(y??h/2)-radius}" width="${2*radius}" height="${2*radius}" rx="${radius*.35}" fill="white" stroke="${accent}" stroke-width="${radius*.44}"/>`:''
       return `<rect data-edge="${edge}" style="cursor:${edge}-resize" x="${f.x+(x===null?0:x-pad)}" y="${f.y+(y===null?0:y-pad)}" width="${x===null?w:2*pad}" height="${y===null?h:2*pad}" fill="transparent"/>${grip}`
     }).join(''):''
     return `<g ${editing?'data-inset="'+n+'" class="'+(active?'movable':'')+'"':''}>
@@ -493,7 +494,7 @@ export function insetArt(p:Project,v:Settings,d:Drawing,base:string,editing=fals
       <svg class="insetContent" x="${f.x}" y="${f.y}" width="${w}" height="${h}" viewBox="${box}" overflow="hidden" pointer-events="none">${content.map(name=>`<use href="#${key}-${name}"/>`).join('')}</svg>
       <rect class="insetFrame" x="${f.x}" y="${f.y}" width="${w}" height="${h}" fill="transparent" stroke="${theme.ink}" stroke-width="${lifted?1:2}" stroke-opacity="${lifted?.32:1}" ${i.style==='Dashed'?'stroke-dasharray="8 5"':''}/>
       ${double?`<rect x="${f.x+3}" y="${f.y+3}" width="${w-6}" height="${h-6}" fill="none" stroke="${theme.paper}" stroke-width="4"/><rect x="${f.x+5}" y="${f.y+5}" width="${w-10}" height="${h-10}" fill="none" stroke="${theme.ink}" stroke-width="1.25"/>`:''}
-      ${active?`<rect pointer-events="none" x="${f.x-offset}" y="${f.y-offset}" width="${w+2*offset}" height="${h+2*offset}" fill="none" stroke="#6745eb" stroke-width="${1.5/viewScale}"/>`:''}${edges}
+      ${active?`<rect pointer-events="none" x="${f.x-offset}" y="${f.y-offset}" width="${w+2*offset}" height="${h+2*offset}" fill="none" stroke="${accent}" stroke-width="${1.5/viewScale}"/>`:''}${edges}
     </g>`
   }).join('')+sourceHandles
 }
