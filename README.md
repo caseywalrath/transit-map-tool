@@ -14,9 +14,22 @@ Requires Node.js 24 and pnpm.
 pnpm install
 pnpm build
 pnpm test
+pnpm test:e2e
+pnpm lint
+pnpm typecheck
 pnpm start
 ```
+
+See [architecture_overview.md](architecture_overview.md) for the file structure and [docs/behavior/](docs/behavior/) for behavior.
 
 ## Publish
 
 Pushing to `main` builds the static app and publishes it to GitHub Pages using GitHub Actions.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+MIT. See [LICENSE](LICENSE).
