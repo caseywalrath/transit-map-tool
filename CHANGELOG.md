@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- On a phone, a pill above the peek bar names each change ("Moved Market St", "Recolored Crosstown") with Undo beside it, and after an undo offers Redo.
 - On a phone, the peek bar holds shortcuts while an item is selected: Rename, and for routes, zones, labels and landmarks a Color dot that opens their base colors over the map, so neither needs the sheet raised.
 - On a touch screen, Select more in the press-and-hold menu selects several items: each tap adds or removes one and a one-finger drag selects an area, until Done.
 - On a phone, a new label or landmark is named in a field over the map, with the settings sheet left down.
@@ -22,6 +23,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- Undo and redo on a narrow screen leave a lowered sheet or closed drawer as it was instead of opening it.
 - On a phone the peek bar drops its chevron and a tap no longer raises the sheet; swipe it up instead. Enter or Space on its handle still opens it.
 - A finger must move 10 px before it drags an item, up from 4 px, so a wobbly tap on a selected stop no longer nudges it. Pans still start at 4 px.
 - On a phone, tapping the map no longer raises the settings sheet, not even a second tap on the selected item or a new label, landmark or route; the peek bar names the settings and a swipe up opens them.

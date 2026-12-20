@@ -5,6 +5,7 @@
 import {textColor} from './model.ts'
 import {icon} from './ui.ts'
 import {setTyping} from './state.ts'
+import {refreshBar} from './hooks.ts'
 
 let open:HTMLElement|undefined
 export function quickColor(picker:HTMLElement,more:()=>void){
@@ -50,6 +51,7 @@ export function closeQuickColor(){
   open.remove();open=undefined
   removeEventListener('pointerdown',outside,true)
   removeEventListener('keydown',escape,true)
-  // The colors tried while the panel was open make one undo step.
+  // The colors tried while the panel was open make one undo step, which the undo pill now names.
   setTyping(undefined)
+  queueMicrotask(refreshBar)
 }

@@ -4,6 +4,7 @@
 import {$} from './dom.ts'
 import {icon} from './ui.ts'
 import {setTyping} from './state.ts'
+import {refreshBar} from './hooks.ts'
 
 let open:HTMLFormElement|undefined
 export function nameInline(field:HTMLInputElement,label:string){
@@ -33,4 +34,6 @@ export function closeInlineName(){
   form.remove()
   // The next edit starts its own undo step, as leaving the settings' field would.
   setTyping(undefined)
+  // The undo pill can now name the rename.
+  queueMicrotask(refreshBar)
 }
