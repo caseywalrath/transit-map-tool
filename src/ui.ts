@@ -1,5 +1,5 @@
 import {
-  Lock,LockOpen,Anchor,ChevronUp,ArrowLeftRight,Moon,MousePointer2,Palette,Route as Line,CircleDot,Type,Pentagon,Eraser,Undo2,Redo2,Cloud as CloudCheck,CloudOff,
+  Lock,LockOpen,Anchor,ChevronUp,ArrowLeftRight,Moon,MousePointer2,Palette,Route as Line,Type,Pentagon,Eraser,Undo2,Redo2,Cloud as CloudCheck,CloudOff,
   Save,Download,ChevronDown,ChevronRight,Plus,Minus,Maximize,Eye,EyeOff,Ellipsis,BusFront,
   Map,Magnet,Settings2,HelpCircle,X,Check,Trash2,Copy,Pencil,
   FilePlus2,FolderOpen,Upload,FileJson,Keyboard,PanelLeft,Waypoints,MoveRight,MoveLeft,
@@ -16,7 +16,7 @@ import {fonts,landmarks,themes,themeFor,lineColor,modeStyle,fillOf,dashArray,inS
 import {colors} from './colorPicker.ts'
 import {type Project,type Route,type Settings,type Zone,type Lettering,serves,textColor,modes,serviceDays,runsOn,pt,zoneFills,laneGaps,laneGapNames} from './model.ts'
 import {transfersAt,showConnections,type Transfer} from './connections.ts'
-const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,moon:Moon,pointer:MousePointer2,styles:Palette,landmark:MapPin,line:Line,stop:CircleDot,text:Type,zone:Pentagon,erase:Eraser,undo:Undo2,redo:Redo2,
+const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,moon:Moon,pointer:MousePointer2,styles:Palette,landmark:MapPin,line:Line,stop:Circle,text:Type,zone:Pentagon,erase:Eraser,undo:Undo2,redo:Redo2,
   saved:CloudCheck,unsaved:CloudOff,save:Save,download:Download,down:ChevronDown,right:ChevronRight,add:Plus,minus:Minus,fit:Maximize,eye:Eye,hide:EyeOff,more:Ellipsis,
   Bus:BusFront,
   map:Map,magnet:Magnet,settings:Settings2,help:HelpCircle,close:X,check:Check,trash:Trash2,copy:Copy,edit:Pencil,new:FilePlus2,
