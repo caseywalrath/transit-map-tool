@@ -75,9 +75,17 @@ export function setService(r:Route,id:string,on:boolean){
   r.skipped=(r.skipped||[]).filter(i=>i!==id)
   if(!on)r.skipped.push(id)
 }
+// WCAG relative luminance of a #rrggbb color.
+export const luminance = (color:string)=>{
+  const [r,g,b]=[1,3,5].map(i=>{const c=parseInt(color.slice(i,i+2),16)/255;return c<=.03928?c/12.92:((c+.055)/1.055)**2.4})
+  return .2126*r+.7152*g+.0722*b
+}
+// Text on a route or marker color: white while it keeps at least 3:1 contrast, the WCAG minimum for
+// bold text (badge codes are bold), otherwise dark. Picking the higher contrast outright would put
+// dark text on reds and oranges, where white reads better than the formula suggests.
 export const textColor = (color:string)=>{
-  const [r,g,b]=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16))
-  return (r*299+g*587+b*114)>178000?'#182134':'#fff'
+  const l=luminance(color)
+  return Number.isNaN(l)||1.05/(l+.05)>=3?'#fff':'#182134'
 }
 export function sample():Project {
   const p=blank('Harbor City')
