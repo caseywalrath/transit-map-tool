@@ -54,7 +54,7 @@ function syncSheet(){
 }
 phoneQuery.addEventListener('change',syncSheet)
 export function peekTitle(){
-  let text='Routes · '+p.routes.length
+  let text='Routes'
   if(editor){
     const head=inspector.querySelector('#editorTitle')?.textContent||''
     const o=sel?resolve(p,{...sel,i:0}):undefined

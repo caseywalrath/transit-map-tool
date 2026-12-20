@@ -15,7 +15,7 @@ test.describe('smoke',()=>{
     const errors=watchErrors(page)
     await openApp(page)
     await openProjectMenu(page)
-    await chooseMenuItem(page,'New project')
+    await chooseMenuItem(page,'New')
     await expect(projectName(page)).not.toHaveText('Harbor City')
     await openProjectMenu(page)
     await chooseMenuItem(page,'Harbor City')

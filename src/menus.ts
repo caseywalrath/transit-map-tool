@@ -61,8 +61,8 @@ export function popup(body:string,target:HTMLElement,title=''){
   menu.style.top=clamp(y+mh>innerHeight-8?rect.top-mh-6:y,8,innerHeight-mh-8)+'px'
 }
 export function projectMenu(el:HTMLElement){
-  popup(item('rename','edit','Rename project')+item('save-copy','copy','Save a copy')+'<hr>'+item('new','new','New project')+item('open','folder','Open project')+item('sample','reset','Harbor City')+'<hr>'+
-    item('json','json','Download project')+item('gtfs','map','Import GTFS')+'<hr>'+
+  popup(item('rename','edit','Rename')+item('save-copy','copy','Save a copy')+'<hr>'+item('new','new','New')+item('open','folder','Open…')+item('sample','harbor','Harbor City')+'<hr>'+
+    item('json','json','Download')+item('gtfs','map','Import GTFS')+'<hr>'+
     // On a phone the help button gives way to this.
     (phone()?item('help','help','Gestures & tips')+'<hr>':'')+item('clear','trash','Clear map','data-danger="true"'),el,p.name)
 }

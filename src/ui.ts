@@ -1,5 +1,5 @@
 import {
-  Lock,LockOpen,ChevronUp,ArrowLeftRight,Moon,MousePointer2,Spline,Palette,Route as Line,CircleDot,Type,Pentagon,Eraser,Undo2,Redo2,Cloud as CloudCheck,CloudOff,
+  Lock,LockOpen,Anchor,ChevronUp,ArrowLeftRight,Moon,MousePointer2,Spline,Palette,Route as Line,CircleDot,Type,Pentagon,Eraser,Undo2,Redo2,Cloud as CloudCheck,CloudOff,
   Save,Download,ChevronDown,ChevronRight,Plus,Minus,Maximize,Eye,EyeOff,Ellipsis,BusFront,
   Map,Magnet,Settings2,HelpCircle,X,Check,Trash2,Copy,Pencil,
   FilePlus2,FolderOpen,Upload,FileJson,Keyboard,PanelLeft,Waypoints,MoveRight,MoveLeft,
@@ -21,7 +21,7 @@ const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,m
   Bus:BusFront,
   map:Map,magnet:Magnet,settings:Settings2,help:HelpCircle,close:X,check:Check,trash:Trash2,copy:Copy,edit:Pencil,new:FilePlus2,
   folder:FolderOpen,upload:Upload,json:FileJson,keyboard:Keyboard,sidebar:PanelLeft,waypoints:Waypoints,forward:MoveRight,
-  backward:MoveLeft,arrow:ArrowRight,layers:Layers,reset:RotateCcw,grid:Grip,dashed:SquareDashed,network:Network,
+  backward:MoveLeft,arrow:ArrowRight,layers:Layers,reset:RotateCcw,harbor:Anchor,grid:Grip,dashed:SquareDashed,network:Network,
   back:ArrowLeft,focus:Focus,locate:LocateFixed,ring:Circle,click:MousePointerClick,image:FileImage,branch:GitFork,
   pin:MapPin,enter:CornerDownLeft,squares:Grid2X2,pipette:Pipette,
   'zoom-in':ZoomIn,'zoom-out':ZoomOut,'to-front':BringToFront,'to-back':SendToBack,sliders:SlidersHorizontal,
@@ -215,10 +215,10 @@ export function styleCards(p:Project,network=false,vehicles=false){
    <div class="setting">${icon('Bus')}Animated vehicles${toggle('vehicles','Animated vehicles',vehicles)}</div>
    <hr><div class="fieldlabel">Appearance</div>`
   const badges=slider('Badge size','badgeScale',p.badgeScale??100,150,60)
-  const modeButton=`<button type="button" class="mode-nav" data-act="mode-styles">${icon('layers',17)}Style by mode${icon('right',16)}</button>`
+  const modeButton=`<button type="button" class="mode-nav" data-act="mode-styles">${icon('layers')}Style by mode${icon('right',16)}</button>`
   const stamp=style.bespoke?.furniture?.includes('stamp')?`<label>Stamp<select name="stamp">${[['','None'],['draft','Draft'],['approved','Approved']].map(([v,n])=>`<option value="${v}" ${(p.stamp||'')===v?'selected':''}>${n}</option>`).join('')}</select></label>`:''
   const controls=fixed?`<div class="fixedStyle">${stamp}${badges}</div>${modeButton}`:
-    `<details class="customize" name="appearance"><summary>${icon('settings',17)}Customize style</summary>
+    `<details class="customize" name="appearance"><summary>${icon('settings')}Customize style${icon('right',16)}</summary>
      <div class="row">${colorField('Paper','paper',style.paper)}${colorField('Text','ink',style.ink)}</div>
      <label>Route palette<select name="palettePreset"><option value="">Match map style</option>${p.mods?.palette&&!Object.values(themes).some(t=>t.palette.join()===style.palette.join())?'<option selected disabled>Custom</option>':''}${Object.entries(themes).filter(([,t])=>!t.bespoke).map(([key,t])=>`<option value="${key}" ${p.mods?.palette&&t.palette.join()===style.palette.join()?'selected':''}>${t.name}</option>`).join('')}</select></label>
      <div class="paletteStrip">${style.palette.map(c=>`<i style="background:${c}"></i>`).join('')}</div>
@@ -227,9 +227,9 @@ export function styleCards(p:Project,network=false,vehicles=false){
      <div class="row equal"><label>Stop markers<select name="stop">${options(['ring','tick','disc','square'],style.stop)}</select></label><label>Font<select name="font">${options(Object.keys(fonts),style.font)}</select></label></div>
      ${item('reset-style','reset','Reset style')}</details>
    ${modeButton}`
-  const simplify=network?`<button type="button" class="mode-nav" data-act="simplify" ${p.routes.length?'':'disabled'}>${icon('straighten',17)}Simplify network${icon('right',16)}</button><hr>`:''
+  const simplify=network?`<button type="button" class="mode-nav" data-act="simplify" ${p.routes.length?'':'disabled'}>${icon('straighten')}Simplify network${icon('right',16)}</button><hr>`:''
   return simplify+display+`<details class="customize presetPicker" name="appearance">
-    <summary>${icon('styles',17)}Map style<span class="styleName">${style.name}</span></summary>
+    <summary>${icon('styles')}Map style<span class="styleName">${style.name}</span>${icon('right',16)}</summary>
     ${[false,true].map(bespoke=>`${bespoke?'<div class="fieldlabel styleGroup">Fixed styles</div>':''}<div class="styles">${Object.keys(themes).filter(key=>!!themes[key].bespoke===bespoke).map(key=>{
     const current=(p.style||'harbor')===key,t=themeFor(p,key)
     return `<button type="button" data-act="style" data-style="${key}" aria-pressed="${current}">${stylePreview(key,t)}

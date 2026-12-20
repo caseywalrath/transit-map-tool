@@ -10,11 +10,11 @@ import {p} from './state.ts'
 
 function viewControls(id:string){
   return `<div class="view-head"><strong>Grid &amp; drawing</strong></div>
-    <label for="${id}">Grid size <output for="${id}" data-grid-name></output></label>
+    <label for="${id}">Size <output for="${id}" data-grid-name></output></label>
     <input id="${id}" data-grid-size type="range" min="0" max="${gridSizes.length-1}" step="1">
     <div class="ticks" aria-hidden="true">${gridNames.map(()=>'<i></i>').join('')}</div>
     <div class="grid-ends" aria-hidden="true"><span>${gridNames[0]}</span><span>${gridNames.at(-1)}</span></div>`+
-    setting('dots','grid','Show grid',p.dots)+setting('snap','magnet','Snap to grid',p.snap)+setting('angles','angles','Draw lines at 45°',!!p.angles)
+    setting('dots','grid','Show',p.dots)+setting('snap','magnet','Snap',p.snap)+setting('angles','angles','Draw lines at 45°',!!p.angles)
 }
 // Keep the lower-right controls mounted during redraws so a drag keeps its pointer and focus.
 $('bottom').innerHTML=`<div id="viewDock" class="float">

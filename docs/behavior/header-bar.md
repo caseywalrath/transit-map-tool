@@ -2,7 +2,7 @@
 
 ## Header and contextual bar
 
-The 48px header holds the brand mark (which opens the project menu), the project name and menu, an icon-only save status, the contextual bar in the middle, then undo, redo and Export. Projects save on every change. Ctrl S (Cmd S) saves immediately and confirms with a toast. The project menu offers Rename, Save a copy, New, Open, the two demos, Download, Import, GTFS import and Clear map.
+The 48px header holds the brand mark (which opens the project menu), the project name and menu, an icon-only save status, the contextual bar in the middle, then undo, redo and Export. Projects save on every change. Ctrl S (Cmd S) saves immediately and confirms with a toast. The project menu offers Rename, Save a copy, New, Open…, the Harbor City demo, Download, Import GTFS and Clear map.
 
 The bar replaces the floating map toolbar and changes with the selection:
 
