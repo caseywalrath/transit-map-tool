@@ -105,7 +105,7 @@ function sheetDrag(y0:number){
   }
 }
 // Touch: decide on the first clear movement whether the gesture moves the sheet or scrolls.
-let swallowClick=0
+let swallowClick=-1e9
 function scroller(el:Element|null){
   for(;el&&el!==sheet;el=el.parentElement){
     const o=getComputedStyle(el).overflowY
