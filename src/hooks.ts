@@ -7,9 +7,6 @@ type Hooks={
   draw(flash?:string):void
   closeMenu():void
   render(flash?:string):void
-  changed(flash?:string):void
-  checkpoint():void
-  save():boolean
   cancel():void
   closeEditor():void
   editable(group:Group):boolean
@@ -17,6 +14,7 @@ type Hooks={
   swapPanel(open:()=>void):void
   styleSettings():void
   baseSettings():void
+  edit(id:string):void
 }
 const h={} as Hooks
 export function bind(fns:Partial<Hooks>){Object.assign(h,fns)}
@@ -24,9 +22,6 @@ export const refreshBar=()=>h.refreshBar()
 export const draw=(flash?:string)=>h.draw(flash)
 export const closeMenu=()=>h.closeMenu()
 export const render=(flash?:string)=>h.render(flash)
-export const changed=(flash?:string)=>h.changed(flash)
-export const checkpoint=()=>h.checkpoint()
-export const save=()=>h.save()
 export const cancel=()=>h.cancel()
 export const closeEditor=()=>h.closeEditor()
 export const editable=(group:Group)=>h.editable(group)
@@ -34,3 +29,4 @@ export const inspect=(title:string,body:string,options:Editor)=>h.inspect(title,
 export const swapPanel=(open:()=>void)=>h.swapPanel(open)
 export const styleSettings=()=>h.styleSettings()
 export const baseSettings=()=>h.baseSettings()
+export const edit=(id:string)=>h.edit(id)

@@ -4,7 +4,8 @@ import {world,unworld} from './geometry.ts'
 import {svg,inspector} from './dom.ts'
 import {editor,p,tool,multi,camera,space,single,saveTimer,setSel,setSaveTimer} from './state.ts'
 import {place} from './camera.ts'
-import {cancel,baseSettings,render,swapPanel,draw,save,closeMenu,checkpoint,changed} from './hooks.ts'
+import {save,checkpoint,changed} from './projects.ts'
+import {cancel,baseSettings,render,swapPanel,draw,closeMenu} from './hooks.ts'
 
 export let streetAdjust:StreetAdjust|undefined
 export const setStreetAdjust=(x:StreetAdjust|undefined)=>streetAdjust=x

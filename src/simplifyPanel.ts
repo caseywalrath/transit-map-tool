@@ -10,7 +10,8 @@ import {accent} from './tokens.ts'
 import {$,svg,inspector,toast} from './dom.ts'
 import {p,camera,setP} from './state.ts'
 import {fitMap,place} from './camera.ts'
-import {closeEditor,editable,inspect,styleSettings,checkpoint,changed,render} from './hooks.ts'
+import {checkpoint,changed} from './projects.ts'
+import {closeEditor,editable,inspect,styleSettings,render} from './hooks.ts'
 
 // Whole-network simplification in the sidebar. Every change reruns the steps
 // from the map as it was when the panel opened and shows the result on the map.

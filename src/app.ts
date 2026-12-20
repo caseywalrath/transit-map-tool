@@ -1,4 +1,4 @@
-import {presets,prepare,canEdit,minimum,insertFeature,feature,harborScenery,type Kind,type Feature,type Group} from './features.ts'
+import {presets,canEdit,minimum,insertFeature,feature,harborScenery,type Kind,type Feature,type Group} from './features.ts'
 import {scenery,drawFeature,vertices} from './scenery.ts'
 import {basePanel,featureForm} from './baseUI.ts'
 import {moving,traffic,poke} from './vehicles.ts'
@@ -8,92 +8,34 @@ import {paperArt,ornament,furniture,furnitureInfo} from './bespoke.ts'
 import {ambient,styleTransition,typeOut} from './ambient.ts'
 import {colors,installColorPicker} from './colorPicker.ts'
 import {straighten,rayPoint} from './straighten.ts'
-import {type Lettering,swapKey,dropTransfers,bounds,modes,runsOn,setServiceDay,type ServiceDay,setService,serves,pt,scale,plus,minus,uid,mean,length,unit,clamp,sample,corridorDemo,newRoute,blank,isProject,removeStop,removeRoute,stopAt,palette,anchorFor,textColor,codeFrom,countStops,
-  type Project,type Settings,type Street,type Route,type Note,type Zone,type XY,type Stop,type Inset,insetStyles,insetVisibility} from './model.ts'
+import {type Lettering,swapKey,dropTransfers,bounds,modes,runsOn,setServiceDay,type ServiceDay,setService,serves,pt,scale,plus,minus,uid,mean,length,unit,clamp,sample,corridorDemo,newRoute,blank,removeStop,removeRoute,stopAt,palette,anchorFor,textColor,codeFrom,countStops,type Settings,type Street,type Route,type Note,type Zone,type XY,type Stop,type Inset,insetStyles,insetVisibility} from './model.ts'
 import {layout,rounded,nearest,snap,elbow,coord,badgeWidth,isLoop,type Drawing} from './geometry.ts'
 import {resizeInset,resizeInsetSource,zoomInset} from './insets.ts'
 import {insetSourceHits,insetArt,artwork,grid,tileLayer,esc,fontFaces,badgeOffset,drawZone,type Selection} from './render.ts'
 import {serviceControls,modePanel,modePreview,styleCards,symbols,typeForm,icon,btn,item,sep,badge,header,side,tools,type Tool,toolRow,help,gestures,field,nameField,routeForm,zoneForm,toggle,inspectorForm,routeSample,action,codeLink,codeHint,options} from './ui.ts'
-import {exportMap} from './files.ts'
+
 import {stopName,routeName,rerollRoute,recolorName,remodeName,delay} from './whimsy.ts'
-import {readFeed} from './gtfs.ts'
+
 import {contextMenu,resolve,lanePartners,transferOptions,type Draft,type MenuTarget} from './contextMenu.ts'
 import {narrow,phone,coarse,reducedMotion} from './breakpoints.ts'
 import {accent} from './tokens.ts'
 import {getPref,setPref} from './storage.ts'
 import {$,svg,dialog,menu,input,inspector,navigatorPanel,sheet,drawn,mac,bendKey,toast,val} from './dom.ts'
-import {type Editor,type Target,editor,typing,rolling,prefix,activeKey,persistent,p,shape,pending,corner,showVertices,deferredPoints,defaultView,v,d,tool,sel,active,front,zoneDraft,bendRoute,nextBend,batching,multi,undo,redo,camera,space,ctx,last,menuAt,pressTimer,obj,terrain,route,stop,chosenZone,single,lastRouteView,saveTimer,setSaveTimer,
-  setEditor,setTyping,setRolling,setPersistent,setP,setShape,setPending,setCorner,setShowVertices,setDeferredPoints,setV,setD,setTool,setSel,setActive,setFront,setZoneDraft,setBendRoute,setNextBend,setBatching,setMulti,setUndo,setRedo,setSpace,setCtx,setLast,setMenuAt,setPressTimer,setLastRouteView} from './state.ts'
+import {type Editor,type Target,editor,typing,rolling,prefix,persistent,p,shape,pending,corner,showVertices,deferredPoints,defaultView,v,d,tool,sel,active,front,zoneDraft,bendRoute,nextBend,multi,undo,redo,camera,space,ctx,last,menuAt,pressTimer,obj,terrain,route,stop,chosenZone,single,lastRouteView,
+  setEditor,setTyping,setRolling,setP,setShape,setPending,setCorner,setShowVertices,setDeferredPoints,setV,setD,setTool,setSel,setActive,setFront,setZoneDraft,setBendRoute,setNextBend,setBatching,setMulti,setSpace,setCtx,setLast,setMenuAt,setPressTimer,setLastRouteView} from './state.ts'
 import {quiet,hushed,setDrawer,raise,peekTitle} from './sheet.ts'
 import {base,barCover,extent,setExtent,syncFit,home,fitMap,resize,place,restTimer,camTransform,moved,stopMotion,zoomAt,zoom,flyTo,zoomBy,fling} from './camera.ts'
 import {simplifying,simplifyPanel,refreshSimplify,centreHandle,compare,installSimplify} from './simplifyPanel.ts'
 import {streetAdjust,setStreetAdjust,startStreetAdjust,endStreetAdjust,syncStreetFields,zoomStreet,installStreetAdjust} from './streetAdjust.ts'
+import {modal,showHelp} from './modal.ts'
+import {exportDialog} from './exportDialog.ts'
+import {save,checkpoint,changed,historyChange,openProject,downloadProject,saveCopy,openList,filePrompt} from './projects.ts'
 import {bind} from './hooks.ts'
 
-bind({refreshBar,draw,closeMenu,render,changed,checkpoint,save,cancel,closeEditor,editable,inspect,swapPanel,styleSettings,baseSettings})
+bind({refreshBar,draw,closeMenu,edit,render,cancel,closeEditor,editable,inspect,swapPanel,styleSettings,baseSettings})
 
 document.head.appendChild(document.createElement("style")).textContent=fontFaces()
 let tipTimer=0
-let modalSave:(data:FormData)=>void
-function save(){
-  clearTimeout(saveTimer)
-  try{
-    localStorage.setItem(prefix+p.id,JSON.stringify(p))
-    localStorage.setItem(activeKey,p.id);setPersistent(true)
-  }catch{setPersistent(false)}
-  const status=$('status')
-  if(status){
-    const label=persistent?'Saved on this device':'Not saved'
-    status.innerHTML=icon(persistent?'saved':'unsaved',16);status.setAttribute('aria-label',label);status.dataset.tip=label
-  }
-  return persistent
-}
-function checkpoint(){
-  if(batching)return
-  setTyping(undefined)
-  undo.push(structuredClone(p));if(undo.length>80)undo.shift()
-  setRedo([])
-}
-function changed(flash?:string){
-  clearTimeout(saveTimer);setSaveTimer(window.setTimeout(save,230))
-  render(flash)
-}
-function historyChange(back:boolean){
-  const draft=shape||zoneDraft
-  if(draft){
-    if(back&&draft.points.length)deferredPoints.push(draft.points.pop()!)
-    if(!back&&deferredPoints.length)draft.points.push(deferredPoints.pop()!)
-    render();return
-  }
-  if(pending){cancel();render();return}
-  // Undo while previewing a simplification closes the preview.
-  if(editor?.discard){closeEditor();render();return}
-  const prev=(back?undo:redo).pop()
-  if(!prev)return
-  const editing=editor?.id,reopen=editor?.reopen,scroll=inspector.querySelector('.panelBody')?.scrollTop
-  const details=[...inspector.querySelectorAll('details')].map(section=>section.open)
-  const expandedColors=inspector.querySelector('[data-act=palette]')?.getAttribute('aria-expanded')==='true'
-  if(editor&&!editor.submit)closeEditor()
-  ;(back?redo:undo).push(p)
-  setP(prev);setSel(undefined);closeMenu();multi.clear()
-  if(!p.routes.find(r=>r.id===active)&&tool==='line'){setTool('pointer');setActive('')}
-  if(v.view==='route'&&!p.routes.some(r=>r.id===v.routeId))setV(defaultView())
-  if(editing&&obj(editing)&&(!terrain(editing)||p.scenery&&terrain(editing)?.visible&&!terrain(editing)?.locked))edit(editing)
-  else reopen?.()
-  if(editor){
-    const panel=inspector.querySelector('.panelBody')!
-    inspector.querySelectorAll('details').forEach((section,i)=>section.open=!!details[i])
-    if(expandedColors)inspector.querySelector<HTMLButtonElement>('[data-act=palette][aria-expanded=false]')?.click()
-    panel.scrollTop=scroll||0
-  }
-  changed()
-}
-function openProject(next:Project,fit=true){
-  cancel();setP(prepare(next));setV(defaultView());setLastRouteView(undefined);setUndo([]);setRedo([]);setActive('');save()
-  render()
-  if(fit)fitMap()
-  else home()
-}
 const availableConnections=new Set<string>()
 function resetPanel(){
   if(editor)return
@@ -549,27 +491,6 @@ function commitStroke(stroke:XY[]){
   }finally{setBatching(false)}
   setNextBend(false)
 }
-function modal(title:string,body:string,submit:string,fn:(fd:FormData)=>void){
-  closeMenu()
-  modalSave=fn
-  dialog.innerHTML=`<form><div class="modalhead"><h2>${esc(title)}</h2>${btn('dismiss','close','Close','','type="button"',20)}</div>${body}
-    <div class="actions">
-    ${submit?'<button type="button" class="button outline" data-act="dismiss">Cancel</button>':''}
-    <button type="submit" class="button primary">${esc(submit||'Done')}</button></div></form>`
-  dialog.showModal()
-  const box=dialog.querySelector<HTMLInputElement>('input[name="name"]')
-  if(box){box.focus();box.select()}
-}
-dialog.addEventListener('submit',e=>{
-  e.preventDefault()
-  const form=e.target as HTMLFormElement
-  for(const el of form.querySelectorAll<HTMLInputElement>('input[required]')){
-    if(!el.value.trim()){el.value='';el.reportValidity();return}
-  }
-  const fd=new FormData(form)
-  dialog.close();modalSave(fd)
-})
-dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()})
 function closeEditor(){
   if(!editor)return
   const discard=editor.discard
@@ -1079,92 +1000,8 @@ function showViewPanel(open:boolean){
     $('gridSize').focus({preventScroll:true})
   }
 }
-function downloadProject(){
-  const a=document.createElement('a')
-  a.href=URL.createObjectURL(new Blob([JSON.stringify(p,null,2)],{type:'application/json'}))
-  a.download=p.name+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
-}
-function saveCopy(){
-  modal('Save a copy',field('Copy name','name',p.name.slice(0,54)+' copy')+'<p class="hint">The copy opens here. The original stays in Open project.</p>','Save copy',fd=>{
-    save();p.id=uid();setUndo([]);setRedo([])
-    p.name=val(fd,'name')
-    const ok=save()
-    if(!ok)downloadProject()
-    render();toast(ok?'Saved a copy':delay('the depot is full, so a copy was downloaded instead.'))
-  })
-}
-function openList(){
-  const projects:Project[]=[]
-  try{
-    save()
-    for(let i=0;i<localStorage.length;i++){
-      const key=localStorage.key(i)!
-      if(!key.startsWith(prefix))continue
-      const record=JSON.parse(localStorage.getItem(key)!)
-      if(isProject(record))projects.push(record)
-    }
-  }catch{toast(delay('browser storage is out of service.'))}
-  modal('Open project','<div class="projectList">'+projects.map(q=>item('load','folder',q.name,`data-id="${q.id}"`)).join('')+'<hr>'+item('import','upload','Open a project file')+'</div>','',()=>{})
-}
-function filePrompt(gtfs:boolean){
-  input.value='';input.accept=gtfs?'.zip':'.json'
-  input.onchange=async()=>{
-    const f=input.files?.[0];if(!f)return
-    try{
-      let next:Project
-      if(gtfs){
-        toast('Reading transit feed…')
-        next=await readFeed(f,rows=>new Promise(resolve=>{
-          modal('Select routes',`<input type="search" placeholder="Search routes" aria-label="Search routes">
-            <div class="row"><button type="button" class="link" id="allRoutes">Select only visible</button><button type="button" class="link" id="clearRoutes">Clear all</button><output></output></div>
-            <div class="feedList">${rows.map((r,i)=>`<label><input type="checkbox" name="route" value="${i}" ${rows.length<=200?'checked':''}>${esc([r.route_short_name,r.route_long_name].filter(Boolean).join(' · ')||r.route_id)}</label>`).join('')}</div>`, 'Import',fd=>resolve(new Set(fd.getAll('route').map(i=>rows[Number(i)].route_id))))
-          dialog.addEventListener('close',()=>resolve(undefined),{once:true})
-          const boxes=[...dialog.querySelectorAll<HTMLInputElement>('[name=route]')]
-          const update=()=>{
-            const count=boxes.filter(b=>b.checked).length
-            dialog.querySelector('output')!.textContent=count+' / 200'
-            dialog.querySelector<HTMLButtonElement>('[type=submit]')!.disabled=!count||count>200
-          }
-          const search=dialog.querySelector<HTMLInputElement>('[type=search]')!
-          search.oninput=()=>{for(const b of boxes)b.parentElement!.hidden=!b.parentElement!.textContent!.toLowerCase().includes(search.value.toLowerCase())}
-          $('allRoutes').onclick=()=>{for(const b of boxes)b.checked=!b.parentElement!.hidden;update()}
-          $('clearRoutes').onclick=()=>{for(const b of boxes)b.checked=false;update()}
-          dialog.querySelector('form')!.onchange=update
-          update()
-        }))
-      }else{
-        next=JSON.parse(await f.text())
-        if(!isProject(next))throw Error()
-        next.id=uid()
-      }
-      save();openProject(next)
-      toast(gtfs?'Imported '+[next.routes.length?next.routes.length+' routes · representative patterns':'',next.zones.length?next.zones.length+' Flex zone'+(next.zones.length>1?'s':''):''].filter(Boolean).join(' and '):'Project imported')
-    }catch(e){if(e instanceof DOMException&&e.name==='AbortError')return;toast(delay(gtfs&&e instanceof Error?e.message:'that project file could not be opened.'))}
-  }
-  input.click()
-}
 installStreetAdjust()
 installSimplify()
-// Export opens with the choices made last time on this device. The first export starts with
-// PNG on a touch screen, which phones can share, and SVG elsewhere.
-type ExportChoice={format:string,area:string,resolution:string,transparent:boolean,scenery:boolean}
-function lastExport():ExportChoice{
-  const first={format:coarse()?'png':'svg',area:'full',resolution:'2',transparent:false,scenery:true}
-  try{return {...first,...JSON.parse(getPref('exportChoice')||'{}')}}catch{return first}
-}
-function exportDialog(){
-  const c=lastExport(),basemap=!!(p.scenery&&p.features.length&&!single())
-  const opt=(value:string,label:string,now:string)=>`<option value="${value}" ${now===value?'selected':''}>${label}</option>`
-  modal('Export map',`<label>File format<select name="format">${opt('svg','SVG · Vector',c.format)}${opt('png','PNG · Image',c.format)}${opt('jpeg','JPEG · Image',c.format)}</select></label>
-    <label>Area<select name="area">${opt('full','Entire '+(single()?'route':'network'),c.area)}${opt('screen','Current view',c.area)}</select></label>
-    <label>Image resolution<select name="resolution">${['1','2','4'].map(n=>opt(n,n+'×',c.resolution)).join('')}</select></label>
-    <label class="checkline"><input type="checkbox" name="transparent" ${c.transparent?'checked':''}>Transparent background (SVG, PNG)</label>
-    ${basemap?`<label class="checkline"><input type="checkbox" name="scenery" ${c.scenery?'checked':''}>Include basemap</label>`:''}`,'Export',async fd=>{
-      const choice:ExportChoice={format:String(fd.get('format')),area:String(fd.get('area')),resolution:String(fd.get('resolution')),transparent:fd.has('transparent'),scenery:basemap?fd.has('scenery'):c.scenery}
-      setPref('exportChoice',JSON.stringify(choice))
-      try{const done=await exportMap(p,v,d,camera,fd);if(done!=='cancelled')toast(done==='shared'?'Map shared':'Map exported')}catch{toast(delay('the export never arrived. Try a lower resolution.'))}
-    })
-}
 // A setting's whole row flips its switch, as in system settings, not only the small switch itself.
 document.addEventListener('click',e=>{
   const at=e.target as HTMLElement
@@ -1172,11 +1009,6 @@ document.addEventListener('click',e=>{
   const row=at.closest('.setting,.layerRow'),toggles=row?.querySelectorAll<HTMLButtonElement>('.switch')
   if(toggles?.length===1)toggles[0].click()
 })
-// Touch screens get their gestures instead of keyboard shortcuts.
-function showHelp(){
-  if(coarse())modal('Gestures',gestures,'',()=>{})
-  else modal('Keyboard shortcuts',help,'',()=>{})
-}
 function hideTip(){clearTimeout(tipTimer);$('tip').textContent=''}
 document.addEventListener('pointerover',e=>{
   hideTip()
