@@ -34,7 +34,7 @@ test('an open panel closes with a swipe to the right or the browser Back',async(
     await expect(panel).toBeVisible()
   }
   await open()
-  const box=(await panel.boundingBox())!,y=box.y+box.height*.6
+  const box=(await panel.boundingBox())!,y=box.y+40
   const cdp=await page.context().newCDPSession(page)
   const touch=(type:'touchStart'|'touchMove'|'touchEnd',x:number)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]})
   await touch('touchStart',40)
