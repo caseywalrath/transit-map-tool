@@ -104,9 +104,11 @@ h1{font-size:clamp(30px,4.4vw,44px);line-height:1.05;margin:0 0 8px;font-weight:
 {
 const INK='#192236',GREEN='#0cbb83',W=9.5,GRID=24
 const state={screen:'network',panel:'route',menu:false,branch:{us36:{pattern:'Dotted',end:'Terminus'},wagon:{pattern:'Dotted',end:'Terminus'}},
-  south:true,layout:'vertical',mode:{'120':'stub','112':'stub',B:'chip',G:'chip',W:'chip','35':'stub','36':'stub',D:'chip'}}
+  south:true,layout:'vertical',bend:{},stub:{},mode:{'120':'stub','112':'stub',B:'chip',G:'chip',W:'chip','35':'stub','36':'stub',D:'chip'}}
 const saved=window.claude?.hot?.data
 if(saved&&saved.branch)Object.assign(state,saved)
+state.bend??={};state.stub??={}
+let drag=null
 window.claude?.hot?.snapshot?.(()=>state)
 
 const $=id=>document.getElementById(id)
@@ -236,47 +238,65 @@ const conns=[
   {id:'36',name:'Route 36',color:'#12b8da',at:[[10,'NW'],[11,null],[12,'S']]},
   {id:'D',name:'D Line',color:'#f34652',at:[['eng','S'],[12,'E']]}
 ]
-const DIRS={W:P(-1,0),E:P(1,0),S:P(0,1),NW:unit(P(-1,-1))}
+const DIRS={W:4,E:0,S:2,NW:5}
+// Eight directions in the diagram's own frame (the vertical layout; y points down the line).
+const DIR8=[P(1,0),unit(P(1,1)),P(0,1),unit(P(-1,1)),P(-1,0),unit(P(-1,-1)),P(0,-1),unit(P(1,-1))]
+const G=28,MAXBEND=2
+const isV=()=>state.layout==='vertical'
+// A stop's sideways position in grid steps: the sum of the bends at it and every stop before it.
+const latOf=k=>{let t=0;for(let i=0;i<=k;i++)t+=state.bend[i]||0;return t}
+const pos=(along,lat=0,steps=0)=>isV()?P(300+lat*56+steps*G,60+along*56):P(70+along*96,260-lat*96-steps*G)
+const at=k=>pos(k,0,latOf(k))
+const toScreen=q=>isV()?q:P(q.y,-q.x),toDiagram=q=>isV()?q:P(-q.y,q.x)
 function routeView(){
-  const V=state.layout==='vertical'
-  const pos=(along,lat=0)=>V?P(300+lat*56,60+along*56):P(70+along*96,260-lat*96)
-  const shift=o=>V?P(o,0):P(0,-o)
-  const sdir=k=>{const q=DIRS[k];return V?q:P(q.y,-q.x)}
+  const V=isV(),axis=V?P(0,1):P(1,0)
   const S=state.south
   const visible=k=>k==='eng'?S:k<=9||S
-  const conVisible=c=>c.at.some(([k])=>visible(k))
   const stub=id=>state.mode[id]==='stub'
-  // Lanes on each spine edge, west to east.
+  // Between two stops the line runs straight, turns 45° for the sideways change, then runs straight again.
+  const elbow=(a,b)=>{const da=V?b.y-a.y:b.x-a.x,dl=V?b.x-a.x:b.y-a.y
+    if(Math.abs(dl)<.5)return [a,b]
+    const r=Math.max(0,(da-Math.abs(dl))/2);return r?[a,add(a,mul(axis,r)),sub(b,mul(axis,r)),b]:[a,b]}
+  const nrm=(a,b)=>{const u=unit(sub(b,a));return P(u.y,-u.x)}
+  const offset=(pts,o)=>!o?pts:pts.map((q,i)=>{
+    const n1=i>0?nrm(pts[i-1],q):null,n2=i<pts.length-1?nrm(q,pts[i+1]):null
+    if(!n1||!n2)return add(q,mul(n1||n2,o))
+    const m=unit(add(n1,n2));return add(q,mul(m,o/(m.x*n1.x+m.y*n1.y)))})
   const lanes=i=>[...(S&&stub('36')&&i>=10?['36']:[]),...(i<=8?['N']:[]),...(S&&i>=4?['S']:[])]
   const off=(i,id)=>{const l=lanes(i),k=l.indexOf(id);return (k-(l.length-1)/2)*10.5}
   const half=i=>{const n=Math.max(lanes(i-1)?.length||0,i<=11?lanes(i).length:0);return (n-1)*10.5/2}
   const color={N:GREEN,S:GREEN,'36':'#12b8da'}
   const pat=(i,id)=>id==='N'&&i<=1||id==='S'&&i>=10?'Dotted':'Solid'
-  let s=dots,lines='',marks='',labels='',stops='',caps=''
-  for(let i=0;i<12;i++)for(const id of lanes(i)){
-    const a=add(pos(i),shift(off(i,id))),b=add(pos(i+1),shift(off(i,id)))
-    lines+=line([a,b],color[id],pat(i,id))
-    if(i<11&&lanes(i+1).includes(id)&&off(i+1,id)!==off(i,id))lines+=line([b,add(pos(i+1),shift(off(i+1,id)))],color[id])
-  }
-  for(const [k,b] of Object.entries(lateral))if(visible(k==='eng'?'eng':1))lines+=line([pos(b.fork),pos(b.along,b.lat)],GREEN,'Dotted')
-  // Connections at each stop: chips, or stubs that leave in the route's direction.
+  let grid='',lines='',marks='',labels='',stops='',caps=''
+  // Grid dots on the diagram's own steps; stronger while dragging.
+  {const strong=!!drag,c=strong?'#b8c0d4':'#e3e6ee',r=strong?1.6:1.1
+   for(let a=-.5;a<=12.5;a+=.5)for(let l=-8;l<=8;l++){const q=pos(a,0,l);grid+=`<circle cx="${f(q.x)}" cy="${f(q.y)}" r="${r}" fill="${c}"/>`}}
+  for(let i=0;i<12;i++){const cl=elbow(at(i),at(i+1))
+    for(const id of lanes(i)){
+      const pts=offset(cl,off(i,id));lines+=line(pts,color[id],pat(i,id))
+      if(i<11&&lanes(i+1).includes(id)&&off(i+1,id)!==off(i,id))lines+=line([pts.at(-1),add(at(i+1),mul(nrm(...cl.slice(-2)),off(i+1,id)))],color[id])
+    }}
+  const latStop=b=>pos(b.along,b.lat,latOf(b.fork))
+  for(const [k,b] of Object.entries(lateral))if(visible(k==='eng'?'eng':1))lines+=line([at(b.fork),latStop(b)],GREEN,'Dotted')
   const chipsAt=new Map(),stubbed=new Map()
   for(const c of conns)for(const [k,dir] of c.at){
     if(!visible(k))continue
     if(!stub(c.id)){const list=chipsAt.get(k)||[];list.push(c);chipsAt.set(k,list);continue}
     if(!dir)continue
-    const at=k==='eng'?pos(11,-1):pos(k),u=sdir(dir)
-    const end=add(at,mul(u,36)),cap=arrow(at,end,c.color,0,7)
-    caps+=line([at,end],c.color,'Solid',7)+cap.svg
-    caps+=badge(add(cap.tip,mul(cap.u,4+Math.abs(cap.u.x)*bw(c.id)/2+Math.abs(cap.u.y)*10)),c.id,c.color)
+    const key=c.id+'@'+k,cfg=state.stub[key]||{dir:DIRS[dir],len:1.3}
+    const from=k==='eng'?latStop(lateral.eng):at(k),u=toScreen(DIR8[cfg.dir])
+    const end=add(from,mul(u,cfg.len*G)),cap=arrow(from,end,c.color,0,7)
+    caps+=line([from,end],c.color,'Solid',7)+cap.svg
+    caps+=`<g data-tip="${key}" style="cursor:grab">`+badge(add(cap.tip,mul(cap.u,4+Math.abs(cap.u.x)*bw(c.id)/2+Math.abs(cap.u.y)*10)),c.id,c.color)+'</g>'
     const list=stubbed.get(k)||[];list.push(u);stubbed.set(k,list)
   }
   const inter=k=>chipsAt.has(k)||stubbed.has(k)
-  // Spine stops.
   rows.forEach((name,k)=>{
     if(!visible(k))return
-    const q=pos(k),h=half(k),bold=inter(k)
-    stops+=h>0?capsule(q,h*2,V?'x':'y'):ring(q,bold)
+    const q=at(k),h=half(k),bold=inter(k)
+    const mark=h>0?capsule(q,h*2,V?'x':'y'):ring(q,bold)
+    stops+=`<g data-drag="${k}" style="cursor:${V?'ew-resize':'ns-resize'}"><circle cx="${f(q.x)}" cy="${f(q.y)}" r="18" fill="transparent"/>${mark}</g>`
+    if(drag?.k===k)stops+=`<circle cx="${f(q.x)}" cy="${f(q.y)}" r="20" fill="none" stroke="#6745eb" stroke-width="2"/>`
     const st=stubbed.get(k)||[]
     if(V){const up=st.some(u=>u.x>.5)?-13:0;labels+=text(q.x+h+(h?14:16),q.y+4.5+up,name,{weight:bold?750:630})}
     else{const right=st.some(u=>u.y<-.5)?12:0;labels+=text(q.x+right,q.y-17-h,name,{weight:bold?750:630,rot:-42})}
@@ -286,25 +306,26 @@ function routeView(){
   })
   for(const [k,b] of Object.entries(lateral)){
     if(!visible(k==='eng'?'eng':1))continue
-    const q=pos(b.along,b.lat),key=k==='eng'?'eng':'us'
+    const q=latStop(b),key=k==='eng'?'eng':'us'
     stops+=ring(q,inter(key))
     labels+=V?text(q.x-16,q.y+4.5,b.name,{anchor:'end',weight:inter(key)?750:630}):text(q.x+4,q.y+20,b.name,{rot:42,weight:inter(key)?750:630})
     const list=chipsAt.get(key)||[]
     const tot=list.reduce((t,c)=>t+chipW(c.id)+4,-4);let x=q.x-tot/2
     for(const c of list){marks+=chip(x,V?q.y+22:q.y-22,c.id,c.color);x+=chipW(c.id)+4}
   }
-  // Labels on the line: a road name, a headway mark and a branch road.
-  const mid=(a,b)=>mul(add(pos(a),pos(b)),.5)
-  {const m=mid(5,6),h=(lanes(5).length-1)*10.5/2+W/2
+  // Labels on the line sit at the middle of the longest straight run between their two stops.
+  const mid=i=>{const cl=elbow(at(i),at(i+1));let best=[cl[0],cl[1]],bl=-1
+    for(let j=1;j<cl.length;j++){const a=cl[j-1],b=cl[j],l=Math.hypot(b.x-a.x,b.y-a.y),along=V?Math.abs(a.x-b.x)<.5:Math.abs(a.y-b.y)<.5;if(along&&l>bl){bl=l;best=[a,b]}}
+    return mul(add(best[0],best[1]),.5)}
+  {const m=mid(5),h=(lanes(5).length-1)*10.5/2+W/2
    marks+=V?seglabel(m.x-h-12,m.y+4,'Federal Blvd','end'):seglabel(m.x,m.y+h+44,'Federal Blvd')}
-  if(S){const m=mid(4,5),h=(lanes(4).length-1)*10.5/2+W/2
+  if(S){const m=mid(4),h=(lanes(4).length-1)*10.5/2+W/2
     marks+=V?`<line x1="${m.x-h-10}" y1="${m.y}" x2="${m.x+h+10}" y2="${m.y}" stroke="#6b7489" stroke-width="1.3" stroke-dasharray="4 3"/>`+text(m.x+h+16,m.y+4,'7.5 min combined',{size:12.5,weight:650,fill:'#6b7489'})
       :`<line x1="${m.x}" y1="${m.y-h-10}" x2="${m.x}" y2="${m.y+h+30}" stroke="#6b7489" stroke-width="1.3" stroke-dasharray="4 3"/>`+text(m.x,m.y+h+44,'7.5 min combined',{anchor:'middle',size:12.5,weight:650,fill:'#6b7489'})
-    const n=mid(11,12),hh=(lanes(11).length-1)*10.5/2+W/2
+    const n=mid(11),hh=(lanes(11).length-1)*10.5/2+W/2
     marks+=V?seglabel(n.x+hh+12,n.y+4,'Hampden Ave','start'):seglabel(n.x,n.y+hh+44,'Hampden Ave')}
-  s+=caps+lines+marks+stops+labels
-  const box=V?(S?'40 0 560 840':'40 0 560 640'):(S?'20 110 1380 400':'20 110 1020 400')
-  return `<svg viewBox="${box}" role="img" aria-label="${V?'Vertical':'Horizontal'} Route view of ${S?'BRT North and BRT South':'BRT North'}, with connecting routes as chips and stubs">${s}</svg>`
+  const box=V?'-40 0 700 860':'20 60 1380 500'
+  return `<svg viewBox="${box}" role="img" aria-label="${V?'Vertical':'Horizontal'} Route view of ${S?'BRT North and BRT South':'BRT North'}; drag stops sideways to bend the line and drag stub badges to aim them">${grid}${caps}${lines}${marks}${stops}${labels}</svg>`
 }
 function rvSide(){
   const S=state.south
@@ -314,7 +335,9 @@ function rvSide(){
   <div class="rvroutes"><span class="pill"><span class="bdg" style="background:${GREEN}">BN</span>BRT North</span>
   ${S?`<span class="pill"><span class="bdg" style="background:${GREEN}">BS</span>BRT South<button data-act="south" aria-label="Remove BRT South">×</button></span>`:`<button class="add" data-act="south">+ Add route</button>`}</div>
   <div class="lab" style="font-weight:500;color:#606c84;font-size:12px">Saved with this project</div></div>
-  <div class="sec"><div class="lab">Layout</div>${segBtns('layout',['Drawn','Horizontal','Vertical'],state.layout==='vertical'?'Vertical':'Horizontal',{disabled:['Drawn']})}</div>
+  <div class="sec"><div class="lab">Layout</div>${segBtns('layout',['Drawn','Horizontal','Vertical'],state.layout==='vertical'?'Vertical':'Horizontal',{disabled:['Drawn']})}
+  <div class="lab"><span>Shape <span class="new">NEW</span></span><button class="add" data-act="reset" ${Object.keys(state.bend).length||Object.keys(state.stub).length?'':'disabled style="opacity:.4;cursor:default"'}>Reset shape</button></div>
+  <div style="font-size:13px;color:#606c84">Drag a stop across the line: it and every stop after it move together, in grid steps. Drag a stub's badge to aim it and set its length.</div></div>
   <div class="sec"><div class="lab"><span>Connecting routes</span><span class="switch" aria-hidden="true"></span></div>
   <div class="lab" style="justify-content:flex-start;gap:4px"><span>Show as <span class="new">NEW</span></span><span class="links"><button class="add" data-all="chip">All chips</button><button class="add" data-all="stub">All stubs</button></span></div>
   ${visibleConns.map(c=>`<div class="conn"><span class="bdg" style="background:${c.color}">${c.id}</span><span>${c.name}</span><div class="seg" role="group" aria-label="${c.name}"><button data-conn="${c.id}" data-v="chip" aria-pressed="${state.mode[c.id]==='chip'}">Chip</button><button data-conn="${c.id}" data-v="stub" aria-pressed="${state.mode[c.id]==='stub'}">Stub</button></div></div>`).join('')}
@@ -330,7 +353,8 @@ const NOTES={
   'route-view':[
     ['Two routes, one diagram','The longest path through both routes is the spine. Where BRT North and South share stops they run as two lanes. Branches turn off at 90°, or at 45° where a connection already takes that side, as Englewood does beside Route 35.'],
     ['Chips or stubs per route','Stubs leave in the route’s real direction and end in an arrow, with the route’s badge at the tip. Route 36 runs alongside the BRT as an extra lane until Littleton.'],
-    ['Saved with the project','The routes in the diagram, the layout and each Chip or Stub choice are remembered for BRT North.'],
+    ['Drag to shape it','Drag a stop sideways and the rest of the line follows, snapping to the grid with a 45° bend before the stop. Drag a stub’s badge to turn it in 45° steps or pull it longer.'],
+    ['Saved with the project','The routes in the diagram, the layout, each Chip or Stub choice and the shape are remembered for BRT North, and shared by the horizontal and vertical layouts.'],
     ['Not settled yet','Where each route’s start badge goes in a combined diagram; this mockup shows a key in the corner instead.']]
 }
 
@@ -343,7 +367,7 @@ function render(){
     :`<span class="chip">Route view</span><span>BRT North + ${state.south?'BRT South':'…'}</span><span>Back to network</span>`
   $('side').innerHTML=net?(state.panel==='route'?routeSide():branchSide(state.panel)):rvSide()
   $('canvas').innerHTML=net?`<div class="float"><button data-act="menu" aria-pressed="${state.menu}">${state.menu?'Close':'Right-click'} 112th Ave</button></div>${network()}`
-    :`<div class="legend"><span><span class="bdg" style="background:${GREEN}">BN</span>BRT North</span>${state.south?`<span><span class="bdg" style="background:${GREEN}">BS</span>BRT South</span>`:''}</div>${routeView()}`
+    :`<div class="legend" style="pointer-events:none"><span><span class="bdg" style="background:${GREEN}">BN</span>BRT North</span>${state.south?`<span><span class="bdg" style="background:${GREEN}">BS</span>BRT South</span>`:''}</div>${routeView()}`
   $('notes').innerHTML=NOTES[state.screen].map(([t,p])=>`<div><b>${t}</b><p>${p}</p></div>`).join('')
 }
 function route(){state.screen=location.hash==='#route-view'?'route-view':'network';render()}
@@ -354,6 +378,7 @@ document.addEventListener('click',e=>{
   else if(t.dataset.screen){location.hash='#network';return}
   else if(t.dataset.act==='menu')state.menu=!state.menu
   else if(t.dataset.act==='south')state.south=!state.south
+  else if(t.dataset.act==='reset'){state.bend={};state.stub={}}
   else if(t.dataset.set==='pattern')state.branch[state.panel].pattern=t.dataset.v==='Route'?'Solid':t.dataset.v
   else if(t.dataset.set==='end')state.branch[state.panel].end=t.dataset.v
   else if(t.dataset.set==='layout')state.layout=t.dataset.v.toLowerCase()
@@ -362,6 +387,35 @@ document.addEventListener('click',e=>{
   else return
   render()
 })
+// Dragging in Route view redraws only the diagram, so the pointer keeps its target.
+const svgPoint=e=>{const svg=$('canvas').querySelector('svg'),m=svg.getScreenCTM().inverse();return P(m.a*e.clientX+m.c*e.clientY+m.e,m.b*e.clientX+m.d*e.clientY+m.f)}
+const redraw=()=>{const old=$('canvas').querySelector('svg');old.outerHTML=routeView()}
+$('canvas').addEventListener('pointerdown',e=>{
+  if(state.screen!=='route-view')return
+  const t=e.target.closest('[data-drag],[data-tip]');if(!t)return
+  e.preventDefault()
+  drag=t.dataset.drag!==undefined?{k:+t.dataset.drag}:{tip:t.dataset.tip}
+  redraw()
+})
+addEventListener('pointermove',e=>{
+  if(!drag)return
+  const q=svgPoint(e)
+  if(drag.k!==undefined){
+    const k=drag.k,prev=k?latOf(k-1):0,base=at(0)
+    const target=isV()?(q.x-pos(0).x)/G:-(q.y-pos(0).y)/G
+    const limit=k?MAXBEND:4,d=Math.max(-limit,Math.min(limit,Math.round(target-prev)))
+    if((state.bend[k]||0)===d)return
+    if(d)state.bend[k]=d;else delete state.bend[k]
+  }else{
+    const [id,k]=drag.tip.split('@'),from=k==='eng'?pos(lateral.eng.along,lateral.eng.lat,latOf(lateral.eng.fork)):at(+k)
+    const v=toDiagram(sub(q,from)),dir=((Math.round(Math.atan2(v.y,v.x)/(Math.PI/4))%8)+8)%8
+    const len=Math.max(1,Math.min(6,Math.round((Math.hypot(v.x,v.y)-24)/G)))
+    const cur=state.stub[drag.tip];if(cur&&cur.dir===dir&&cur.len===len)return
+    state.stub[drag.tip]={dir,len}
+  }
+  redraw()
+})
+addEventListener('pointerup',()=>{if(!drag)return;drag=null;render()})
 route()
 }
 </script>

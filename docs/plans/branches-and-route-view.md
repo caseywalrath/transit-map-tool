@@ -1,6 +1,6 @@
 # Plan: end caps, line styles, segment labels, branches and combined Route view
 
-Status: proposed, not started. Mockups: [segment labels](../mockups/segment-labels.html) and [branches, end caps and the combined Route view](../mockups/branches-route-view.html).
+Status: proposed, not started. Mockups: [segment labels](../mockups/segment-labels.html) and [branches, end caps and the combined Route view](../mockups/branches-route-view.html), which includes dragging stops and stubs in Route view.
 
 ## Goal
 
@@ -30,6 +30,7 @@ The phases are ordered so each ships something usable on its own. Phases 1 to 3 
 | 4 | Branches (network view) | `Route.branches` | new `branches.ts`, then every module that reads `r.stops` |
 | 5 | Combined Route view, saved per route | `Project.routeViews` | `model.ts`, `geometry.ts`, `panels.ts`, `badges.ts`, `connections.ts`, `render.ts` |
 | 6 | Connecting-route stubs | `routeViews[id].stubs` | `geometry.ts`, `connections.ts`, `render.ts`, `panels.ts` |
+| 7 | Shaping horizontal and vertical diagrams | `routeViews[id].bends`, `.stubShapes` | `geometry.ts`, `input.ts`, `render.ts`, `panels.ts`, `contextMenu.ts` |
 | Later | GTFS branches | none | `gtfs.ts` |
 
 ---
@@ -277,7 +278,9 @@ Project.routeViews?: Record<string /* primary route id */, {
   layout?: Settings['layout'],
   flipped?: boolean,
   hiddenStops?: string[],
-  connections?: boolean
+  connections?: boolean,
+  bends?: Record<string, number>,        // phase 7
+  stubShapes?: Record<string, {dir: number, len: number}>  // phase 7
 }>
 ```
 
@@ -330,6 +333,71 @@ Saved in the route's setup as `stubs` (see phase 5).
 - e2e: switch a route to Stub and check that the stub and its arrow are drawn.
 
 ---
+
+## Phase 7: Shaping horizontal and vertical diagrams
+
+### User-visible
+
+- In the horizontal and vertical layouts, drag a stop across the line.
+  - The stop and every stop after it move together, so the line steps sideways.
+  - The move snaps to the project's grid (Fine to Wide), with the grid shown while dragging.
+  - The step is drawn on the stretch before the stop: straight, then 45°, then straight.
+- The first stop is the anchor and can't be dragged.
+- **Stops after it**, in the route's stored order:
+  - On the spine, that means everything toward the spine's end, including branches that leave after the dragged stop.
+  - On a branch, it means the rest of that branch.
+  - Branches that leave before the dragged stop stay where they are.
+- **Alt-drag** moves only that one stop. The step after it is adjusted to cancel the move, so the rest of the line stays put.
+- **Steepest bend:** a step is limited to what fits at 45° in the gap between the two stops, which at the usual spacing is 2 grid steps. A larger shift is made over several stops.
+- **Stubs:** drag a stub's badge.
+  - The direction snaps to 45° steps.
+  - The length snaps to 1 to 6 grid steps.
+  - The stop label moves out of the way, as in phase 6.
+- **Undo:** each drag is one undo step ("Bent BRT North at Yale Ave", "Aimed Route 35 at Yale Ave").
+- **Resetting:** right-click a stop and choose *Straighten here*, or use **Reset shape** in the Route view panel to clear everything.
+- **Not covered:**
+  - The drawn layout follows the network and isn't affected.
+  - The gap between stops along the line can't be dragged. That could follow later in the same way.
+
+### Data
+
+Saved in the route's setup (see phase 5), and shared by the horizontal and vertical layouts, which are the same diagram turned 90°.
+
+```ts
+bends?: Record<stopId, number>   // sideways change, in grid steps, on the stretch before this stop
+stubShapes?: Record<string, {    // key: connecting route id + '@' + stop id
+  dir: number,                   // 0..7, in 45° steps, in the diagram's own frame
+  len: number                    // grid steps, 1..6
+}>
+```
+
+- A stop's sideways position is the sum of the bends at it and every stop before it.
+- Bends are stored on the stretch before the stop in the route's stored order, not reading order. Flip direction therefore mirrors the shape instead of changing it.
+- A bend on a stop hidden in Route view moves to the next visible stop.
+- **Upkeep:** deleting a stop moves its bend to the next stop. Deleting a connecting route removes its stub shapes.
+
+### Code
+
+- `geometry.ts`:
+  - Straight layouts add each stop's sideways offset, in grid steps × the project grid × the Route view scale factor.
+  - Consecutive stops are joined with the existing `elbow()`. Lanes use the usual corridor offsets, mitered at the 45° corners.
+- `input.ts`: Route view gains a drag for stops and stub badges.
+  - While dragging, only the diagram is redrawn, and the grid is shown.
+  - On release, the change is saved to the route's setup as one undo step.
+- `segmentLabels.ts`: already uses the longest straight piece, so labels stay off the bends.
+- `render.ts`: stop labels keep their side. In a horizontal diagram a label rotated by 42° can meet a line that steps up toward it. Later work could flag overlaps in the editor; this phase doesn't move labels automatically.
+
+### Tests
+
+- Cumulative offsets.
+- The steepest-bend limit.
+- Alt-drag cancelling at the next stop.
+- Flip direction.
+- Horizontal and vertical sharing one shape.
+- A bend carried past a hidden stop.
+- What happens to bends and stub shapes when stops and routes are deleted.
+- Validation.
+- e2e: drag a stop and a stub badge, then undo.
 
 ## Later: GTFS branches
 
