@@ -61,7 +61,7 @@ Phase 4 adds `end?: Cap` to each branch. A branch has no start, because it leave
 - End-of-line codes (`badges.ts`) sit just beyond the arrow tip instead of on the stop.
 - Vehicles still turn back at the last stop. They don't drive out to the arrow.
 
-**Menus.** A route's right-click menu gets **Ends ▸**, with *Arrow at start* and *Arrow at end* as check items. The same pair goes in the route bar's More menu.
+**Menus.** A route's right-click menu gets *Arrow at start* and *Arrow at end* as check items, grouped under **Ends ▸** on desktop and as two plain rows in a phone's action sheet, which has no submenus. The same pair goes in the route bar's More menu.
 
 **Tests.**
 - `test/geometry.test.ts`: where the arrow tip falls when the route ends at a stop and when it ends at a bend; that the tip is offset to the route's lane on shared track.
@@ -94,7 +94,7 @@ See [the mockup](../mockups/segment-labels.html).
 **User-visible.**
 - Right-click the line between two stops and choose **Add label here**. That opens the label editor, with italic on and the muted label color.
 - The label sits beside that stretch of line and follows it into Route view.
-- Dragging it along the line moves it along the stretch. Dragging across the line switches sides. Dragging well away from the line offers **Detach**, which turns it into a free label.
+- Dragging it along the line moves it along the stretch. Dragging across the line switches sides. Dragging well away from the line offers **Detach**, which turns it into a free label. On touch screens a drag never detaches; Detach is in the label's settings and its press-and-hold menu.
 - Label settings show "On BRT South, Colfax & Federal to Decatur-Federal", with **Side** (Auto, Left, Right), **Mark** and **Detach**.
 - **Mark** draws a dashed tick across every lane with the text at its end. It is meant for headway changes, fare boundaries and similar notes.
 
@@ -146,7 +146,7 @@ Note.on?: {
 
 ### User-visible
 
-- A stop's right-click menu, and its top bar, gets **Add branch** for every route that calls there. If more than one route calls there, it becomes a submenu named by route.
+- A stop's right-click menu, and its top bar, gets **Add branch** for every route that calls there. If more than one route calls there, it becomes a submenu named by route on desktop. On a phone, choosing Add branch in the action sheet opens a second sheet that lists the routes.
   - It starts the line tool from that stop, drawing a new branch.
   - Finishing with no stops cancels it.
 - **Extend** stays as it is and only lengthens the trunk, or a branch when started from that branch's end.
@@ -420,6 +420,74 @@ arrowShapes?: Record<string, {  // key: route id + '@' + stop id + '@' + neighbo
 - Validation.
 - e2e: drag Wagon Road P&R and 112th Ave as in the examples, then undo.
 
+## Phones and touch
+
+The app's phone conventions are in `docs/behavior/context-menus.md` and `sidebar.md`:
+- Press and hold opens an action sheet.
+- Below 930 px a tap only selects, and settings wait behind the bar's Settings button.
+- Below 740 px the sidebar is a bottom sheet with a peek bar, and the bar is docked.
+- Touch picks within 22 px.
+- Select & pan moves only what was selected before the finger went down; any other drag pans.
+
+Every phase follows these. What each phase adds:
+
+### Phase 1: End caps
+- The Start and End selects fit the sheet's two-column row as they are.
+- The arrowhead counts as part of its line for picking, so tapping it selects the route.
+
+### Phase 2: Line style
+- *Mode default, Solid, Dashed, Dotted* doesn't fit a 360 px sheet as text.
+- Below 740 px the segmented control shows a short line sample for each option, with the name as its accessible label. Wider screens keep the text.
+
+### Phase 3: Segment labels
+- *Add label here* is in the route's press-and-hold sheet and is placed where the finger was held.
+- On a phone the new label is named in the field over the map (`inlineName`), as new labels are now, with the sheet left down.
+- Moving a label follows Select & pan: tap to select it, then drag.
+  - Dragging along the line moves the label along its stretch; dragging across switches its side.
+  - The label's sheet also has *Switch side*, so neither needs a precise drag.
+
+### Phase 4: Branches
+- **Add branch:**
+  - It is in the stop's press-and-hold sheet.
+  - On a phone, the docked bar has no room for another button, so Add branch goes in the bar's More menu when a stop is selected. Extend and Add stop stay in the bar.
+  - Drawing a branch uses the line tool's taps, and Done in the bar finishes it.
+- **Extend handles:**
+  - On touch screens they appear only at the ends of the selected route's main line and branches, with 44 px targets.
+  - Handles closer together than 44 px on screen are merged into the one nearest the finger.
+- **Settings:** the Branches list and the branch editor are ordinary panels in the sheet. Swiping right steps back from a branch to the route.
+- **Peek bar and undo pill:**
+  - The peek bar names the route, not the branch. Rename and Color act on the route.
+  - The undo pill names branch changes: "Added branch To Littleton", "Dotted To US 36".
+- **Picking:** tapping a branch selects the route and highlights the branch under the finger, using the same 22 px pick radius.
+
+### Phase 5: Combined Route view
+- **Choosing routes:** on a phone, *Add route* opens an action sheet of routes. The routes already shown appear as chips with a 44 px remove target.
+- **Default layout:** on a phone, a route with no saved setup opens in Route view as Vertical, which suits a portrait screen. Once a layout is saved, it is used everywhere.
+- **Fitting:** every change of routes or layout refits the diagram to the space above the peek bar.
+
+### Phase 6: Connecting-route arrows
+- Each connecting-route row keeps its Chip | Arrow control at 44 px height. The list scrolls inside the sheet.
+- Tapping a chip in the Stops list switches that route to Arrow, as on desktop.
+
+### Phase 7: Shaping
+- **Starting a drag:** following Select & pan, a one-finger drag turns a stretch only if its stop, or an arrow's badge, was selected before the finger went down. Otherwise one finger pans, and two fingers always pan and zoom. On desktop a mouse drag works on any stop straight away, as in the mockup.
+- **Seeing under the finger:** while dragging on touch, the bar shows the current turn and length ("90° · 3 steps") and the anchor stop is outlined. Each snap gives a short vibration where the browser supports it.
+- **Without a precise drag:** the stop's press-and-hold sheet, and the arrow keys for a selected stop, offer the same changes:
+  - *Turn left* and *Turn right*, in 45° steps
+  - *Longer* and *Shorter*
+  - *Straighten here*
+
+  An arrow's sheet offers the same for its direction and length. This is how a touch screen does what Alt-drag does with a mouse.
+- **Context menu:** `docs/behavior/context-menus.md` currently says Route view offers only camera controls and Back to network. This phase adds the stop and arrow items above to the Route view menu.
+- **Grid:** a phone starts new projects on the Large grid, so each step is a comfortable distance for a finger.
+
+### Testing on phones
+- Each phase adds e2e cases to the Playwright phone project as well as the desktop one:
+  - Long-press flows through action sheets.
+  - Tap-to-select before a drag.
+  - Two-finger pan during Route view shaping.
+- Each phase checks that its new controls fit a 360 px sheet without scrolling sideways.
+
 ## Later: GTFS branches
 
 The importer currently keeps each route's most common stop sequence and drops other patterns. Once branches exist, a pattern that leaves the main sequence and doesn't come back, with enough trips, can be imported as a branch with its own frequency and days.
@@ -436,7 +504,7 @@ The importer currently keeps each route's most common stop sequence and drops ot
 
 ## Every phase
 
-- `pnpm typecheck`, `pnpm test`, `pnpm lint`, `pnpm build && pnpm test:e2e`.
+- `pnpm typecheck`, `pnpm test`, `pnpm lint`, `pnpm build && pnpm test:e2e`, with new e2e cases in both the desktop and phone projects (see Phones and touch).
 - Commit `dist/` and `Transit Map Builder.html`.
 - Update `docs/behavior/`: `drawing-appearance.md`, `shared-tracks.md`, `map-detail-imports.md`, `context-menus.md`, `sidebar.md`, `project-data.md`. Update the Structure table in `architecture_overview.md` for new modules.
 - Add a `CHANGELOG.md` note for each new saved field, and keep older projects opening unchanged.
