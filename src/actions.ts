@@ -21,6 +21,8 @@ import {closeMenu,projectMenu,hideTip,popup} from './menus.ts'
 import {barMenu} from './bar.ts'
 import {cancel,finish,extend,addBranch,use,segmentAt,segmentList} from './drawing.ts'
 import {hasStop} from './branches.ts'
+import {type EndRef,trimTo,moveEnd,beside} from './routeEnds.ts'
+import {detachBend} from './junctions.ts'
 import {arrowCandidates} from './diagram.ts'
 import {usualLengths} from './shaping.ts'
 import {editService,detachNote,editBranch,dropBranch,backToList,syncCodeLink,editStop,copyLabel,edit,remove,duplicate,swapPanel,editFeature,dropVertex,refresh,runStraighten,toggleSwap,toggleTransfer} from './editors.ts'
@@ -190,6 +192,23 @@ export function installActions(){
         break
       }
       case 'from-stop':{const k=route(el.dataset.rid)!;if(el.dataset.branch)extend(k,false,el.dataset.branch);else extend(k,k.stops[0]===id&&k.stops.length>1);break}
+      case 'end-here':case 'detach-end':{
+        const ref:EndRef={route:el.dataset.rid||'',end:el.dataset.end==='start'?'start':'end',branch:el.dataset.branch}
+        const at=act==='detach-end'?beside(p,ref):undefined
+        if(act==='detach-end'&&!at)break
+        checkpoint()
+        const why=at?moveEnd(p,ref,{at}):trimTo(p,ref,id)?'':'This route can’t end there'
+        changed()
+        if(why)toast(why)
+        break
+      }
+      case 'detach-bend':{
+        checkpoint()
+        const own=detachBend(p,el.dataset.rid||'',id)
+        changed()
+        if(own){setSel({kind:'stop',id:own.id});draw();toast(`Detached ${route(el.dataset.rid)?.name||'the route'}. Drag its bend to move it.`)}
+        break
+      }
       case 'stop-service':{const k=route(inspector.dataset.id||'');if(k)editService(k);break}
       case 'edit-branch':{const k=route(inspector.dataset.id||''),b=k?.branches?.find(x=>x.id===el.dataset.branch);if(k&&b)editBranch(k,b);break}
       case 'drop-branch':{const k=route(inspector.dataset.id||'');if(k&&el.dataset.branch)dropBranch(k,el.dataset.branch);break}

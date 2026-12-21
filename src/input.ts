@@ -20,11 +20,14 @@ import {streetAdjust,endStreetAdjust,zoomStreet} from './streetAdjust.ts'
 import {showHelp} from './modal.ts'
 import {save,checkpoint,changed,historyChange} from './projects.ts'
 import {closeMenu,dismissMenu,setHeldOpen} from './menus.ts'
-import {touchInput,setTouchInput,reach,gridPoint,preview,cancel,finish,extend,use,placeStop,insertBend,endStop,segmentAt} from './drawing.ts'
+import {touchInput,setTouchInput,reach,gridPoint,bendSpot,preview,cancel,finish,extend,use,placeStop,insertBend,endStop,segmentAt} from './drawing.ts'
 import {openLeg,addVertex,addZoneVertex,closeEditor,backToList,editStop,editNote,copyLabel,editable,edit,remove,duplicate,setRange,dropVertex} from './editors.ts'
 import {insetSettings,legendSettings} from './panels.ts'
 import {selectable,toggleMulti,deleteSelection,collectGroup,selectArea,pick as pickItem,stopPicking} from './multiSelect.ts'
 import {viewDock,viewButton,viewPanel,showViewPanel} from './viewDock.ts'
+import {endRef,endCandidate,endPreview,applyEnd} from './endDrag.ts'
+import {isJunction,bendUsers,detachBend,joinableBend,joinBends} from './junctions.ts'
+import {nearest} from './geometry.ts'
 import {pickAt,openContext,keyboardMenu,dropDiagramBend} from './context.ts'
 import {editor,p,v,shape,tool,multi,picking,undo,camera,space,terrain,route,stop,chosenZone,single,type Target,drag,setCorner,setDeferredPoints,setSel,setSpace,setMenuAt,setPressTimer,setDrag,corner,d,sel,zoneDraft,nextBend,menuAt,pressTimer} from './state.ts'
 import {draw,render,mirrorCaret,resetPanel} from './hooks.ts'
@@ -75,6 +78,17 @@ function pick(e:MouseEvent){
     if(t&&!broad.has(t.kind))return t
   }
   return direct
+}
+// The route at a junction whose drawn lane passes nearest q; the last of them when none is drawn.
+function laneAt(q:XY,id:string){
+  const users=bendUsers(p,id)
+  let best=users.at(-1)!.id,dist=Infinity
+  for(const leg of d.legs){
+    if(!users.includes(leg.r))continue
+    const track=d.tracks.get(leg.id)||[]
+    for(let i=1;i<track.length;i++){const k=length(minus(nearest(q,track[i-1],track[i]),q));if(k<dist){dist=k;best=leg.r.id}}
+  }
+  return best
 }
 function dragPoint(t:Target):XY|undefined{
   const {kind,id,i}=t
@@ -205,9 +219,12 @@ export function installInput(){
     // In a horizontal or vertical Route view a mouse drags any stop, or an arrow's badge, to shape the
     // diagram; a finger needs the item selected first, so that one finger still pans.
     const shaping=single()&&e.button===0&&!space&&target&&(e.pointerType==='mouse'||target.id===sel?.id)?shapeTarget(d,v,target):undefined
-    const pan=!marquee&&!shaping&&(e.button===1||space||single()||unselectedBend||tool==='pointer'&&(!original||!!editor?.submit)||tool==='line'&&!last)
+    // Dragging a selected route's end handle moves the end; a click still extends from it.
+    const endHandle=tool==='pointer'&&e.button===0&&!space&&!single()&&!editor?.submit&&target?.kind==='extend'&&canEdit(p,'transit')
+    const end=endHandle&&route(target.id)?endRef(route(target.id)!,target.i):undefined
+    const pan=!marquee&&!shaping&&!end&&(e.button===1||space||single()||unselectedBend||tool==='pointer'&&(!original||!!editor?.submit)||tool==='line'&&!last)
     const start=last?pt(last.x,last.y):original
-    setDrag({inset,source:!!frame&&frame.hasAttribute('data-source'),start:place(e),client,center:camera.center,moving:false,pan,target,original:start&&pt(start.x,start.y),marquee,group,shaping})
+    setDrag({inset,source:!!frame&&frame.hasAttribute('data-source'),start:place(e),client,center:camera.center,moving:false,pan,target,original:start&&pt(start.x,start.y),marquee,group,shaping,end})
     // Press and hold stands in for a right-click on touch screens.
     if(e.pointerType!=='mouse')setPressTimer(window.setTimeout(()=>{
       if(!drag||drag.moving||fingers.size!==1)return
@@ -234,7 +251,7 @@ export function installInput(){
     const delta=minus(client,drag.client)
     // A fingertip wobbles, so moving an item by touch waits for a clearer movement than a pan does.
     if(!drag.moving&&length(delta)<(drag.pan||e.pointerType==='mouse'?4:10))return
-    const t=drag.target
+    let t=drag.target
     clearTimeout(pressTimer)
     if(!drag.moving){
       if(drag.group||drag.shaping)checkpoint()
@@ -243,6 +260,11 @@ export function installInput(){
       else if(!drag.pan&&tool==='pointer'&&t&&drag.original){
         if(editor?.id&&editor.id!==t.id)closeEditor()
         checkpoint();setSel(t)
+        // Alt-drag on a junction pulls one route off it: the one whose lane the press was on.
+        if(t.kind==='stop'&&e.altKey&&isJunction(p,t.id)){
+          const own=detachBend(p,laneAt(drag.start,t.id),t.id)
+          if(own){t={kind:'stop',id:own.id,i:0};drag.target=t;drag.original=pt(own.x,own.y);setSel(t)}
+        }
         if(t.kind==='midpoint')drag.original=addVertex(t,drag.start)
         if(t.kind==='zoneMid')drag.original=addZoneVertex(t,drag.start)
         if(t.kind==='corner')setCorner(t.i)
@@ -266,6 +288,7 @@ export function installInput(){
       $('draft').innerHTML=`<rect x="${Math.min(a.x,q.x)}" y="${Math.min(a.y,q.y)}" width="${Math.abs(q.x-a.x)}" height="${Math.abs(q.y-a.y)}" fill="${accent}" fill-opacity=".08" stroke="${accent}" stroke-width="${1.5*u}" stroke-dasharray="${5*u} ${4*u}"/>`
       return
     }
+    if(drag.end){$('draft').innerHTML=endPreview(drag.end,endCandidate(drag.end,q));svg.dataset.tool='drag';return}
     if(drag.shaping){shapeDrag(drag.shaping,t!,q);return}
     if(drag.pan){
       camera.center=minus(drag.center,scale(delta,1/camera.scale));moved();svg.dataset.tool='drag'
@@ -276,12 +299,13 @@ export function installInput(){
       for(const [ref,from] of drag.group)Object.assign(ref,plus(from,step))
       draw()
     }else if(tool==='line'&&t&&drag.original){
-      Object.assign(stop(t.id)!,gridPoint(plus(drag.original,minus(q,drag.start))));candidate=undefined;draw()
+      const to=plus(drag.original,minus(q,drag.start))
+      Object.assign(stop(t.id)!,stop(t.id)?.bend?bendSpot(t.id,to):gridPoint(to));candidate=undefined;draw()
     }else if(tool==='bend'&&drag.target){
-      Object.assign(stop(drag.target.id)!,gridPoint(q));draw()
+      Object.assign(stop(drag.target.id)!,bendSpot(drag.target.id,q));draw()
     }else if(tool==='pointer'&&t&&drag.original){
       const dest=plus(drag.original,minus(q,drag.start))
-      const loc=['stop','vertex','note'].includes(t.kind)?gridPoint(dest):dest
+      const loc=t.kind==='stop'&&stop(t.id)?.bend?bendSpot(t.id,dest):['stop','vertex','note'].includes(t.kind)?gridPoint(dest):dest
       const f=terrain(t.id)
       if(f&&t.kind==='feature'){
         const delta=minus(f.snap?snap(dest,p.grid):dest,f.points[0])
@@ -300,7 +324,7 @@ export function installInput(){
       draw()
     }else preview(q,e.shiftKey,bendKey(e))
   })
-  svg.addEventListener('pointercancel',e=>{clearTimeout(pressTimer);fingers.delete(e.pointerId);setDrag(undefined)})
+  svg.addEventListener('pointercancel',e=>{clearTimeout(pressTimer);fingers.delete(e.pointerId);if(drag?.end)$('draft').innerHTML='';setDrag(undefined)})
   svg.addEventListener('pointerleave',e=>{if(!drag&&e.pointerType==='mouse')preview()})
   svg.addEventListener('pointerup',e=>fromMap(()=>{
     clearTimeout(pressTimer)
@@ -330,9 +354,16 @@ export function installInput(){
       if(prev.moving)selectArea(prev.start,place(e),e.ctrlKey||e.metaKey||picking)
       return
     }
+    if(prev.end&&prev.moving){$('draft').innerHTML='';applyEnd(prev.end,endCandidate(prev.end,place(e)));return}
     if(prev.moving&&prev.pan){candidate=undefined;return}
     if(prev.shaping){lastTurn='';if(prev.moving){changed(t?.id);return}}
-    if(prev.moving&&(tool==='pointer'||tool==='bend'||tool==='line')){changed(t?.kind==='stop'?t.id:undefined);return}
+    if(prev.moving&&(tool==='pointer'||tool==='bend'||tool==='line')){
+      // A bend let go on another route's bend joins it in a junction.
+      const moved=t?.kind==='stop'?stop(t.id):undefined
+      const onto=moved?.bend?joinableBend(p,moved,.01,moved.id):undefined
+      if(onto&&joinBends(p,moved!.id,onto.id)){setSel({kind:'stop',id:onto.id});changed(onto.id);return}
+      changed(t?.kind==='stop'?t.id:undefined);return
+    }
     if(space||e.button===1)return
     if(prev.inset!==undefined){insetSettings(prev.inset,prev.source);return}
     const q=place(e)
@@ -469,6 +500,7 @@ export function installInput(){
     Object.assign(inset,next);changed()
   },{passive:false})
   window.addEventListener('keydown',e=>{
+    if(drag?.end&&e.key==='Escape'){e.preventDefault();setDrag(undefined);$('draft').innerHTML='';svg.dataset.tool=tool;return}
     if(menu.childElementCount&&e.key==='Escape'){e.preventDefault();dismissMenu();return}
     if(streetAdjust&&e.key==='Escape'&&!dialog.open){e.preventDefault();endStreetAdjust();return}
     if(!viewPanel.hidden&&e.key==='Escape'){

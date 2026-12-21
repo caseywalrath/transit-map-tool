@@ -558,14 +558,13 @@ p.hint{font-size:var(--fs-sm);line-height:1.45;color:var(--muted);margin:var(--s
 .branchMap .branchStop{fill:var(--surface);stroke:var(--ink);stroke-width:2}
 /* Simplify network panel */
 .stepHead{display:flex;align-items:baseline;gap:var(--sp-8);margin:0 0 var(--sp-10)}
-.stepHead span{flex:none;width:20px;height:20px;border-radius:var(--r-sm);background:var(--soft);color:var(--violet);font-size:var(--fs-sm);font-weight:var(--fw-bold);line-height:20px;text-align:center}
 .stepHead h3{flex:1;margin:0;font-size:var(--fs-lg);font-weight:var(--fw-bold)}
 .stepHead em{font-style:normal;font-size:var(--fs-sm);color:var(--muted);white-space:nowrap}
 p.caption{font-size:var(--fs-sm);font-weight:var(--fw-semibold);margin:0 0 var(--sp-2)}
 #inspector .segmented label{padding:var(--sp-8) var(--sp-2);position:relative}
 #inspector .checkline.off{opacity:.45}
 #inspector .link:disabled{opacity:.4;cursor:default}
-.compare{width:100%;justify-content:center;gap:var(--sp-8);margin-top:14px;user-select:none;touch-action:none}
+.compare{width:100%;justify-content:center;gap:var(--sp-8);font-size:var(--fs-md);margin-top:14px;user-select:none;touch-action:none}
 #guide .muted{color:var(--muted)}
 .streetFields{margin:0 0 var(--sp-4) var(--sp-8);padding:0 0 var(--sp-2) var(--sp-12);border-left:1px solid var(--rule)}
 #inspector .streetFields .row{margin:var(--sp-8) 0 var(--sp-2)}

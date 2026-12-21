@@ -83,11 +83,13 @@ export function corridors(segments:Map<string,Segment[]>,weights:Map<string,numb
     // A branch joining an already occupied track needs the outermost lane.
     if(side)span.approach.set(id,(span.approach.get(id)||0)+side*span.ids.length)
   })
+  const bundles:Span[][]=[]
   for(const span of spans.values()){
     if(span.ids.length<2)continue
     if(span.sign)continue
     span.sign=1
     const queue=[span]
+    bundles.push(queue)
     const scores=new Map<string,number>()
     for(const curr of queue){
       for(const [id,side] of curr.approach)scores.set(id,(scores.get(id)||0)+curr.sign*side)
@@ -117,6 +119,20 @@ export function corridors(segments:Map<string,Segment[]>,weights:Map<string,numb
     }
   }
 
+  // One width through a bundle: every line in it is thinned as much as its most crowded stretch needs,
+  // so a line keeps its width as others join and leave instead of stepping at each merge.
+  for(const queue of bundles){
+    let ratio=1,gap=Infinity
+    for(const span of queue){
+      for(const id of span.ids)ratio=Math.min(ratio,span.widths.get(id)!/weights.get(id)!)
+      gap=Math.min(gap,span.gap)
+    }
+    for(const span of queue){
+      for(const id of span.ids)span.widths.set(id,weights.get(id)!*ratio)
+      span.gap=gap
+      span.total=span.ids.reduce((k,id)=>k+span.widths.get(id)!,0)+(span.ids.length-1)*gap
+    }
+  }
   for(const span of spans.values()){
     let left=-span.total/2
     for(const id of span.ids){
@@ -164,9 +180,52 @@ export function corridors(segments:Map<string,Segment[]>,weights:Map<string,numb
       }else add(start,width)
       add(end,width)
     }
-    tracks.set(id,path);runs.set(id,routeRuns)
+    tracks.set(id,path);runs.set(id,taper(routeRuns))
   }
   return {tracks,runs,bands}
+}
+
+// Where a line's width changes, on entering or leaving a bundle, it narrows or widens in steps over a
+// short stretch on its wider side, so the bundle's lanes keep their width and no edge jumps.
+const TAPER=22,STEPS=12
+function splitAt(points:XY[],t:number):[XY[],XY[]]{
+  let run=0
+  for(let i=1;i<points.length;i++){
+    const a=points[i-1],b=points[i],len=length(minus(b,a))
+    if(run+len>=t){const q=plus(a,scale(minus(b,a),(t-run)/(len||1)));return [[...points.slice(0,i),q],[q,...points.slice(i)]]}
+    run+=len
+  }
+  return [points,[points.at(-1)!]]
+}
+const lengthOf=(points:XY[])=>points.reduce((k,q,i)=>i?k+length(minus(q,points[i-1])):0,0)
+// The stretch split into equal pieces whose widths step from `from` toward `to`.
+function steps(points:XY[],from:number,to:number):Run[]{
+  const total=lengthOf(points),out:Run[]=[]
+  let rest=points
+  for(let j=0;j<STEPS;j++){
+    const [piece,after]=j<STEPS-1?splitAt(rest,total/STEPS):[rest,[]]
+    out.push({points:piece,width:from+(to-from)*(j+.5)/STEPS})
+    rest=after
+  }
+  return out
+}
+export function taper(runs:Run[]):Run[]{
+  if(runs.length<2)return runs
+  const out:Run[]=runs.map(r=>({...r,points:[...r.points]}))
+  for(let i=out.length-2;i>=0;i--){
+    const a=out[i],b=out[i+1]
+    if(Math.abs(a.width-b.width)<.05)continue
+    const wide=a.width>b.width?a:b,len=lengthOf(wide.points),t=Math.min(TAPER,len*.45)
+    if(t<.5)continue
+    if(wide===a){
+      const [head,tail]=splitAt(a.points,len-t)
+      out.splice(i,1,{points:head,width:a.width},...steps(tail,a.width,b.width))
+    }else{
+      const [head,tail]=splitAt(b.points,t)
+      out.splice(i+1,1,...steps(head,a.width,b.width),{points:tail,width:b.width})
+    }
+  }
+  return out
 }
 
 // Among routes that tie on approach side, a route that skips stations in the
@@ -200,4 +259,76 @@ function skipperSides(queue:Span[],scores:Map<string,number>,served:Map<string,S
     })
   }
   return sides
+}
+
+// For drawing only: corners of different routes that nearly meet, closer than `tol`, are drawn as one
+// point, and a corner close to another route's line is drawn on it, so the routes share track there
+// instead of overlapping a little apart. Stations never move. Points move in place; returns how far
+// each moved point went, keyed by its old pointKey.
+export type SnapPiece={route:string,pts:XY[],fixed:boolean[]}
+export function snapNear(pieces:SnapPiece[],tol:number){
+  type V={at:XY,routes:Set<string>,fixed:boolean,to?:V,onto?:XY}
+  const verts=new Map<string,V>()
+  for(const pc of pieces)pc.pts.forEach((q,j)=>{
+    const k=pointKey(q)
+    let v=verts.get(k)
+    if(!v){v={at:pt(q.x,q.y),routes:new Set(),fixed:false};verts.set(k,v)}
+    v.routes.add(pc.route)
+    if(pc.fixed[j])v.fixed=true
+  })
+  const cell=Math.max(tol,1),cellOf=(q:XY)=>Math.floor(q.x/cell)+','+Math.floor(q.y/cell)
+  const grid=new Map<string,V[]>()
+  for(const v of verts.values()){const k=cellOf(v.at);if(!grid.has(k))grid.set(k,[]);grid.get(k)!.push(v)}
+  const near=(q:XY)=>{
+    const cx=Math.floor(q.x/cell),cy=Math.floor(q.y/cell),out:V[]=[]
+    for(let x=cx-1;x<=cx+1;x++)for(let y=cy-1;y<=cy+1;y++)out.push(...grid.get(x+','+y)||[])
+    return out
+  }
+  const others=(v:V,routes:Set<string>)=>[...routes].some(r=>!v.routes.has(r))
+  // Corner onto corner: the corner on fewer routes moves to the busier one.
+  const movable=[...verts.values()].filter(v=>!v.fixed).sort((a,b)=>a.routes.size-b.routes.size)
+  for(const v of movable){
+    let best:V|undefined,dist=tol
+    for(const c of near(v.at)){
+      if(c===v||c.fixed||c.to||!others(v,c.routes))continue
+      const d=length(minus(c.at,v.at))
+      if(d>1e-6&&d<dist){best=c;dist=d}
+    }
+    if(best)v.to=best
+  }
+  // Corner onto line: a corner left alone near another route's line moves onto it. Lines are indexed
+  // in coarser cells, by points along them, each cell also holding the lines that pass beside it.
+  const lineCell=cell*4,lineKey=(x:number,y:number)=>x+','+y
+  const segs=new Map<string,{a:XY,b:XY,route:string}[]>()
+  for(const pc of pieces)for(let j=1;j<pc.pts.length;j++){
+    const a=pc.pts[j-1],b=pc.pts[j],seg={a,b,route:pc.route}
+    const n=Math.ceil(length(minus(b,a))/(lineCell/2))
+    for(let i=0;i<=n;i++){
+      const q=plus(a,scale(minus(b,a),n?i/n:0)),cx=Math.floor(q.x/lineCell),cy=Math.floor(q.y/lineCell)
+      for(let x=cx-1;x<=cx+1;x++)for(let y=cy-1;y<=cy+1;y++){
+        const k=lineKey(x,y),list=segs.get(k)
+        if(!list)segs.set(k,[seg]);else if(list.at(-1)!==seg)list.push(seg)
+      }
+    }
+  }
+  const unsnapped=movable.filter(v=>!v.to&&!v.fixed)
+  for(const v of unsnapped){
+    let dist=tol
+    for(const s of segs.get(lineKey(Math.floor(v.at.x/lineCell),Math.floor(v.at.y/lineCell)))||[]){
+      if(v.routes.has(s.route))continue
+      const d=minus(s.b,s.a),len2=d.x*d.x+d.y*d.y
+      if(len2<1e-9)continue
+      const t=Math.max(0,Math.min(1,((v.at.x-s.a.x)*d.x+(v.at.y-s.a.y)*d.y)/len2))
+      const q=plus(s.a,scale(d,t)),k=length(minus(q,v.at))
+      if(k>1e-6&&k<dist){dist=k;v.onto=q}
+    }
+  }
+  const final=(v:V):XY=>{let c=v,guard=0;while(c.to&&guard++<64)c=c.to;return c.onto||c.at}
+  const moved=new Map<string,XY>()
+  for(const [k,v] of verts){
+    const to=final(v)
+    if(length(minus(to,v.at))>1e-6)moved.set(k,to)
+  }
+  for(const pc of pieces)for(const q of pc.pts){const to=moved.get(pointKey(q));if(to){q.x=to.x;q.y=to.y}}
+  return moved
 }

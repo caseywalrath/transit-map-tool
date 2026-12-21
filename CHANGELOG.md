@@ -26,6 +26,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - Moderne's vehicle is a night train: a locomotive and two sleeper coaches with lit windows that bend round curves, in place of the gold bullet and its steam puffs.
 - Doodle looks hand drawn throughout: lines taper and sway like a pen, corners turn unevenly, stations are loops drawn by hand, parks and water are hatched in loose strokes, and stop names sit at a slight tilt.
 - Space between routes, under Customize style, adds a Small or Medium gap between routes that share a corridor. It is saved as an optional `laneGap` (1 or 2); older projects open unchanged.
+- Bends of different routes snap together into junctions: place or drag a bend onto another route's bend and the routes share it, turn together and run side by side through it in Route view. Alt-drag a junction to pull one route off it, or choose Detach [route] in its menu. The saved project shape is unchanged.
+- Drag a selected route's end handle to move where the route ends: back along the line to trim it, onto another stop to end there, or onto open map to give it its own end stop (a shared terminus stays put for the other routes). A click on the handle still extends. A stop's menu adds End and Start [route] here, and Detach [route] from this stop. The saved project shape is unchanged.
 - Right-click a stop and choose Draw Route from here to start a new route at that stop.
 - Zones have a Fill opacity slider with five steps, from the faint default tint to a solid one. It is saved as an optional `opacity` on each zone (10, 20, 30, 45 or 60); older projects open unchanged.
 - On a phone, a pill above the peek bar names each change ("Moved Market St", "Recolored Crosstown") with Undo beside it, and after an undo offers Redo.
@@ -45,6 +47,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- On the network map, corners of different routes that nearly meet are drawn as one point, so the routes share track instead of running slightly apart. Saved bend positions are unchanged.
+- Lines sharing track keep one width through the whole shared stretch instead of thinning and widening at each merge, and taper smoothly where they join or leave it, so merges no longer show notches or gaps between lanes.
+- Simplify network: Even out empty gaps holds the compression center still and closes space in towards it, so a long line out one side no longer pulls the whole map towards the outskirts, and it measures busy areas against the busiest quarter of the map so long sparse lines no longer leave the core untouched. Longest run is now a percentage of the map's longer side. The panel drops its explanatory notes and step numbers.
 - The Add stop icon is a plain ring, without the center dot.
 - The Bend tool has a new icon: a straight line lifted into a corner, in place of the curve with handles, so it reads at toolbar size.
 - The Map style gallery no longer lists the style in use; the Map style row already names it.

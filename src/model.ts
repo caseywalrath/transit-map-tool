@@ -262,12 +262,14 @@ export function removeStop(p:Project,id:string){
     }
     if(r.skipped)setService(r,id,true)
   }
-  for(const s of Object.values(p.routeViews||{})){
-    if(s.hiddenStops){s.hiddenStops=s.hiddenStops.filter(k=>k!==id);if(!s.hiddenStops.length)delete s.hiddenStops}
-    if(s.shape?.[id]){delete s.shape[id];if(!Object.keys(s.shape).length)delete s.shape}
-    if(s.arrowShapes)for(const k of Object.keys(s.arrowShapes))if(k.split('@').slice(1).includes(id))delete s.arrowShapes[k]
-  }
+  for(const s of Object.values(p.routeViews||{}))forgetInView(s,id)
   dropTransfers(p)
+}
+// A Route view's hidden stops, shape and arrow shapes no longer mention the stop.
+export function forgetInView(s:RouteView,id:string){
+  if(s.hiddenStops){s.hiddenStops=s.hiddenStops.filter(k=>k!==id);if(!s.hiddenStops.length)delete s.hiddenStops}
+  if(s.shape?.[id]){delete s.shape[id];if(!Object.keys(s.shape).length)delete s.shape}
+  if(s.arrowShapes)for(const k of Object.keys(s.arrowShapes))if(k.split('@').slice(1).includes(id))delete s.arrowShapes[k]
 }
 // A deleted stop's label anchor moves to the neighboring stop on the same side, or the label detaches.
 function moveAnchor(p:Project,n:Note,id:string){

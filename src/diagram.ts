@@ -5,6 +5,7 @@
 import {serves,pt,plus,minus,scale,unit,length,type XY,type Route,type Stop,type Project,type Settings,type Turn,runsOn} from './model.ts'
 import {journeys,legs as routeLegs,visibleLegs,path,hasStop,allStops} from './branches.ts'
 import type {DrawnLeg,LabelSpot} from './geometry.ts'
+import {junctionsAmong} from './junctions.ts'
 
 // The eight directions, clockwise on screen (y grows downward) from east.
 export const DIRS=[pt(1,0),pt(1,1),pt(0,1),pt(-1,1),pt(-1,0),pt(-1,-1),pt(0,-1),pt(1,-1)]
@@ -29,7 +30,10 @@ export type Plan={
   connecting:DrawnLeg[],arrows:ArrowPlan[],spine:string[],anchor:string,stretches:Map<string,Stretch>,
   unit:number,flipped:boolean,forward:number,chips:Map<string,XY>,
   // Each bent stretch's bend nodes, from its parent end, keyed by the stretch's stop.
-  bends:Map<string,string[]>
+  bends:Map<string,string[]>,
+  // Bends shared by routes in the diagram: nodes of the tree, drawn as plain corners, so the routes
+  // run side by side from there.
+  junctions:Set<string>
 }
 // The bend nodes between two neighboring diagram stops, in order from a to b.
 export function bendsBetween(plan:Plan,a:string,b:string){
@@ -37,11 +41,12 @@ export function bendsBetween(plan:Plan,a:string,b:string){
   if(plan.stretches.get(a)?.parent===b)return [...(plan.bends.get(a)||[])].reverse()
   return []
 }
-const kept=(r:Route,s:Stop|undefined,v:Settings)=>!!s&&!s.bend&&serves(r,s)&&!v.hiddenStops?.includes(s.id)
+const keptStop=(r:Route,s:Stop|undefined,v:Settings)=>!!s&&!s.bend&&serves(r,s)&&!v.hiddenStops?.includes(s.id)
 
 // Each leg's stops as diagram nodes. A loop's first stop, met again at the end, becomes a visit of its own.
-function diagramLegs(v:Settings,routes:Route[],all:Map<string,Stop>){
+function diagramLegs(v:Settings,routes:Route[],all:Map<string,Stop>,junctions:Set<string>){
   const out=new Map<string,string[]>(),extra=new Map<string,Stop>()
+  const kept=(r:Route,s:Stop|undefined,v:Settings)=>!!s&&junctions.has(s.id)||keptStop(r,s,v)
   for(const r of routes){
     const lines=new Map<string,string[]>([['',path(r)]])
     for(const l of visibleLegs(r,v.serviceDay)){
@@ -70,7 +75,8 @@ function diagramLegs(v:Settings,routes:Route[],all:Map<string,Stop>){
   return {legStops:out,extra}
 }
 export function diagram(p:Project,v:Settings,routes:Route[],all:Map<string,Stop>):Plan|{fallback:string}{
-  const {legStops,extra}=diagramLegs(v,routes,all)
+  const junctions=junctionsAmong(p,routes)
+  const {legStops,extra}=diagramLegs(v,routes,all,junctions)
   const real=(id:string)=>{const s=all.get(id)||extra.get(id);return s?pt(s.x,s.y):pt()}
   const adj=new Map<string,Set<string>>(),pairs=new Set<string>()
   const primary=new Set<string>()
@@ -85,7 +91,7 @@ export function diagram(p:Project,v:Settings,routes:Route[],all:Map<string,Stop>
     for(let i=1;i<list.length;i++)link(list[i-1],list[i],id.split('/')[0]===routes[0]?.id)
   }
   const nodes=[...adj.keys()]
-  const empty:Plan={pos:new Map(),legStops,extra,labels:new Map(),connecting:[],arrows:[],spine:[],anchor:'',stretches:new Map(),unit:unitOf(v),flipped:!!v.flipped,forward:forwardOf(v),chips:new Map(),bends:new Map()}
+  const empty:Plan={pos:new Map(),legStops,extra,labels:new Map(),connecting:[],arrows:[],spine:[],anchor:'',stretches:new Map(),unit:unitOf(v),flipped:!!v.flipped,forward:forwardOf(v),chips:new Map(),bends:new Map(),junctions}
   if(!nodes.length)return empty
   // A tree has one fewer edge than stops; more means routes split and rejoin.
   const seen=new Set<string>(),queue=[nodes[0]]

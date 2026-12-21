@@ -61,6 +61,27 @@ test('band compression closes empty bands, keeps order, and keeps straight lines
   const link=p.routes[6].stops.map(id=>p.stops.find(s=>s.id===id)!.y)
   assert.ok(Math.abs(link[0]-link[1])<1e-9)
 })
+test('band compression holds the anchor still, so a long line out west does not drag the core',()=>{
+  // A dense core of north–south lines and one sparse line running far out to the west.
+  const core:[number,number][][]=[1000,1040,1080,1120].map(x=>[[x,0],[x,40],[x,80],[x,120]])
+  const spur:[number,number][]=[[1000,40],[700,40],[400,40],[100,40]]
+  const p=build([...core,spur])
+  const anchor=pt(1060,60),west=stopAtXY(p,100,40),corner=stopAtXY(p,1000,0),far=stopAtXY(p,1120,120)
+  bandCompress(p,1,anchor)
+  assert.ok(west.x>400,`the far end moved in: ${west.x}`)
+  assert.ok(Math.abs(corner.x-1000)<15&&Math.abs(far.x-1120)<15,`the core stays where it was: ${corner.x}, ${far.x}`)
+  assert.ok(Math.abs(corner.y)<15&&Math.abs(far.y-120)<15,'and stays put across the other axis')
+})
+test('the longest run is a share of the map',()=>{
+  // A square loop with a 1000-long spur: at 20% of the 1100-wide map the spur ends 220 from the loop.
+  const p=build([[[0,0],[100,0],[100,100],[0,100],[0,0]],[[100,0],[1100,0]]])
+  const run=new SimplifyRun(p),s={...presets.geographic,detail:100,thin:false,runs:20}
+  const out=run.run(s).project,end=stopAtXY(p,1100,0)
+  const moved=out.stops.find(q=>q.id===end.id)!
+  assert.ok(Math.abs(moved.x-320)<1e-6,`spur end at ${moved.x}`)
+  const off=run.run({...s,runs:runsOff}).project.stops.find(q=>q.id===end.id)!
+  assert.equal(off.x,1100)
+})
 test('shortenRuns pulls in a long spur and leaves loops alone',()=>{
   // A square loop with a long spur east of its north-east corner.
   const p=build([[[0,0],[100,0],[100,100],[0,100],[0,0]],[[100,0],[1100,0]]])

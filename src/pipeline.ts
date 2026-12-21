@@ -1,7 +1,7 @@
 import {type Project,type XY,pt} from './model.ts'
 import {planStops,simplifyStops} from './simplify.ts'
 import {straightenNetwork,gridLayout,compact} from './schematic.ts'
-import {radialCompress,radialMap,fitScale,bandCompress,shortenRuns,closeGaps,typicalGap,areaIndex,trafficCentre,carrier,positions,type Radial} from './compress.ts'
+import {radialCompress,radialMap,fitScale,bandCompress,shortenRuns,closeGaps,mapSpan,typicalGap,areaIndex,trafficCentre,carrier,positions,type Radial} from './compress.ts'
 
 // The Simplify network steps in order: stops, then compression, then lines.
 // Every run starts from the map as it was when the panel opened, so moving a
@@ -9,14 +9,14 @@ import {radialCompress,radialMap,fitScale,bandCompress,shortenRuns,closeGaps,typ
 // setting it depends on changes, so a later slider reruns only what follows it.
 
 export type Lines='geo'|'straight'|'grid'
-// Sliders are percentages, except runs: the longest run in typical station gaps, with `runsOff` meaning no limit.
+// Sliders are percentages. Runs is the longest run as a share of the map's longer side, with `runsOff` meaning no limit.
 export type SimplifySettings={detail:number,thin:boolean,outskirts:number,core:number,gaps:number,runs:number,lines:Lines,close:boolean}
-export const runsOff=30
+export const runsOff=100,runsMin=2
 export const presets:{[name:string]:SimplifySettings}={
   geographic:{detail:50,thin:true,outskirts:0,core:50,gaps:0,runs:runsOff,lines:'geo',close:true},
   tidy:{detail:40,thin:true,outskirts:30,core:60,gaps:20,runs:runsOff,lines:'straight',close:true},
-  diagram:{detail:25,thin:true,outskirts:60,core:50,gaps:40,runs:10,lines:'straight',close:true},
-  poster:{detail:10,thin:true,outskirts:80,core:40,gaps:60,runs:6,lines:'grid',close:true},
+  diagram:{detail:25,thin:true,outskirts:60,core:50,gaps:40,runs:15,lines:'straight',close:true},
+  poster:{detail:10,thin:true,outskirts:80,core:40,gaps:60,runs:8,lines:'grid',close:true},
 }
 export const presetOf=(s:SimplifySettings)=>Object.keys(presets).find(name=>{
   const q=presets[name]
@@ -59,8 +59,10 @@ export class SimplifyRun{
     const key=this.keys(s).squeeze
     if(this.squeezed?.key!==key){
       const project=structuredClone(stops.project),before=positions(project)
-      if(s.runs<runsOff)shortenRuns(project,typicalGap(project)*s.runs)
-      bandCompress(project,s.gaps/100)
+      // Never shorter than two typical station gaps, so a small map's spurs keep room for their stops.
+      if(s.runs<runsOff)shortenRuns(project,Math.max(mapSpan(project)*s.runs/100,2*typicalGap(project)))
+      // Both later steps hold the centre still, carried to where the earlier steps put it.
+      bandCompress(project,s.gaps/100,carrier(before,positions(project))(this.centre))
       const pre=positions(project)
       const ring=radialCompress(project,s.outskirts/100,s.core/100,carrier(before,pre)(this.centre))
       const was=areaIndex(stops.project)

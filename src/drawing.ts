@@ -10,6 +10,7 @@ import {rounded,nearest,snap,elbow,coord} from './geometry.ts'
 import {drawZone,type Selection} from './render.ts'
 import type {Tool} from './ui.ts'
 import {stopName} from './whimsy.ts'
+import {joinableBend} from './junctions.ts'
 import {accent} from './tokens.ts'
 import {$,svg,toast} from './dom.ts'
 import {type Target,activeBranch,branchDraft,setActiveBranch,setBranchDraft,editor,p,shape,pending,v,d,tool,front,zoneDraft,bendRoute,nextBend,multi,camera,drag,route,stop,single,
@@ -26,6 +27,15 @@ export const reach=(px:number)=>touchInput?Math.round(px*1.7):px
 export function gridPoint(q:XY){return snap(q,p.snap?p.grid:0)}
 function nearStop(q:XY){
   return [...d.stops.values()].filter(s=>!s.bend).find(s=>length(minus(s,q))*camera.scale<reach(13)||length(minus(s,gridPoint(q)))<.01)
+}
+// Another route's bend near q that a new bend on r would join, making a junction.
+function nearBend(q:XY,r?:Route){
+  return joinableBend(p,gridPoint(q),reach(13)/camera.scale,undefined,r)
+}
+// Where a dragged bend goes: onto a bend it would join when close to one, otherwise the grid point.
+export function bendSpot(id:string,q:XY){
+  const near=joinableBend(p,q,reach(13)/camera.scale,id)
+  return near?pt(near.x,near.y):gridPoint(q)
 }
 // The stop list the line tool adds to: the main line, or the branch being drawn.
 export function drawnBranch(r=route()){
@@ -70,7 +80,7 @@ export function preview(q?:XY,flip=false,alt=false){
   }
   if(q&&(tool==='line'||tool==='stop')){
     const bend=tool==='line'&&(nextBend||alt)
-    const a=endStop(),near=!bend&&nearStop(q)
+    const a=endStop(),near=bend?tool==='line'&&nearBend(q,route()):nearStop(q)
     const b=near||(tool==='line'&&p.angles&&a?rayPoint(a,q,p.snap?p.grid:0):gridPoint(q)),color=tool==='line'&&route()?lineColor(p,route()!):accent
     if(a&&tool==='line'){
       const style=modeStyle(p,route()!.mode),theme=themeFor(p),width=theme.width*style.width/100
@@ -163,9 +173,10 @@ function insertOnRoutes(s:Stop,q:XY,first:Match){
   }
 }
 export function placeStop(q:XY,target:Selection|undefined,bend:boolean,reverse:boolean){
-  const old=bend&&tool==='line'?undefined:nearStop(q)
-  if(tool==='stop'&&old){editStop(stop(old.id)!);return}
   const r=route()
+  // A bend placed on another route's bend shares it: the two routes meet in a junction there.
+  const old=bend&&tool==='line'?nearBend(q,r):nearStop(q)
+  if(tool==='stop'&&old){editStop(stop(old.id)!);return}
   const segment=tool==='stop'?segmentAt(q,target?.kind==='route'?target.id:undefined):undefined
   const branch=tool==='line'&&r?drawnBranch(r):undefined
   // A branch never runs back over its route.
@@ -188,7 +199,11 @@ export function placeStop(q:XY,target:Selection|undefined,bend:boolean,reverse:b
     const add=(id:string)=>branch?branch.stops.push(id):front?r.stops.unshift(id):r.stops.push(id)
     if(a&&reverse){
       const b=elbow(a,s,!front||!!branch)[0]
-      if(b){const via=stopAt(b,'Bend');via.bend=true;p.stops.push(via);add(via.id)}
+      if(b){
+        const join=joinableBend(p,b,.01,undefined,r)
+        if(join)add(join.id)
+        else{const via=stopAt(b,'Bend');via.bend=true;p.stops.push(via);add(via.id)}
+      }
     }
     add(s.id)
   }else{
@@ -206,10 +221,12 @@ export function insertBend(q:XY,t?:Target,dest?:XY){
   if(!dest&&[seg.index-1,seg.index%line.length].some(i=>length(minus(stop(line[i])!,pos))<.01)){
     toast('Choose a point between stops or drag the line');return
   }
+  // A click onto another route's bend joins it; a drag places a new bend that may join one when dropped.
+  const join=dest?undefined:joinableBend(p,pos,reach(13)/camera.scale,undefined,seg.r)
   checkpoint()
-  const s=stopAt(pos,'Bend')
-  s.bend=true
-  p.stops.push(s);list.splice(at,0,s.id)
+  const s=join||{...stopAt(pos,'Bend'),bend:true}
+  if(!join)p.stops.push(s)
+  list.splice(at,0,s.id)
   setSel({kind:'stop',id:s.id})
   return s
 }
