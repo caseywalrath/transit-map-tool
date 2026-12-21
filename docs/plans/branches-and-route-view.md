@@ -1,6 +1,6 @@
 # Plan: end caps, line styles, segment labels, branches and combined Route view
 
-Status: proposed, not started. Mockup for segment labels: [docs/mockups/segment-labels.html](../mockups/segment-labels.html).
+Status: proposed, not started. Mockups: [segment labels](../mockups/segment-labels.html) and [branches, end caps and the combined Route view](../mockups/branches-route-view.html).
 
 ## Goal
 
@@ -256,6 +256,7 @@ About 200 references to `r.stops` or `path(r)`. Each needs one of three changes:
   3. The **spine** is the longest path. Ties go to the path that follows the first chosen route. Spine stops are spaced evenly along the axis, as now (70 vertical, 96 horizontal).
   4. **At a fork,** the subtree whose real-world direction is closest to the spine carries straight on. This only happens at the spine's ends, because the spine is the longest path.
      - The other subtrees turn 90° toward the side they lie on in the network: the sign of the cross product in network coordinates, mirrored by Flip direction.
+     - A subtree turns 90°, or 45° when a connecting-route stub already takes that direction at the fork (Englewood beside Route 35 in the mockup).
      - The first stop of a turned subtree sits one lateral step out. Its remaining stops run parallel to the spine in a new column, like the slide's Englewood and Littleton branches.
   5. **Columns** on the same side stack outward so subtrees never overlap.
      - Labels go on the outer side of each column.
@@ -315,6 +316,7 @@ Project.routeViews?: Record<string /* primary route id */, {
 - **Horizontal and vertical layouts:** rotate the real direction by the angle between the spine's real heading and the diagram axis, then snap to 45°.
   - If the result points along the spine but the route isn't actually running alongside it, turn it 45° to the outer side.
   - Stubs on the same side of a stop fan out 45° apart.
+  - A stub that points where the stop's label sits moves the label: up in a vertical diagram, along to the right in a horizontal one.
 
 ### Data
 
