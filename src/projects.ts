@@ -49,7 +49,7 @@ export function historyChange(back:boolean){
   if(editor?.discard){closeEditor();render();return}
   const prev=(back?undo:redo).pop()
   if(!prev)return
-  const editing=editor?.id,reopen=editor?.reopen,scroll=inspector.querySelector('.panelBody')?.scrollTop
+  const editing=editor?.id,reopen=editor?.reopen,sub=editor?.sub,scroll=inspector.querySelector('.panelBody')?.scrollTop
   const details=[...inspector.querySelectorAll('details')].map(section=>section.open)
   const expandedColors=inspector.querySelector('[data-act=palette]')?.getAttribute('aria-expanded')==='true'
   if(editor&&!editor.submit)closeEditor()
@@ -59,7 +59,7 @@ export function historyChange(back:boolean){
   if(v.view==='route'&&!p.routes.some(r=>r.id===v.routeId))setV(defaultView())
   // The panel reopens as it was: a drawer or sheet that was down stays down.
   const restore=()=>{
-    if(editing&&obj(editing)&&(!terrain(editing)||p.scenery&&terrain(editing)?.visible&&!terrain(editing)?.locked))edit(editing)
+    if(editing&&obj(editing)&&(!terrain(editing)||p.scenery&&terrain(editing)?.visible&&!terrain(editing)?.locked)){if(sub&&reopen)reopen();else edit(editing)}
     else reopen?.()
   }
   if(drawn())restore();else hushed(restore)

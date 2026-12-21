@@ -13,6 +13,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - Route view can show several routes in one diagram (Add route), and any connecting route as an arrow off the diagram instead of a chip. Horizontal and vertical diagrams branch where the routes do.
 - In a horizontal or vertical Route view, drag a stop to turn the stretch before it in 45° steps and change its length, or drag an arrow's badge; the stop's menu and the arrow keys do the same, and Straighten here or Reset shape undo it.
 - Each route's Route view setup (layout, direction, routes shown, arrows, hidden stops and shape) is saved with the project, as an optional `routeViews` keyed by route id.
+- A second click on a branch opens its settings, and a branch's menu has Branch settings. Stop service is now a page of its own, opened from the bottom of Route settings.
+- In a horizontal or vertical Route view, a branch's first stretch can now turn up to 135°, so it can angle back toward either end of the line it leaves.
 - Doodle draws rivers between two hand-inked banks, highways as two pen lines and mountains as doodled peaks.
 - Doodle cross-hatches zones in their color inside a hand-drawn dashed outline.
 - Moderne's vehicle is a night train: a locomotive and two sleeper coaches with lit windows that bend round curves, in place of the gold bullet and its steam puffs.

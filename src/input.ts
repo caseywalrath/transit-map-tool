@@ -20,8 +20,8 @@ import {streetAdjust,endStreetAdjust,zoomStreet} from './streetAdjust.ts'
 import {showHelp} from './modal.ts'
 import {save,checkpoint,changed,historyChange} from './projects.ts'
 import {closeMenu,dismissMenu,setHeldOpen} from './menus.ts'
-import {touchInput,setTouchInput,reach,gridPoint,preview,cancel,finish,extend,use,placeStop,insertBend,endStop} from './drawing.ts'
-import {addVertex,addZoneVertex,closeEditor,backToList,editStop,editNote,copyLabel,editable,edit,remove,duplicate,setRange,dropVertex} from './editors.ts'
+import {touchInput,setTouchInput,reach,gridPoint,preview,cancel,finish,extend,use,placeStop,insertBend,endStop,segmentAt} from './drawing.ts'
+import {openLeg,addVertex,addZoneVertex,closeEditor,backToList,editStop,editNote,copyLabel,editable,edit,remove,duplicate,setRange,dropVertex} from './editors.ts'
 import {insetSettings,legendSettings} from './panels.ts'
 import {selectable,toggleMulti,deleteSelection,collectGroup,selectArea,pick as pickItem,stopPicking} from './multiSelect.ts'
 import {viewDock,viewButton,viewPanel,showViewPanel} from './viewDock.ts'
@@ -362,7 +362,13 @@ export function installInput(){
           if(t.kind==='midpoint'){checkpoint();addVertex(t,q);changed()}
           else {setCorner(t.i);draw()}
         }
-        else if(t&&editor?.id===t.id){if(!phone())setDrawer(true)}
+        else if(t&&editor?.id===t.id){
+          // A second click on a route opens the settings of the branch under the pointer.
+          const r=t.kind==='route'?route(t.id):undefined,b=r&&segmentAt(q,r.id)?.branch
+          let opened=false
+          if(r)hushed(()=>{opened=openLeg(r,b)})
+          if(!opened&&!phone())setDrawer(true)
+        }
         else if(t){multi.clear();hushed(()=>edit(t.id))}
         else if(picking)stopPicking()
         else if(multi.size){multi.clear();if(editor)backToList();else render()}

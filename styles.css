@@ -374,8 +374,6 @@ p{font-size:var(--fs-lg);line-height:1.55;color:var(--ink-3);margin:var(--sp-10)
 .service input:checked+b{color:var(--violet-ink);background:var(--soft)}
 .service input:not(:checked)+b,.service input:checked+b+b{display:none}
 @media(hover:hover){.service:hover b,.service input:focus-visible~b{box-shadow:var(--ring-hover)}}
-.serviceList{border-top:1px solid var(--rule);margin-top:var(--sp-20)}
-.serviceList summary{cursor:pointer;padding:var(--sp-12) 0 var(--sp-6);font-weight:var(--fw-semibold);font-size:var(--fs-lg)}
 .symbols{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--sp-8) var(--sp-6);margin:0 0 18px}
 .symbols label{margin:0;position:relative;cursor:pointer}
 .symbols span{display:grid;place-items:center;aspect-ratio:1;border-radius:var(--r-md);color:var(--ink-3);background:var(--panel);border:1px solid transparent}
@@ -760,7 +758,7 @@ svg.adjustStreet #art,svg.adjustStreet #terrain,svg.adjustStreet #insets,svg.adj
  .layerRow{min-height:44px}
  .switch::after{inset:-12px -10px}
  .checkline{min-height:44px}
- .serviceList summary{padding-block:var(--sp-12)}.streetFields .exact summary{padding-block:var(--sp-12)}.customize summary{min-height:46px}
+ .streetFields .exact summary{padding-block:var(--sp-12)}.customize summary{min-height:46px}
 }
 @media(prefers-reduced-motion:reduce){#menu.sheetMenu,dialog[open]{animation:none}}
 /* Touch screens: text fields at 16px, below which iOS zooms the page in on focus. */

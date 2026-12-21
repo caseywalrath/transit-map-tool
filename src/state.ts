@@ -14,7 +14,9 @@ export type Editor={
   // A panel that previews on the map puts the map back here when it closes without its submit.
   discard?:()=>void, guide?:()=>string,
   // A long panel that opens the phone sheet at full height.
-  tall?:boolean
+  tall?:boolean,
+  // A page within an item's settings (a branch, Stop service), which reopens itself after undo.
+  sub?:boolean,branch?:string
 }
 export let editor:Editor|undefined,typing:HTMLElement|undefined
 // Set while the dice change a name, so a badge that follows the name keeps its number.

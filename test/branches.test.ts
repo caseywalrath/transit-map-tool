@@ -104,10 +104,17 @@ test('dragging a stop turns its stretch in 45° steps and saves it with the rout
   const C=d2.stops.get(ids.c)!,D=d2.stops.get(ids.d)!
   assert.equal(D.y,C.y,'the stretch now lies square to the line')
   assert.equal(Math.abs(D.x-C.x),3*unit)
-  // Turns stop at 90° either way; length at 1..8.
-  assert.deepEqual(nudge(v2,{...s,turn:2,len:8},'right'),{turn:2,len:8})
+  // An arm that turns off the spine may turn 135° either way, so it can angle back; length stays 1..8.
+  assert.equal(s.limit,3)
+  assert.deepEqual(nudge(v2,{...s,turn:3,len:8},'right'),{turn:3,len:8})
   assert.deepEqual(nudge(v2,{...s,turn:2,len:8},'longer'),{turn:2,len:8})
   assert.deepEqual(nudge(v2,{...s,turn:0,len:2},'left'),{turn:-1,len:2})
+  const back=DIRS[(s.base+3)%8]
+  assert.deepEqual(shapeAt(d,v,s,pt(s.pivot.x+back.x*2*unit,s.pivot.y+back.y*2*unit)),{turn:3,len:2})
+  // A stretch along the spine turns up to 90°.
+  const spine=shapeTarget(d,v,{kind:'stop',id:ids.b})!
+  assert.equal(spine.limit,2)
+  assert.deepEqual(nudge(v2,{...spine,turn:2},'right'),{turn:2,len:spine.len})
   straightenFrom(p,v2,d2,shapeTarget(d2,v2,{kind:'stop',id:ids.d})!)
   assert.equal(p.routeViews?.[r.id]?.shape,undefined)
 })

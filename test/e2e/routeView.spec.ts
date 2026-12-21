@@ -44,6 +44,41 @@ test.describe('desktop',()=>{
     expect(errors).toEqual([])
   })
 
+  test('a second click on a branch opens its settings; Stop service is a page of its own',async({page})=>{
+    const errors=watchErrors(page)
+    await openApp(page);await settled(page)
+    const s=await stopAt(page,'East Park')
+    await page.mouse.click(s.x,s.y,{button:'right'})
+    await page.locator('#menu .item',{hasText:'Add branch'}).first().click()
+    await page.mouse.click(s.x,s.y-90)
+    await page.mouse.click(s.x+80,s.y-160)
+    await page.keyboard.press('Enter')
+    await expect.poll(async()=>(await routeNamed(page,'Crosstown'))?.branches?.length).toBe(1)
+    await page.keyboard.press('Escape');await page.keyboard.press('Escape')
+    const title=page.locator('#editorTitle')
+    // The first click on the branch opens the route, the second the branch.
+    await page.mouse.click(s.x,s.y-45)
+    await expect(title).toHaveText('Route settings')
+    await page.mouse.click(s.x,s.y-45)
+    await expect(title).toHaveText('Branch settings')
+    const [a,b]=[await stopAt(page,'Museum'),await stopAt(page,'Central')]
+    await page.mouse.click(a.x+(b.x-a.x)*.25,a.y+(b.y-a.y)*.25)
+    await expect(title).toHaveText('Route settings')
+    // The context menu on a branch offers its settings too.
+    await page.mouse.click(s.x,s.y-45,{button:'right'})
+    await page.locator('#menu .item',{hasText:'Branch settings'}).click()
+    await expect(title).toHaveText('Branch settings')
+    await page.locator('#inspector [data-act="back"]').first().click()
+    await expect(title).toHaveText('Route settings')
+    await expect(page.locator('#inspector details.serviceList')).toHaveCount(0)
+    await page.locator('#inspector [data-act="stop-service"]').click()
+    await expect(title).toHaveText('Stop service')
+    await expect(page.locator('#inspector .service').first()).toBeVisible()
+    await page.locator('#inspector [data-act="back"]').first().click()
+    await expect(title).toHaveText('Route settings')
+    expect(errors).toEqual([])
+  })
+
   test('Route view combines routes, shows arrows, and is saved with the route',async({page})=>{
     const errors=watchErrors(page)
     await openApp(page);await settled(page)

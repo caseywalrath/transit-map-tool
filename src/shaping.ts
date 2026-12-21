@@ -4,11 +4,11 @@ import {DIRS,type Plan} from './diagram.ts'
 import {pt,clamp,updateRouteView,type XY,type Turn,type Project,type Settings} from './model.ts'
 import {type Drawing} from './geometry.ts'
 
-export type ShapeTarget={kind:'stop'|'arrow',key:string,pivot:XY,base:number,turn:number,len:number,saved:boolean}
+export type ShapeTarget={kind:'stop'|'arrow',key:string,pivot:XY,base:number,turn:number,len:number,saved:boolean,limit:number}
 const mod8=(n:number)=>((n%8)+8)%8
-// Turns run −4..3 from the base; a stretch may turn up to 90° either way, an arrow up to 135°.
+// Turns run −4..3 from the base. A stretch may turn up to 90° either way; one that turns off a line
+// that carries on, and an arrow, up to 135°, so only straight back along the line is out of reach.
 const relative=(dir:number,base:number)=>mod8(dir-base+4)-4
-const limitOf=(kind:ShapeTarget['kind'])=>kind==='stop'?2:3
 
 // Map coordinates of a diagram node.
 function mapPos(plan:Plan,v:Settings,id:string){const q=plan.pos.get(id);return q&&pt(q.x*v.sx,q.y*v.sy)}
@@ -25,12 +25,12 @@ export function shapeTarget(d:Drawing,v:Settings,t:{kind:string,id:string}|undef
   if(t.kind==='stop'||t.kind==='label'){
     const s=plan.stretches.get(t.id),pivot=s&&mapPos(plan,v,s.parent)
     if(!s||!pivot)return
-    return {kind:'stop',key:t.id,pivot,base:s.base,turn:s.turn,len:s.len,saved:s.saved}
+    return {kind:'stop',key:t.id,pivot,base:s.base,turn:s.turn,len:s.len,saved:s.saved,limit:s.off?3:2}
   }
   if(t.kind==='arrow'){
     const a=plan.arrows.find(k=>k.key===t.id),pivot=a&&mapPos(plan,v,a.at)
     if(!a||!pivot)return
-    return {kind:'arrow',key:a.key,pivot,base:a.base,turn:relative(a.dir,a.base),len:a.len,saved:a.saved}
+    return {kind:'arrow',key:a.key,pivot,base:a.base,turn:relative(a.dir,a.base),len:a.len,saved:a.saved,limit:3}
   }
 }
 // The turn and length for a pointer at q: the angle from the pivot snaps to 45°, the distance
@@ -39,7 +39,7 @@ export function shapeAt(d:Drawing,v:Settings,s:ShapeTarget,q:XY):Turn|undefined{
   const plan=d.plan!
   const delta=steps(plan,v,pt(q.x-s.pivot.x,q.y-s.pivot.y))
   if(Math.hypot(delta.x,delta.y)<.35)return
-  const limit=limitOf(s.kind)
+  const limit=s.limit
   const turn=clamp(relative(Math.round(Math.atan2(delta.y,delta.x)/(Math.PI/4)),s.base),-limit,limit)
   const u=DIRS[mod8(s.base+turn)]
   const len=Math.round(clamp((delta.x*u.x+delta.y*u.y)/(u.x*u.x+u.y*u.y),1,8))
@@ -47,7 +47,7 @@ export function shapeAt(d:Drawing,v:Settings,s:ShapeTarget,q:XY):Turn|undefined{
 }
 // Turn left or right, or grow or shrink, one step. Left and right are as seen on the map.
 export function nudge(v:Settings,s:ShapeTarget,change:'left'|'right'|'longer'|'shorter'):Turn{
-  const limit=limitOf(s.kind)
+  const limit=s.limit
   const way=(change==='right'?1:change==='left'?-1:0)*(v.flipped?-1:1)
   return {turn:clamp(s.turn+way,-limit,limit),len:clamp(s.len+(change==='longer'?1:change==='shorter'?-1:0),1,8)}
 }
