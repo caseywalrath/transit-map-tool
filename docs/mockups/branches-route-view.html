@@ -104,10 +104,11 @@ h1{font-size:clamp(30px,4.4vw,44px);line-height:1.05;margin:0 0 8px;font-weight:
 {
 const INK='#192236',GREEN='#0cbb83',W=9.5,GRID=24
 const state={screen:'network',panel:'route',menu:false,branch:{us36:{pattern:'Dotted',end:'Terminus'},wagon:{pattern:'Dotted',end:'Terminus'}},
-  south:true,layout:'vertical',bend:{},stub:{},mode:{'120':'stub','112':'stub',B:'chip',G:'chip',W:'chip','35':'stub','36':'stub',D:'chip'}}
+  south:true,layout:'vertical',shape:{},stub:{},mode:{'120':'stub','112':'stub',B:'chip',G:'chip',W:'chip','35':'stub','36':'stub',D:'chip'}}
 const saved=window.claude?.hot?.data
 if(saved&&saved.branch)Object.assign(state,saved)
-state.bend??={};state.stub??={}
+state.shape??={};state.stub??={};delete state.bend
+if(Object.values(state.stub).some(c=>c.dir!==undefined))state.stub={}
 let drag=null
 window.claude?.hot?.snapshot?.(()=>state)
 
@@ -227,7 +228,6 @@ function branchSide(id){
 
 /* ---------- Route view ---------- */
 const rows=['Wagon Road P&R','120th Ave','112th Ave','104th Ave','Westminster Station','Clear Creek–Federal','Colfax & Federal','Decatur–Federal','Alameda Ave','Evans Ave','Yale Ave','Oxford Ave','Littleton Station']
-const lateral={us36:{along:2,lat:-1.6,name:'US 36 / Broomfield',fork:2,route:'N'},eng:{along:11,lat:-1,name:'Englewood Station',fork:10,route:'S'}}
 const conns=[
   {id:'120',name:'Route 120',color:'#ffa610',at:[[1,'W']]},
   {id:'112',name:'Route 112',color:'#3076f6',at:[[2,'E']]},
@@ -238,94 +238,132 @@ const conns=[
   {id:'36',name:'Route 36',color:'#12b8da',at:[[10,'NW'],[11,null],[12,'S']]},
   {id:'D',name:'D Line',color:'#f34652',at:[['eng','S'],[12,'E']]}
 ]
+// Directions in 45° steps, clockwise from east, as grid moves.
+const DIRI=[P(1,0),P(1,1),P(0,1),P(-1,1),P(-1,0),P(-1,-1),P(0,-1),P(1,-1)]
+const md=d=>((d%8)+8)%8,norm=t=>{t=md(t);return t>3?t-8:t}
 const DIRS={W:4,E:0,S:2,NW:5}
-// Eight directions in the diagram's own frame (the vertical layout; y points down the line).
-const DIR8=[P(1,0),unit(P(1,1)),P(0,1),unit(P(-1,1)),P(-1,0),unit(P(-1,-1)),P(0,-1),unit(P(1,-1))]
-const G=28,MAXBEND=2
+const ANCHOR=6,SG=28
 const isV=()=>state.layout==='vertical'
-// A stop's sideways position in grid steps: the sum of the bends at it and every stop before it.
-const latOf=k=>{let t=0;for(let i=0;i<=k;i++)t+=state.bend[i]||0;return t}
-const pos=(along,lat=0,steps=0)=>isV()?P(300+lat*56+steps*G,60+along*56):P(70+along*96,260-lat*96-steps*G)
-const at=k=>pos(k,0,latOf(k))
-const toScreen=q=>isV()?q:P(q.y,-q.x),toDiagram=q=>isV()?q:P(-q.y,q.x)
+const gridG=()=>isV()?28:48
+const lateral={us36:{name:'US 36 / Broomfield',parent:2,turn:-2},eng:{name:'Englewood Station',parent:10,turn:1}}
+const nodes=[...rows.keys(),'us36','eng']
+const parentOf=k=>lateral[k]?lateral[k].parent:k<ANCHOR?k+1:k-1
+// Each stretch keeps its turn relative to the stretch before it, counted outward from the anchor,
+// so turning one stretch swings everything beyond it round as a whole.
+function geom(){
+  const V=isV(),G=gridG(),pos={},dir={}
+  pos[ANCHOR]=V?P(300,396):P(646,260)
+  const base=k=>k<ANCHOR?(V?6:4):(V?2:0)
+  const solve=k=>{
+    if(pos[k])return
+    const p=parentOf(k);solve(p)
+    const sh=state.shape[k],t=sh?.turn??(lateral[k]?.turn??0),len=sh?.len??2
+    dir[k]=md((p===ANCHOR?base(k):dir[p])+t)
+    pos[k]=add(pos[p],mul(DIRI[dir[k]],len*G))
+  }
+  nodes.forEach(solve)
+  dir[ANCHOR]=V?2:0
+  return {pos,dir,base}
+}
+const defaultIncoming=k=>k==='eng'?3:k<ANCHOR?6:2
+let frozen=null
 function routeView(){
-  const V=isV(),axis=V?P(0,1):P(1,0)
-  const S=state.south
-  const visible=k=>k==='eng'?S:k<=9||S
+  const V=isV(),S=state.south,g=geom(),pos=g.pos
+  const visible=k=>k==='eng'?S:k==='us36'?true:k<=9||S
   const stub=id=>state.mode[id]==='stub'
-  // Between two stops the line runs straight, turns 45° for the sideways change, then runs straight again.
-  const elbow=(a,b)=>{const da=V?b.y-a.y:b.x-a.x,dl=V?b.x-a.x:b.y-a.y
-    if(Math.abs(dl)<.5)return [a,b]
-    const r=Math.max(0,(da-Math.abs(dl))/2);return r?[a,add(a,mul(axis,r)),sub(b,mul(axis,r)),b]:[a,b]}
   const nrm=(a,b)=>{const u=unit(sub(b,a));return P(u.y,-u.x)}
   const offset=(pts,o)=>!o?pts:pts.map((q,i)=>{
     const n1=i>0?nrm(pts[i-1],q):null,n2=i<pts.length-1?nrm(q,pts[i+1]):null
     if(!n1||!n2)return add(q,mul(n1||n2,o))
     const m=unit(add(n1,n2));return add(q,mul(m,o/(m.x*n1.x+m.y*n1.y)))})
-  const lanes=i=>[...(S&&stub('36')&&i>=10?['36']:[]),...(i<=8?['N']:[]),...(S&&i>=4?['S']:[])]
+  const lanes=i=>i<0||i>11?[]:[...(S&&stub('36')&&i>=10?['36']:[]),...(i<=8?['N']:[]),...(S&&i>=4?['S']:[])]
   const off=(i,id)=>{const l=lanes(i),k=l.indexOf(id);return (k-(l.length-1)/2)*10.5}
-  const half=i=>{const n=Math.max(lanes(i-1)?.length||0,i<=11?lanes(i).length:0);return (n-1)*10.5/2}
+  const halfAt=k=>typeof k!=='number'?0:(Math.max(lanes(k-1).length,lanes(k).length,1)-1)*10.5/2
   const color={N:GREEN,S:GREEN,'36':'#12b8da'}
   const pat=(i,id)=>id==='N'&&i<=1||id==='S'&&i>=10?'Dotted':'Solid'
   let grid='',lines='',marks='',labels='',stops='',caps=''
-  // Grid dots on the diagram's own steps; stronger while dragging.
-  {const strong=!!drag,c=strong?'#b8c0d4':'#e3e6ee',r=strong?1.6:1.1
-   for(let a=-.5;a<=12.5;a+=.5)for(let l=-8;l<=8;l++){const q=pos(a,0,l);grid+=`<circle cx="${f(q.x)}" cy="${f(q.y)}" r="${r}" fill="${c}"/>`}}
-  for(let i=0;i<12;i++){const cl=elbow(at(i),at(i+1))
-    for(const id of lanes(i)){
-      const pts=offset(cl,off(i,id));lines+=line(pts,color[id],pat(i,id))
-      if(i<11&&lanes(i+1).includes(id)&&off(i+1,id)!==off(i,id))lines+=line([pts.at(-1),add(at(i+1),mul(nrm(...cl.slice(-2)),off(i+1,id)))],color[id])
-    }}
-  const latStop=b=>pos(b.along,b.lat,latOf(b.fork))
-  for(const [k,b] of Object.entries(lateral))if(visible(k==='eng'?'eng':1))lines+=line([at(b.fork),latStop(b)],GREEN,'Dotted')
-  const chipsAt=new Map(),stubbed=new Map()
-  for(const c of conns)for(const [k,dir] of c.at){
+  const pts=nodes.filter(visible).map(k=>pos[k])
+  const bx={x0:Math.min(...pts.map(q=>q.x))-200,x1:Math.max(...pts.map(q=>q.x))+230,y0:Math.min(...pts.map(q=>q.y))-(V?90:160),y1:Math.max(...pts.map(q=>q.y))+(V?110:150)}
+  const box=frozen||bx
+  if(drag){const G=gridG(),o=pos[ANCHOR]
+    for(let x=o.x-Math.ceil((o.x-box.x0)/G)*G;x<=box.x1;x+=G)for(let y=o.y-Math.ceil((o.y-box.y0)/G)*G;y<=box.y1;y+=G)grid+=`<circle cx="${f(x)}" cy="${f(y)}" r="1.5" fill="#bcc3d6"/>`}
+  // Each route's lane runs as one mitered polyline while its offset and pattern hold.
+  for(const id of ['36','N','S']){
+    let run=null,prevEnd=null
+    const flush=()=>{if(!run)return;const o=offset(run.pts,run.o);lines+=line(o,color[id],run.pt);if(prevEnd&&run.join)lines+=line([prevEnd,o[0]],color[id]);prevEnd=o.at(-1);run=null}
+    for(let i=0;i<12;i++){
+      if(!lanes(i).includes(id)){flush();prevEnd=null;continue}
+      const o=off(i,id),pt=pat(i,id)
+      if(run&&run.o===o&&run.pt===pt){run.pts.push(pos[i+1]);continue}
+      const join=!!run;flush();run={pts:[pos[i],pos[i+1]],o,pt,join}
+    }
+    flush()
+  }
+  for(const k of ['us36','eng'])if(visible(k))lines+=line([pos[lateral[k].parent],pos[k]],GREEN,'Dotted')
+  // Directions already taken at each stop: its stretches, then its stubs.
+  const occ=new Map(nodes.map(k=>[k,new Set()]))
+  for(const k of nodes){if(k===ANCHOR||!visible(k))continue;const p=parentOf(k);occ.get(k).add(md(g.dir[k]+4));if(visible(p))occ.get(p).add(g.dir[k])}
+  const chipsAt=new Map()
+  for(const c of conns)for(const [k,d0] of c.at){
     if(!visible(k))continue
     if(!stub(c.id)){const list=chipsAt.get(k)||[];list.push(c);chipsAt.set(k,list);continue}
-    if(!dir)continue
-    const key=c.id+'@'+k,cfg=state.stub[key]||{dir:DIRS[dir],len:1.3}
-    const from=k==='eng'?latStop(lateral.eng):at(k),u=toScreen(DIR8[cfg.dir])
-    const end=add(from,mul(u,cfg.len*G)),cap=arrow(from,end,c.color,0,7)
+    if(!d0)continue
+    const key=c.id+'@'+k,cfg=state.stub[key]||{turn:norm(DIRS[d0]-defaultIncoming(k)),len:1.3}
+    const d=md(g.dir[k]+cfg.turn),u=unit(DIRI[d]),from=pos[k]
+    const end=add(from,mul(u,cfg.len*SG)),cap=arrow(from,end,c.color,0,7)
     caps+=line([from,end],c.color,'Solid',7)+cap.svg
     caps+=`<g data-tip="${key}" style="cursor:grab">`+badge(add(cap.tip,mul(cap.u,4+Math.abs(cap.u.x)*bw(c.id)/2+Math.abs(cap.u.y)*10)),c.id,c.color)+'</g>'
-    const list=stubbed.get(k)||[];list.push(u);stubbed.set(k,list)
+    occ.get(k).add(d)
   }
-  const inter=k=>chipsAt.has(k)||stubbed.has(k)
-  rows.forEach((name,k)=>{
-    if(!visible(k))return
-    const q=at(k),h=half(k),bold=inter(k)
-    const mark=h>0?capsule(q,h*2,V?'x':'y'):ring(q,bold)
-    stops+=`<g data-drag="${k}" style="cursor:${V?'ew-resize':'ns-resize'}"><circle cx="${f(q.x)}" cy="${f(q.y)}" r="18" fill="transparent"/>${mark}</g>`
-    if(drag?.k===k)stops+=`<circle cx="${f(q.x)}" cy="${f(q.y)}" r="20" fill="none" stroke="#6745eb" stroke-width="2"/>`
-    const st=stubbed.get(k)||[]
-    if(V){const up=st.some(u=>u.x>.5)?-13:0;labels+=text(q.x+h+(h?14:16),q.y+4.5+up,name,{weight:bold?750:630})}
-    else{const right=st.some(u=>u.y<-.5)?12:0;labels+=text(q.x+right,q.y-17-h,name,{weight:bold?750:630,rot:-42})}
-    const list=chipsAt.get(k)||[]
-    if(V){let x=q.x-h-(h?16:14);for(const c of list){const w=chipW(c.id);x-=w;marks+=chip(x,q.y,c.id,c.color);x-=4}}
-    else{const tot=list.reduce((t,c)=>t+chipW(c.id)+4,-4);let x=q.x-tot/2;for(const c of list){marks+=chip(x,q.y+h+(h?24:22),c.id,c.color);x+=chipW(c.id)+4}}
-  })
-  for(const [k,b] of Object.entries(lateral)){
-    if(!visible(k==='eng'?'eng':1))continue
-    const q=latStop(b),key=k==='eng'?'eng':'us'
-    stops+=ring(q,inter(key))
-    labels+=V?text(q.x-16,q.y+4.5,b.name,{anchor:'end',weight:inter(key)?750:630}):text(q.x+4,q.y+20,b.name,{rot:42,weight:inter(key)?750:630})
-    const list=chipsAt.get(key)||[]
-    const tot=list.reduce((t,c)=>t+chipW(c.id)+4,-4);let x=q.x-tot/2
-    for(const c of list){marks+=chip(x,V?q.y+22:q.y-22,c.id,c.color);x+=chipW(c.id)+4}
+  const near=(set,ds)=>[...set].some(o=>ds.includes(o))
+  const spread=d=>[md(d-1),d,md(d+1)]
+  for(const k of nodes){
+    if(!visible(k))continue
+    const q=pos[k],h=halfAt(k),list=chipsAt.get(k)||[],o=occ.get(k),bold=list.length>0||[...o].length>2||typeof k!=='number'&&o.size>1
+    const inter=list.length>0||conns.some(c=>stub(c.id)&&c.at.some(([kk,d])=>kk===k&&d))
+    // A shared station turns with its line.
+    let mark
+    if(h>0){const i=lanes(k).length>=lanes(k-1).length&&k<12?k:k-1,u=unit(sub(pos[i+1],pos[i])),a=h*2+W+8
+      mark=`<rect x="-8.5" y="${f(-a/2)}" width="17" height="${f(a)}" rx="8.5" fill="#fff" stroke="${INK}" stroke-width="3" transform="translate(${f(q.x)} ${f(q.y)}) rotate(${f(Math.atan2(u.y,u.x)*180/Math.PI)})"/>`}
+    else mark=ring(q,inter)
+    stops+=k===ANCHOR?mark:`<g data-drag="${k}" style="cursor:move"><circle cx="${f(q.x)}" cy="${f(q.y)}" r="18" fill="transparent"/>${mark}</g>`
+    if(drag?.k===k)stops+=`<circle cx="${f(q.x)}" cy="${f(q.y)}" r="21" fill="none" stroke="#6745eb" stroke-width="2"/>`
+    if(k===ANCHOR&&drag)stops+=`<circle cx="${f(q.x)}" cy="${f(q.y)}" r="21" fill="none" stroke="#6745eb" stroke-width="1.5" stroke-dasharray="3 3"/>`
+    // The label takes the first side its lines and stubs leave free.
+    const name=rows[k]??lateral[k].name,wt=inter||k==='us36'||k==='eng'?750:630,r=h?h+14:16
+    let side
+    // Stops out to one side of the middle stop label outward.
+    const outer=V?q.x<pos[ANCHOR].x-1:q.y>pos[ANCHOR].y+1
+    if(V){side=(outer?[4,6,2,0]:[0,6,2,4]).find(d=>!near(o,spread(d)))
+      if(side===0||side===undefined)labels+=text(q.x+r,q.y+4.5+(side===undefined?-13:0),name,{weight:wt})
+      else if(side===4)labels+=text(q.x-r,q.y+4.5,name,{anchor:'end',weight:wt})
+      else labels+=text(q.x,side===6?q.y-r+2:q.y+r+10,name,{anchor:'middle',weight:wt})}
+    else{const ur=!near(o,[6,7]),dr=!near(o,[1,2]);side=outer?(dr?'dr':ur?'ur':'ur+'):(ur?'ur':dr?'dr':'ur+')
+      labels+=side==='dr'?text(q.x+4,q.y+h+20,name,{rot:42,weight:wt}):text(q.x+(side==='ur+'?12:0),q.y-17-h,name,{rot:-42,weight:wt})}
+    // Chips sit on a free side away from the label.
+    const taken=V?side:(side==='dr'?2:6)
+    const cs=(V?[4,2,6,0]:[2,6]).find(d=>d!==taken&&!near(o,spread(d)))??2
+    const tot=list.reduce((t,c)=>t+chipW(c.id)+4,-4)
+    let x=cs===4?q.x-h-(h?16:14)-tot:cs===0?q.x+h+(h?16:14):q.x-tot/2,y=cs===2?q.y+h+(h?24:22):cs===6?q.y-h-(h?24:22):q.y
+    for(const c of list){marks+=chip(x,y,c.id,c.color);x+=chipW(c.id)+4}
   }
-  // Labels on the line sit at the middle of the longest straight run between their two stops.
-  const mid=i=>{const cl=elbow(at(i),at(i+1));let best=[cl[0],cl[1]],bl=-1
-    for(let j=1;j<cl.length;j++){const a=cl[j-1],b=cl[j],l=Math.hypot(b.x-a.x,b.y-a.y),along=V?Math.abs(a.x-b.x)<.5:Math.abs(a.y-b.y)<.5;if(along&&l>bl){bl=l;best=[a,b]}}
-    return mul(add(best[0],best[1]),.5)}
-  {const m=mid(5),h=(lanes(5).length-1)*10.5/2+W/2
-   marks+=V?seglabel(m.x-h-12,m.y+4,'Federal Blvd','end'):seglabel(m.x,m.y+h+44,'Federal Blvd')}
-  if(S){const m=mid(4),h=(lanes(4).length-1)*10.5/2+W/2
-    marks+=V?`<line x1="${m.x-h-10}" y1="${m.y}" x2="${m.x+h+10}" y2="${m.y}" stroke="#6b7489" stroke-width="1.3" stroke-dasharray="4 3"/>`+text(m.x+h+16,m.y+4,'7.5 min combined',{size:12.5,weight:650,fill:'#6b7489'})
-      :`<line x1="${m.x}" y1="${m.y-h-10}" x2="${m.x}" y2="${m.y+h+30}" stroke="#6b7489" stroke-width="1.3" stroke-dasharray="4 3"/>`+text(m.x,m.y+h+44,'7.5 min combined',{anchor:'middle',size:12.5,weight:650,fill:'#6b7489'})
-    const n=mid(11),hh=(lanes(11).length-1)*10.5/2+W/2
-    marks+=V?seglabel(n.x+hh+12,n.y+4,'Hampden Ave','start'):seglabel(n.x,n.y+hh+44,'Hampden Ave')}
-  const box=V?'-40 0 700 860':'20 60 1380 500'
-  return `<svg viewBox="${box}" role="img" aria-label="${V?'Vertical':'Horizontal'} Route view of ${S?'BRT North and BRT South':'BRT North'}; drag stops sideways to bend the line and drag stub badges to aim them">${grid}${caps}${lines}${marks}${stops}${labels}</svg>`
+  // Labels on the line, beside the middle of their stretch and turned with it.
+  const along=(i,s,sgn)=>{const a=pos[i],b=pos[i+1],u=unit(sub(b,a)),n=P(u.y,-u.x),m=mul(add(a,b),.5),h=(Math.max(lanes(i).length,1)-1)*10.5/2+W/2
+    if(Math.abs(u.x)<.1){const q=add(m,mul(n,sgn*(h+12)));return seglabel(q.x,q.y+4,s,q.x<m.x?'end':'start')}
+    let ang=Math.atan2(u.y,u.x)*180/Math.PI;if(ang>90)ang-=180;if(ang<=-90)ang+=180
+    const q=!V&&Math.abs(u.y)<.1?add(m,P(0,h+40)):add(m,mul(n,sgn*(h+14)))
+    return `<g transform="translate(${f(q.x)} ${f(q.y)}) rotate(${f(ang)})">${seglabel(0,4,s)}</g>`}
+  marks+=along(5,'Federal Blvd',-1)
+  if(S){
+    const a=pos[4],b=pos[5],u=unit(sub(b,a)),n=P(u.y,-u.x),m=mul(add(a,b),.5),h=(lanes(4).length-1)*10.5/2+W/2
+    const t1=sub(m,mul(n,h+10)),t2=add(m,mul(n,h+10))
+    marks+=`<line x1="${f(t1.x)}" y1="${f(t1.y)}" x2="${f(t2.x)}" y2="${f(t2.y)}" stroke="#6b7489" stroke-width="1.3" stroke-dasharray="4 3"/>`
+    const tq=Math.abs(u.x)<.1?add(m,mul(n,h+16)):sub(m,mul(n,h+40))
+    marks+=text(tq.x,tq.y+4,'7.5 min combined',{anchor:Math.abs(u.x)<.1?(tq.x<m.x?'end':'start'):'middle',size:12.5,weight:650,fill:'#6b7489'})
+    marks+=along(11,'Hampden Ave',1)
+  }
+  const vb=`${f(box.x0)} ${f(box.y0)} ${f(box.x1-box.x0)} ${f(box.y1-box.y0)}`
+  return `<svg viewBox="${vb}" data-box='${JSON.stringify(bx)}' role="img" aria-label="${V?'Vertical':'Horizontal'} Route view of ${S?'BRT North and BRT South':'BRT North'}; drag a stop to turn the stretch before it in 45° steps">${grid}${caps}${lines}${marks}${stops}${labels}</svg>`
 }
 function rvSide(){
   const S=state.south
@@ -336,8 +374,8 @@ function rvSide(){
   ${S?`<span class="pill"><span class="bdg" style="background:${GREEN}">BS</span>BRT South<button data-act="south" aria-label="Remove BRT South">×</button></span>`:`<button class="add" data-act="south">+ Add route</button>`}</div>
   <div class="lab" style="font-weight:500;color:#606c84;font-size:12px">Saved with this project</div></div>
   <div class="sec"><div class="lab">Layout</div>${segBtns('layout',['Drawn','Horizontal','Vertical'],state.layout==='vertical'?'Vertical':'Horizontal',{disabled:['Drawn']})}
-  <div class="lab"><span>Shape <span class="new">NEW</span></span><button class="add" data-act="reset" ${Object.keys(state.bend).length||Object.keys(state.stub).length?'':'disabled style="opacity:.4;cursor:default"'}>Reset shape</button></div>
-  <div style="font-size:13px;color:#606c84">Drag a stop across the line: it and every stop after it move together, in grid steps. Drag a stub's badge to aim it and set its length.</div></div>
+  <div class="lab"><span>Shape <span class="new">NEW</span></span><button class="add" data-act="reset" ${Object.keys(state.shape).length||Object.keys(state.stub).length?'':'disabled style="opacity:.4;cursor:default"'}>Reset shape</button></div>
+  <div style="font-size:13px;color:#606c84">Drag a stop to turn the stretch before it: straight, 45° or square to the line, snapped to the grid. Everything beyond it turns too. Colfax &amp; Federal, the middle stop, stays put. Drag a stub’s badge to aim it.</div></div>
   <div class="sec"><div class="lab"><span>Connecting routes</span><span class="switch" aria-hidden="true"></span></div>
   <div class="lab" style="justify-content:flex-start;gap:4px"><span>Show as <span class="new">NEW</span></span><span class="links"><button class="add" data-all="chip">All chips</button><button class="add" data-all="stub">All stubs</button></span></div>
   ${visibleConns.map(c=>`<div class="conn"><span class="bdg" style="background:${c.color}">${c.id}</span><span>${c.name}</span><div class="seg" role="group" aria-label="${c.name}"><button data-conn="${c.id}" data-v="chip" aria-pressed="${state.mode[c.id]==='chip'}">Chip</button><button data-conn="${c.id}" data-v="stub" aria-pressed="${state.mode[c.id]==='stub'}">Stub</button></div></div>`).join('')}
@@ -353,7 +391,7 @@ const NOTES={
   'route-view':[
     ['Two routes, one diagram','The longest path through both routes is the spine. Where BRT North and South share stops they run as two lanes. Branches turn off at 90°, or at 45° where a connection already takes that side, as Englewood does beside Route 35.'],
     ['Chips or stubs per route','Stubs leave in the route’s real direction and end in an arrow, with the route’s badge at the tip. Route 36 runs alongside the BRT as an extra lane until Littleton.'],
-    ['Drag to shape it','Drag a stop sideways and the rest of the line follows, snapping to the grid with a 45° bend before the stop. Drag a stub’s badge to turn it in 45° steps or pull it longer.'],
+    ['Drag to shape it','Drag a stop and the stretch before it turns in 45° steps, ending square to the line, and its length snaps to the grid. Everything beyond it, branches and stubs included, swings round with it. Try Wagon Road P&R, then 112th Ave.'],
     ['Saved with the project','The routes in the diagram, the layout, each Chip or Stub choice and the shape are remembered for BRT North, and shared by the horizontal and vertical layouts.'],
     ['Not settled yet','Where each route’s start badge goes in a combined diagram; this mockup shows a key in the corner instead.']]
 }
@@ -378,7 +416,7 @@ document.addEventListener('click',e=>{
   else if(t.dataset.screen){location.hash='#network';return}
   else if(t.dataset.act==='menu')state.menu=!state.menu
   else if(t.dataset.act==='south')state.south=!state.south
-  else if(t.dataset.act==='reset'){state.bend={};state.stub={}}
+  else if(t.dataset.act==='reset'){state.shape={};state.stub={}}
   else if(t.dataset.set==='pattern')state.branch[state.panel].pattern=t.dataset.v==='Route'?'Solid':t.dataset.v
   else if(t.dataset.set==='end')state.branch[state.panel].end=t.dataset.v
   else if(t.dataset.set==='layout')state.layout=t.dataset.v.toLowerCase()
@@ -387,37 +425,41 @@ document.addEventListener('click',e=>{
   else return
   render()
 })
-// Dragging in Route view redraws only the diagram, so the pointer keeps its target.
+// Dragging in Route view redraws only the diagram, so the pointer keeps its target. The view holds still meanwhile.
 const svgPoint=e=>{const svg=$('canvas').querySelector('svg'),m=svg.getScreenCTM().inverse();return P(m.a*e.clientX+m.c*e.clientY+m.e,m.b*e.clientX+m.d*e.clientY+m.f)}
-const redraw=()=>{const old=$('canvas').querySelector('svg');old.outerHTML=routeView()}
+const redraw=()=>{$('canvas').querySelector('svg').outerHTML=routeView()}
 $('canvas').addEventListener('pointerdown',e=>{
   if(state.screen!=='route-view')return
   const t=e.target.closest('[data-drag],[data-tip]');if(!t)return
   e.preventDefault()
-  drag=t.dataset.drag!==undefined?{k:+t.dataset.drag}:{tip:t.dataset.tip}
+  frozen=JSON.parse($('canvas').querySelector('svg').dataset.box)
+  const k=t.dataset.drag
+  drag=k!==undefined?{k:isNaN(k)?k:+k}:{tip:t.dataset.tip}
   redraw()
 })
 addEventListener('pointermove',e=>{
   if(!drag)return
-  const q=svgPoint(e)
+  const q=svgPoint(e),g=geom(),G=gridG()
   if(drag.k!==undefined){
-    const k=drag.k,prev=k?latOf(k-1):0,base=at(0)
-    const target=isV()?(q.x-pos(0).x)/G:-(q.y-pos(0).y)/G
-    const limit=k?MAXBEND:4,d=Math.max(-limit,Math.min(limit,Math.round(target-prev)))
-    if((state.bend[k]||0)===d)return
-    if(d)state.bend[k]=d;else delete state.bend[k]
+    const k=drag.k,p=parentOf(k),din=p===ANCHOR?g.base(k):g.dir[p],v=sub(q,g.pos[p])
+    const t=Math.max(-2,Math.min(2,norm(Math.round(Math.atan2(v.y,v.x)/(Math.PI/4))-din))),D=DIRI[md(din+t)]
+    const len=Math.max(1,Math.min(8,Math.round((v.x*D.x+v.y*D.y)/((D.x*D.x+D.y*D.y)*G))))
+    const def=lateral[k]?.turn??0,cur=state.shape[k]
+    if((cur?.turn??def)===t&&(cur?.len??2)===len)return
+    if(t===def&&len===2)delete state.shape[k];else state.shape[k]={turn:t,len}
   }else{
-    const [id,k]=drag.tip.split('@'),from=k==='eng'?pos(lateral.eng.along,lateral.eng.lat,latOf(lateral.eng.fork)):at(+k)
-    const v=toDiagram(sub(q,from)),dir=((Math.round(Math.atan2(v.y,v.x)/(Math.PI/4))%8)+8)%8
-    const len=Math.max(1,Math.min(6,Math.round((Math.hypot(v.x,v.y)-24)/G)))
-    const cur=state.stub[drag.tip];if(cur&&cur.dir===dir&&cur.len===len)return
-    state.stub[drag.tip]={dir,len}
+    const [id,k0]=drag.tip.split('@'),k=isNaN(k0)?k0:+k0,v=sub(q,g.pos[k])
+    let t=norm(Math.round(Math.atan2(v.y,v.x)/(Math.PI/4))-g.dir[k]);if(t===-4)t=-3
+    const len=Math.max(1,Math.min(6,Math.round((Math.hypot(v.x,v.y)-24)/SG)))
+    const cur=state.stub[drag.tip];if(cur&&cur.turn===t&&cur.len===len)return
+    state.stub[drag.tip]={turn:t,len}
   }
   redraw()
 })
-addEventListener('pointerup',()=>{if(!drag)return;drag=null;render()})
+addEventListener('pointerup',()=>{if(!drag)return;drag=null;frozen=null;render()})
 route()
 }
+
 </script>
 </body>
 </html>

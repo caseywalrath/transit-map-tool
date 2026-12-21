@@ -1,6 +1,6 @@
 # Plan: end caps, line styles, segment labels, branches and combined Route view
 
-Status: proposed, not started. Mockups: [segment labels](../mockups/segment-labels.html) and [branches, end caps and the combined Route view](../mockups/branches-route-view.html), which includes dragging stops and stubs in Route view.
+Status: proposed, not started. Mockups: [segment labels](../mockups/segment-labels.html) and [branches, end caps and the combined Route view](../mockups/branches-route-view.html), which includes turning stretches and stubs by dragging in Route view.
 
 ## Goal
 
@@ -30,7 +30,7 @@ The phases are ordered so each ships something usable on its own. Phases 1 to 3 
 | 4 | Branches (network view) | `Route.branches` | new `branches.ts`, then every module that reads `r.stops` |
 | 5 | Combined Route view, saved per route | `Project.routeViews` | `model.ts`, `geometry.ts`, `panels.ts`, `badges.ts`, `connections.ts`, `render.ts` |
 | 6 | Connecting-route stubs | `routeViews[id].stubs` | `geometry.ts`, `connections.ts`, `render.ts`, `panels.ts` |
-| 7 | Shaping horizontal and vertical diagrams | `routeViews[id].bends`, `.stubShapes` | `geometry.ts`, `input.ts`, `render.ts`, `panels.ts`, `contextMenu.ts` |
+| 7 | Shaping horizontal and vertical diagrams | `routeViews[id].shape`, `.stubShapes` | `geometry.ts`, `input.ts`, `render.ts`, `panels.ts`, `contextMenu.ts` |
 | Later | GTFS branches | none | `gtfs.ts` |
 
 ---
@@ -279,8 +279,8 @@ Project.routeViews?: Record<string /* primary route id */, {
   flipped?: boolean,
   hiddenStops?: string[],
   connections?: boolean,
-  bends?: Record<string, number>,        // phase 7
-  stubShapes?: Record<string, {dir: number, len: number}>  // phase 7
+  shape?: Record<string, {turn: number, len: number}>,       // phase 7
+  stubShapes?: Record<string, {turn: number, len: number}>  // phase 7
 }>
 ```
 
@@ -338,66 +338,73 @@ Saved in the route's setup as `stubs` (see phase 5).
 
 ### User-visible
 
-- In the horizontal and vertical layouts, drag a stop across the line.
-  - The stop and every stop after it move together, so the line steps sideways.
-  - The move snaps to the project's grid (Fine to Wide), with the grid shown while dragging.
-  - The step is drawn on the stretch before the stop: straight, then 45°, then straight.
-- The first stop is the anchor and can't be dragged.
-- **Stops after it**, in the route's stored order:
-  - On the spine, that means everything toward the spine's end, including branches that leave after the dragged stop.
-  - On a branch, it means the rest of that branch.
-  - Branches that leave before the dragged stop stay where they are.
-- **Alt-drag** moves only that one stop. The step after it is adjusted to cancel the move, so the rest of the line stays put.
-- **Steepest bend:** a step is limited to what fits at 45° in the gap between the two stops, which at the usual spacing is 2 grid steps. A larger shift is made over several stops.
-- **Stubs:** drag a stub's badge.
-  - The direction snaps to 45° steps.
-  - The length snaps to 1 to 6 grid steps.
-  - The stop label moves out of the way, as in phase 6.
-- **Undo:** each drag is one undo step ("Bent BRT North at Yale Ave", "Aimed Route 35 at Yale Ave").
-- **Resetting:** right-click a stop and choose *Straighten here*, or use **Reset shape** in the Route view panel to clear everything.
-- **Not covered:**
-  - The drawn layout follows the network and isn't affected.
-  - The gap between stops along the line can't be dragged. That could follow later in the same way.
+The reference look is BRT North's top end: US 36 goes off to the left at 112th Ave, while the Wagon Road arm carries on up to 120th Ave and then turns right.
+
+- **Drag a stop.**
+  - The stretch between it and the previous stop turns, in 45° steps, around that previous stop: straight on, then 45°, then square to the line.
+  - The stretch's length snaps to the grid.
+  - Everything beyond the stop turns with it as one piece: the rest of the line, its branches and its stubs.
+- **Example: Wagon Road.** Drag Wagon Road P&R to the right. Its stretch from 120th Ave goes to 45°, then lies flat once the stop is level with 120th Ave.
+- **Example: 112th Ave.** Drag 112th Ave until it is level with 104th Ave.
+  - 112th Ave, 120th Ave and Wagon Road all swing round 90°.
+  - The US 36 branch, which left square to the line, now runs parallel to the main line.
+  - The Route 120 and Route 112 stubs turn with it.
+- **The middle stop of the spine is the anchor** and doesn't move. Dragging a stop always moves the part of the diagram on the far side of it from the anchor. So dragging 112th Ave moves the top end, and dragging Yale Ave moves the bottom end.
+- **Limits:**
+  - A stretch can turn up to 90° either way from the one before it.
+  - Its length is 1 to 8 grid steps; the usual spacing is 2.
+- **Stubs:** drag a stub's badge. Its direction snaps to 45° steps relative to its stop's line, and its length to grid steps.
+- **Labels and chips:**
+  - Stop labels take the first side that the stop's lines and stubs leave free. Stops away from the main line label outward, away from the anchor.
+  - Shared stations turn with their line.
+  - Labels on the line turn with their stretch.
+- **Undo:** each drag is one undo step ("Turned BRT North at 112th Ave").
+- **Resetting:** right-click a stop and choose *Straighten here*, or use **Reset shape** in the Route view panel.
+- **Overlaps:** nothing prevents one part of the diagram from turning into another. In the mockup, US 36 swings into Westminster Station. The editor could flag overlaps later.
+- **Drawn layout:** not affected.
 
 ### Data
 
-Saved in the route's setup (see phase 5), and shared by the horizontal and vertical layouts, which are the same diagram turned 90°.
+Saved in the route's setup (phase 5), and shared by the horizontal and vertical layouts:
 
 ```ts
-bends?: Record<stopId, number>   // sideways change, in grid steps, on the stretch before this stop
-stubShapes?: Record<string, {    // key: connecting route id + '@' + stop id
-  dir: number,                   // 0..7, in 45° steps, in the diagram's own frame
-  len: number                    // grid steps, 1..6
+shape?: Record<stopId, {   // the stretch from this stop's neighbor nearer the anchor
+  turn: number,            // −2..2: 45° steps relative to the stretch before it
+  len: number              // grid steps, 1..8; 2 by default
+}>
+stubShapes?: Record<string, {  // key: connecting route id + '@' + stop id
+  turn: number,                // −3..3: relative to the stop's line
+  len: number
 }>
 ```
 
-- A stop's sideways position is the sum of the bends at it and every stop before it.
-- Bends are stored on the stretch before the stop in the route's stored order, not reading order. Flip direction therefore mirrors the shape instead of changing it.
-- A bend on a stop hidden in Route view moves to the next visible stop.
-- **Upkeep:** deleting a stop moves its bend to the next stop. Deleting a connecting route removes its stub shapes.
+- **Positions** come from walking out from the anchor. Each stretch's direction is the previous stretch's direction plus its `turn`, and its length is `len` grid steps. A 45° stretch moves `len` steps both along and across, so stops stay on grid points.
+- **Defaults:** only stretches the user has changed are stored. Branches start square to their parent (turn ±2), or at 45° where a stub already takes that side.
+- **Changing the set of routes** can change the spine and its middle stop. Turns are kept per stretch, keyed by the stop on the outer end. If adding or removing a route makes the walk run the other way along a stretch, its turn is negated.
+- **Upkeep:** deleting a stop gives its turn to the next stop outward. Deleting a connecting route removes its stub shapes.
 
 ### Code
 
-- `geometry.ts`:
-  - Straight layouts add each stop's sideways offset, in grid steps × the project grid × the Route view scale factor.
-  - Consecutive stops are joined with the existing `elbow()`. Lanes use the usual corridor offsets, mitered at the 45° corners.
-- `input.ts`: Route view gains a drag for stops and stub badges.
-  - While dragging, only the diagram is redrawn, and the grid is shown.
-  - On release, the change is saved to the route's setup as one undo step.
-- `segmentLabels.ts`: already uses the longest straight piece, so labels stay off the bends.
-- `render.ts`: stop labels keep their side. In a horizontal diagram a label rotated by 42° can meet a line that steps up toward it. Later work could flag overlaps in the editor; this phase doesn't move labels automatically.
+- `geometry.ts`: the straight layouts place stops by walking out from the anchor with `shape`, instead of spacing them along one axis.
+  - Corridor lanes follow stretches at any of the 8 directions. Lane offsets are mitered at the corners.
+  - Shared stations are rotated to sit across their line.
+- `input.ts`:
+  - Route view drags a stop or stub badge. The angle from the pivot snaps to 45°, and the distance projected onto that direction snaps to grid steps.
+  - Only the diagram is redrawn during a drag, and the view holds still until release.
+- `render.ts`: stop labels and chips choose a free side from the directions taken at each stop, with outward-facing labels for stops away from the main line.
+- `segmentLabels.ts`: unchanged, because it already follows the stretch's direction.
 
 ### Tests
 
-- Cumulative offsets.
-- The steepest-bend limit.
-- Alt-drag cancelling at the next stop.
-- Flip direction.
-- Horizontal and vertical sharing one shape.
-- A bend carried past a hidden stop.
-- What happens to bends and stub shapes when stops and routes are deleted.
+- Walking out from the anchor.
+- A rigid turn of everything beyond the dragged stop.
+- A perpendicular branch ending up parallel after a 90° turn of its parent.
+- Snapping of turns and lengths.
+- Horizontal and vertical layouts sharing one shape.
+- Negating turns when the walk direction changes.
+- Upkeep when stops and routes are deleted.
 - Validation.
-- e2e: drag a stop and a stub badge, then undo.
+- e2e: drag Wagon Road P&R and 112th Ave as in the examples, then undo.
 
 ## Later: GTFS branches
 
