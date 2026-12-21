@@ -23,7 +23,7 @@ type Part={path:SVGPathElement,len:number,trail?:SVGPathElement[],cars?:[number,
 // last two hops. A ring keeps its eased width, so it turns smoothly at bends.
 // A ride that calls at stations lists them as stops, as distances in the direction of travel, and lasts total seconds.
 // at is where the mark stands now, and poked when it was last tapped, to make it jump.
-type Ride={start:number,reverse:boolean,part:Part[],distance:number,node:SVGGElement,head:SVGGElement,frames:SVGGElement[],puffs:SVGCircleElement[],label?:SVGTextElement,laid?:string,
+type Ride={start:number,reverse:boolean,part:Part[],distance:number,node:SVGGElement,head:SVGGElement,frames:SVGGElement[],label?:SVGTextElement,laid?:string,
   marks?:number[],arcs?:SVGPathElement[],drawn?:string[],face?:number,total:number,stops?:number[],at?:XY,poked?:number,bounce:SVGGElement,toot?:SVGTextElement}
 type Slot={route:Route,index:number,due:number,departure?:number,turns:number,ride?:Ride,stops:{id:string,at:XY}[]}
 let slots:Slot[]=[],project='',last=0,clock=0,frame=0,zoom=1,grid=12
@@ -115,7 +115,14 @@ function heads(s:Slot,color:string,width:number):string[]{
         `<g shape-rendering="crispEdges">${body}${wheel(-6)}${wheel(0)}${wheel(5)}<rect x="1" y="-16" width="3" height="3" fill="#bcbcbc"/></g>`]
     }
     case 'dimension':return [`<g stroke="#ffffff" stroke-width="1.2" fill="none"><path d="M0 -9V9"/><path d="M-5 -3L0 0L-5 3"/></g>`]
-    case 'train':return [`<g fill="${gold}" stroke="${theme.paper}" stroke-width=".6"><rect x="-8" y="-3.6" width="12" height="7.2" rx="1.6"/><path d="M4 -3.6Q9.5 -3 9.5 0Q9.5 3 4 3.6Z"/><rect x="-6" y="-6.6" width="2.6" height="3.2"/><rect x="-2" y="-2" width="3" height="2" fill="${theme.paper}"/></g>`]
+    case 'train':{
+      // A night train: a locomotive and two sleeper coaches with lit windows. Each car is placed along the
+      // track on its own in paint(), so the train bends round curves.
+      const body=mix(theme.paper,'#ffffff',.08),lamp='#fff3c4',lit='#ffd77a'
+      const loco=`<g class="car"><rect x="-6.5" y="-3.4" width="11" height="6.8" rx="1" fill="${body}" stroke="${gold}" stroke-width=".8"/><path d="M4.5 -3.4L7.5 -2V2L4.5 3.4Z" fill="${gold}"/><path d="M-5 0H3" stroke="${gold}" stroke-width=".5"/><circle cx="7" r=".75" fill="${lamp}"/></g>`
+      const coach=`<g class="car"><rect x="-6.5" y="-3.2" width="12" height="6.4" rx="1" fill="${body}" stroke="${gold}" stroke-width=".8"/>${[-4.4,-1.6,1.2,4].map(x=>`<rect x="${x-.8}" y="-1.6" width="1.6" height="3.2" rx=".3" fill="${lit}"/>`).join('')}</g>`
+      return [coach+coach+loco]
+    }
     case 'pencil':return [`<g stroke="#2b2b33" stroke-width=".7" stroke-linejoin="round"><path d="M-4.5 -2.2H-17V2.2H-4.5Z" fill="#f4c542"/><path d="M0 0L-4.5 -2.2V2.2Z" fill="#ecd2a8"/><path d="M-17 -2.2H-20.5V2.2H-17Z" fill="#ef8fa0"/></g><path d="M0 0L-1.6 -.8V.8Z" fill="#2b2b33"/>`]
     case 'sled':return [`<g transform="translate(0 -4)"><path d="M-8 3.6H6.5Q9.5 3.6 9.5 .5" stroke="${ink}" stroke-width="1.3" fill="none" stroke-linecap="round"/><path d="M-5 3.6V1.6M3 3.6V1.6" stroke="${ink}" stroke-width="1.1"/><rect x="-7" y="-2.6" width="11.5" height="4.4" rx="1.2" fill="#c1121f"/><rect x="-3.2" y="-6.4" width="5" height="4" rx="1" fill="#2a8c6a"/><path d="M-3.2 -4.4H1.8M-.7 -6.4V-2.4" stroke="#d4a017" stroke-width=".8"/></g>`]
     case 'bat':{
@@ -148,7 +155,6 @@ function depart(s:Slot,progress=0){
   const color=colors.get(id)!,width=Number(part[0].path.getAttribute('stroke-width'))||6
   const strokes=trails(color)
   node.innerHTML=part.map(({path})=>strokes.map(([w,c,o,dots])=>`<path d="${path.getAttribute('d')}" fill="none" stroke="${c}" stroke-width="${dots?Math.max(1.6,w*width):w*width}" stroke-opacity="${o}" stroke-linecap="round" stroke-dasharray="0 1000000"/>`).join('')).join('')+
-    (kind==='train'?'<circle fill="#f3e6c4"/><circle fill="#f3e6c4"/><circle fill="#f3e6c4"/>':'')+
     `<g class="bounce"><g class="vehicleHead">${heads(s,color,width).map((h,i)=>`<g class="frame"${i?' visibility="hidden"':''}>${h}</g>`).join('')}</g></g>`+
     (kind==='dimension'?`<text font-size="9" fill="#ffffff" text-anchor="middle" font-family="${fonts['Share Tech Mono']}"></text>`:'')
   const paths=[...node.querySelectorAll<SVGPathElement>(':scope > path')]
@@ -168,7 +174,7 @@ function depart(s:Slot,progress=0){
   const stops=calls()?landings(part,distance,s.stops,reverse):undefined,total=duration(distance)+(stops?WAIT*Math.max(0,stops.length-2):0)
   s.ride={start:prior?.start??clock-progress*total,reverse,part,distance,node,head,total,stops,poked:prior?.poked,
     bounce:node.querySelector<SVGGElement>('.bounce')!,
-    frames:[...head.querySelectorAll<SVGGElement>('.frame')],puffs:[...node.querySelectorAll<SVGCircleElement>(':scope > circle')],label:node.querySelector('text')??undefined}
+    frames:[...head.querySelectorAll<SVGGElement>('.frame')],label:node.querySelector('text')??undefined}
   if(kind==='knight'){s.ride.marks=landings(part,distance,s.stops,s.ride.reverse);s.ride.arcs=[...node.querySelectorAll<SVGPathElement>(':scope > path')];s.ride.drawn=['','']}
   if(!prior){
     s.turns++
@@ -425,17 +431,16 @@ function paint(){
         r.label!.textContent=`${((done1-done0)/grid).toFixed(1)} u`
         r.label!.setAttribute('transform',`translate(${q.x} ${q.y-14*size}) scale(${size})`)
         break
-      case 'train':
-        r.head.setAttribute('transform',`${at} rotate(${angle})`)
-        // Steam puffs drift back along the line, growing and fading.
-        r.puffs.forEach((puff,i)=>{
-          const phase=(clock*1.4+i/3)%1,back=(6+phase*30)*size
-          const p=locate(r,clamp(r.reverse?x+back:x-back,0,r.distance))
-          puff.setAttribute('cx',String(p.x));puff.setAttribute('cy',String(p.y-(6+phase*9)*size))
-          puff.setAttribute('r',String((1.6+phase*3.4)*size));puff.setAttribute('fill-opacity',String(.7*(1-phase)))
+      case 'train':{
+        // Cars follow the locomotive at a fixed spacing; at the start of a ride they leave the terminus one by one.
+        const cars=[...r.head.querySelectorAll<SVGGElement>('.car')].reverse(),gap=13.5*size
+        cars.forEach((car,i)=>{
+          const c=i?locate(r,clamp(r.reverse?x+gap*i:x-gap*i,0,r.distance)):q
+          car.setAttribute('transform',`translate(${c.x} ${c.y}) scale(${size}) rotate(${Math.atan2(c.dy,c.dx)*180/Math.PI})`)
         })
         break
-      case 'pixel':case 'bat':{
+      }
+     case 'pixel':case 'bat':{
         const on=Math.floor(clock*(kind==='bat'?9:5))%2
         r.frames.forEach((f,i)=>f.setAttribute('visibility',i===on?'visible':'hidden'))
         r.head.setAttribute('transform',kind==='bat'?`translate(${q.x} ${q.y-(7+Math.sin(clock*7+s.index)*3)*size}) scale(${size*1.15})`:at+flip)

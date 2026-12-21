@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Moderne's vehicle is a night train: a locomotive and two sleeper coaches with lit windows that bend round curves, in place of the gold bullet and its steam puffs.
 - Doodle looks hand drawn throughout: lines taper and sway like a pen, corners turn unevenly, stations are loops drawn by hand, parks and water are hatched in loose strokes, and stop names sit at a slight tilt.
 - Space between routes, under Customize style, adds a Small or Medium gap between routes that share a corridor. It is saved as an optional `laneGap` (1 or 2); older projects open unchanged.
 - Right-click a stop and choose Draw Route from here to start a new route at that stop.
