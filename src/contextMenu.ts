@@ -12,7 +12,9 @@ export type Resolved={type:'route',obj:Route}|{type:'stop',obj:Stop}|{type:'zone
 export type Draft={kind:'route',obj:Route,ready:boolean,undo:boolean,bend:boolean}|
   {kind:'zone',obj:Zone,ready:boolean,undo:boolean}|{kind:'shape',obj:Feature,ready:boolean,undo:boolean}
 export type MenuContext={single:boolean,tool:Tool,draft?:Draft,others:MenuTarget[],touch?:boolean,
-  shape?:{kind:'stop'|'arrow',name:string,turn:number,len:number,limit:number,saved:boolean}}
+  shape?:{kind:'stop'|'arrow',name:string,turn:number,len:number,limit:number,saved:boolean},
+  // The branch under the pointer, on a route's line.
+  branch?:{id:string}}
 
 const kinds:Record<string,Resolved['type']>={route:'route',badge:'route',extend:'route',stop:'stop',label:'stop',zone:'zone',vertex:'zone',zoneMid:'zone',zoneLabel:'zone',
   note:'note',feature:'feature',corner:'feature',midpoint:'feature',geoLabel:'feature'}
@@ -77,10 +79,11 @@ export function lanePartners(p:Project,d:Drawing,r:Route){
   for(const band of d.bands.values())if(band.ids.includes(r.id))for(const id of band.ids)if(id!==r.id)ids.add(id)
   return p.routes.filter(k=>ids.has(k.id))
 }
-function routeMenu(p:Project,d:Drawing,r:Route,t:MenuTarget,top:string[]){
+function routeMenu(p:Project,d:Drawing,r:Route,t:MenuTarget,top:string[],branch?:MenuContext['branch']){
   const n=r.stops.length,onLine=t.kind==='route'
   const partners=lanePartners(p,d,r).slice(0,6)
   return title(routeBadge(p,r),r.name,`${r.mode} · ${plural(servedStops(p,r),'stop')}${r.branches?.length?' · '+r.branches.length+(r.branches.length===1?' branch':' branches'):''}`)+sections(top,
+    onLine&&branch?[entry('ctx-branch','settings','Branch settings',{data:`data-branch="${branch.id}"`})]:[],
     onLine?[entry('ctx-add-stop','stop','Add stop'),entry('ctx-add-bend','bend','Add bend'),entry('ctx-add-label','text','Add label here')]:[],
     [entry('ctx-badges','eye','Show route badges',{checked:!r.hideCode&&p.codes})],
     [entry('prepend','backward','Extend start',{disabled:!n||!!r.loop}),entry('extend','forward',n?'Extend end':'Draw route',{disabled:!!r.loop})],
@@ -212,7 +215,7 @@ export function contextMenu(p:Project,d:Drawing,t:MenuTarget|undefined,c:MenuCon
   // Touch has no Shift key, so the menu starts picking several items instead.
   const top=c.touch&&c.tool==='pointer'?[entry('ctx-select-more','select','Select more')]:[]
   if(o&&t)switch(o.type){
-    case 'route':body=routeMenu(p,d,o.obj,t,top);break
+    case 'route':body=routeMenu(p,d,o.obj,t,top,c.branch);break
     case 'stop':body=stopMenu(p,o.obj,top);break
     case 'zone':body=zoneMenu(o.obj,t,top);break
     case 'note':body=noteMenu(o.obj,top);break

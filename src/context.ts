@@ -9,7 +9,7 @@ import {checkpoint,changed} from './projects.ts'
 import {asSheet,hideTip} from './menus.ts'
 import {gridPoint,use,placeStop,insertBend,addStopOnRoute,segmentAt,touchInput} from './drawing.ts'
 import {startPicking} from './multiSelect.ts'
-import {detachNote,addVertex,addZoneVertex,closeEditor,editNote,editable,owner,dropVertex,refresh,runStraighten,toggleSwap,reorder} from './editors.ts'
+import {editBranch,detachNote,addVertex,addZoneVertex,closeEditor,editNote,editable,owner,dropVertex,refresh,runStraighten,toggleSwap,reorder} from './editors.ts'
 import {legendHome} from './panels.ts'
 import {editor,p,v,shape,tool,multi,undo,camera,terrain,route,stop,chosenZone,single,type Target,setCorner,setTool,setSel,setCtx,setDrag,pending,d,sel,zoneDraft,nextBend,last,pressTimer} from './state.ts'
 import {render} from './hooks.ts'
@@ -59,8 +59,10 @@ export function openContext(t:Target|undefined,x:number,y:number,keyboard=false)
   }
   const others=keyboard||draft||single()||legendHit?[]:underPointer(x,y,o?.obj.id)
   if(shaping&&t){setSel(t);render()}
-  const shape=shaping&&{kind:shaping.kind,name:shapeName(p,shaping),turn:shaping.turn,len:shaping.len,limit:shaping.kind==='stop'?2:3,saved:shaping.saved}
-  const body=contextMenu(p,d,t,{single:single(),tool,draft,others,touch:touchInput,shape})
+  const shape=shaping&&{kind:shaping.kind,name:shapeName(p,shaping),turn:shaping.turn,len:shaping.len,limit:shaping.limit,saved:shaping.saved}
+  const seg=o?.type==='route'&&t?.kind==='route'?segmentAt(place({clientX:x,clientY:y}),o.obj.id):undefined
+  const branch=seg?.branch&&{id:seg.branch.id}
+  const body=contextMenu(p,d,t,{single:single(),tool,draft,others,touch:touchInput,shape,branch})
   menu.className='ctx';menu.setAttribute('role','menu');menu.setAttribute('aria-label',o?'Item actions':'Map actions')
   menu.tabIndex=-1;menu.innerHTML=body
   setCtx({t,q:place({clientX:x,clientY:y}),x,y})
@@ -142,6 +144,7 @@ export function contextAction(act:string,el:HTMLElement,keyboard:boolean){
     case 'ctx-zoom-in':zoomBy(1.5,c.q);break
     case 'ctx-zoom-out':zoomBy(1/1.5,c.q);break
     case 'ctx-add-stop':addStopOnRoute(c.q,id);break
+    case 'ctx-branch':{const b=r?.branches?.find(k=>k.id===el.dataset.branch);if(r&&b)editBranch(r,b);break}
     case 'ctx-add-label':if(editable('labels'))addSegmentLabel(c.q,id);break
     case 'ctx-add-bend':
       if(editable('transit')&&insertBend(c.q,{kind:'route',id,i:0}))changed()

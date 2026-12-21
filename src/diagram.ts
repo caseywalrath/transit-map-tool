@@ -13,7 +13,9 @@ const mod8=(k:number)=>((k%8)+8)%8
 export const unitOf=(v:Settings)=>v.layout==='vertical'?35:48
 export const forwardOf=(v:Settings)=>v.layout==='vertical'?2:0
 // A stretch: from its parent (nearer the anchor) to this node, turn relative to the stretch before it.
-export type Stretch={parent:string,base:number,dir:number,turn:number,len:number,saved:boolean}
+// A stretch that turns off a line carrying on through its parent (off) may turn up to 135°, so a branch
+// can angle back toward the start of the line it leaves; any other stretch up to 90°.
+export type Stretch={parent:string,base:number,dir:number,turn:number,len:number,saved:boolean,off:boolean}
 export type ArrowPlan={key:string,route:Route,at:string,toward:string,dir:number,base:number,len:number,tip:string,saved:boolean}
 export type Plan={
   pos:Map<string,XY>,legStops:Map<string,string[]>,extra:Map<string,Stop>,labels:Map<string,LabelSpot>,
@@ -134,7 +136,7 @@ export function diagram(p:Project,v:Settings,routes:Route[],all:Map<string,Stop>
       if(into)base=into.dir
       else if(onSpine.has(n))base=spineIndex.get(n)!>spineIndex.get(anchor)!?F:F+4
       else base=F
-      let turn=0
+      let turn=0,off=false
       const taken=usedAt(up)
       // Square to the line on the stop's side of it, else the other side, else at 45°.
       const square=()=>{
@@ -142,11 +144,11 @@ export function diagram(p:Project,v:Settings,routes:Route[],all:Map<string,Stop>
         return [s,-s,s/2,-s/2].find(t=>!taken.has(mod8(base+t)))??s
       }
       if(!onSpine.has(n)){
-        if(onSpine.has(up))turn=square()
+        if(onSpine.has(up)){turn=square();off=true}
         else{
           // Within a branch, the child with the longest run carries on; the others turn off square.
           const main=children.get(up)![0]
-          if(n!==main)turn=square()
+          if(n!==main){turn=square();off=true}
           // A branch that left the spine square to it runs on parallel to the spine.
           // It runs the way the rest of the branch lies in the network, down the line if that is unclear.
           else if(into&&Math.abs(into.turn)===2&&onSpine.has(parent.get(up)!)){
@@ -165,7 +167,7 @@ export function diagram(p:Project,v:Settings,routes:Route[],all:Map<string,Stop>
       const wide=v.layout==='vertical'&&onSpine.has(up)&&!onSpine.has(n)&&size.get(n)!>1&&!DIRS[mod8(base+turn)].y
       const len=saved?.len??(wide?4:2)+(bump.get(n)||0)
       taken.add(mod8(base+turn))
-      stretches.set(n,{parent:up,base,dir:mod8(base+turn),turn,len,saved:!!saved})
+      stretches.set(n,{parent:up,base,dir:mod8(base+turn),turn,len,saved:!!saved,off})
     }
   }
   const place=()=>{

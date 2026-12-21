@@ -22,7 +22,7 @@ import {barMenu} from './bar.ts'
 import {cancel,finish,extend,addBranch,use,segmentAt,segmentList} from './drawing.ts'
 import {hasStop} from './branches.ts'
 import {arrowCandidates} from './diagram.ts'
-import {detachNote,editBranch,dropBranch,backToList,syncCodeLink,editStop,copyLabel,edit,remove,duplicate,swapPanel,editFeature,dropVertex,refresh,runStraighten,toggleSwap,toggleTransfer} from './editors.ts'
+import {editService,detachNote,editBranch,dropBranch,backToList,syncCodeLink,editStop,copyLabel,edit,remove,duplicate,swapPanel,editFeature,dropVertex,refresh,runStraighten,toggleSwap,toggleTransfer} from './editors.ts'
 import {changeView,selectedMode,setSelectedMode,modeSettings,styleSettings,styleGallery,customizeSettings,baseSettings,insetSettings,newFeature,changeGroup,legendHome,toggleLegend} from './panels.ts'
 import {picked,afterMulti,openMulti,arrange,mergeStops,deleteSelection,stopPicking} from './multiSelect.ts'
 import {viewDock,viewPanel,showViewPanel} from './viewDock.ts'
@@ -174,6 +174,7 @@ export function installActions(){
         break
       }
       case 'from-stop':{const k=route(el.dataset.rid)!;if(el.dataset.branch)extend(k,false,el.dataset.branch);else extend(k,k.stops[0]===id&&k.stops.length>1);break}
+      case 'stop-service':{const k=route(inspector.dataset.id||'');if(k)editService(k);break}
       case 'edit-branch':{const k=route(inspector.dataset.id||''),b=k?.branches?.find(x=>x.id===el.dataset.branch);if(k&&b)editBranch(k,b);break}
       case 'drop-branch':{const k=route(inspector.dataset.id||'');if(k&&el.dataset.branch)dropBranch(k,el.dataset.branch);break}
       case 'add-branch':{

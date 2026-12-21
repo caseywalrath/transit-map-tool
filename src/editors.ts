@@ -97,7 +97,7 @@ export function editRoute(exists?:Route){
   const r=exists||newRoute(n)
   if(!exists)r.name=routeName(p,lineColor(p,r))
   const display={...r,color:lineColor(p,r)}
-  const body=(exists?'':routeSample(p,display))+routeForm(display,themeFor(p))+(exists?branchList(r)+routeTools(r)+serviceList(r):'')
+  const body=(exists?'':routeSample(p,display))+routeForm(display,themeFor(p))+(exists?branchList(r)+routeTools(r)+serviceLink(r):'')
   inspect(exists?'Route settings':'New route',body,{
     id:exists?.id,
     apply:(fd,t)=>{
@@ -143,7 +143,7 @@ function applyLine(o:{pattern?:Pattern},fd:FormData){
 }
 // The route's branches: the main line, then each branch, which opens its own editor.
 function branchList(r:Route){
-  if(!r.branches?.length)return isLoop(r)?'':`<hr><div class="quick">${item('add-branch-hint','branch','Add a branch from a stop’s menu','disabled')}</div>`
+  if(!r.branches?.length)return isLoop(r)?'':'<hr><p class="hint">To add a branch, open a stop’s menu and choose Add branch.</p>'
   const color=lineColor(p,r)
   const row=(name:string,detail:string,pattern:Pattern|undefined,extra='')=>`<button type="button" class="item branchRow" ${extra}><svg width="30" height="12" aria-hidden="true"><path d="M3 6H27" stroke="${color}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${dashArray(pattern??modeStyle(p,r.mode).pattern,4)}"/></svg><span class="itemText">${esc(name)}<small>${esc(detail)}</small></span>${extra?icon('right',15):''}</button>`
   return `<hr><label>Branches</label><div class="branchList">${row('Main line',r.frequency?'Every '+r.frequency+' min':'',r.pattern,'disabled')}${branchOrder(r).map(b=>row(branchName(p,b),[b.frequency||r.frequency?'Every '+(b.frequency||r.frequency)+' min':'',b.end==='arrow'?'Arrow':''].filter(Boolean).join(' · '),b.pattern??r.pattern,`data-act="edit-branch" data-branch="${b.id}"`)).join('')}</div>`
@@ -158,7 +158,7 @@ export function editBranch(r:Route,b:Branch){
     ${days.length>1?`<label>Days of service</label><div class="days">${days.map(day=>`<label><input type="checkbox" name="bdays" value="${day}" ${runs(day)?'checked':''}><span>${day}</span></label>`).join('')}</div>`:''}
     ${capFields(undefined,b.end,false)}
     <hr>${item('drop-branch','trash','Delete branch',`data-branch="${b.id}" data-danger="true"`)}`
-  inspect('Branch settings',body,{id:r.id,back:()=>editRoute(r),reopen:()=>editBranch(r,b),apply:(fd,t)=>{
+  inspect('Branch settings',body,{id:r.id,sub:true,branch:b.id,back:()=>backToRoute(r.id),reopen:()=>reopenBranch(r.id,b.id),apply:(fd,t)=>{
     const name=val(fd,'bname');if(name)b.name=name;else delete b.name
     applyLine(b,fd)
     const freq=val(fd,'bfreq');if(freq&&freq!==r.frequency)b.frequency=freq;else delete b.frequency
@@ -172,6 +172,19 @@ export function editBranch(r:Route,b:Branch){
     }
     if(t.name==='pattern')t.closest('.segmented')?.querySelectorAll('label').forEach(l=>l.classList.toggle('on',l.contains(t)))
   }})
+}
+// Pages within a route's settings look the route up again, as undo replaces the project.
+function backToRoute(id:string){const r=route(id);if(r)editRoute(r)}
+function reopenBranch(id:string,branch:string){
+  const r=route(id),b=r?.branches?.find(k=>k.id===branch)
+  if(r&&b)editBranch(r,b);else if(r)editRoute(r)
+}
+// A click on a route whose settings are open opens the branch under the pointer, or from a branch's
+// settings goes back to the route's. Returns false when the click changes nothing.
+export function openLeg(r:Route,b:Branch|undefined){
+  if(b?editor?.branch===b.id:!editor?.branch)return false
+  if(b)editBranch(r,b);else editRoute(r)
+  return true
 }
 export function dropBranch(r:Route,id:string){
   checkpoint()
@@ -210,10 +223,19 @@ function serviceRow(r:Route,s:Stop,showRoute:boolean){
   return `<label class="service">${showRoute?badge({...r,color:lineColor(p,r)}):''}<span>${esc(showRoute?r.name:s.name)}</span>
   <input type="checkbox" data-service="${r.id}" data-stop="${s.id}" ${on?'checked':''}><b>Stops</b><b>Passes</b></label>`
 }
-function serviceList(r:Route){
-  const stops=allStops(r).map(id=>stop(id)!).filter(s=>!s.bend)
+const realStops=(r:Route)=>allStops(r).map(id=>stop(id)!).filter(s=>!s.bend)
+// Route settings link to the Stop service page, with how many stops the route serves.
+function serviceLink(r:Route){
+  const stops=realStops(r)
   if(!stops.length)return ''
-  return `<details class="serviceList"><summary>Stop service</summary>${stops.map(s=>serviceRow(r,s,false)).join('')}</details>`
+  const served=stops.filter(s=>serves(r,s)).length
+  return `<hr><button type="button" class="mode-nav" data-act="stop-service">${icon('stop')}Stop service<span class="styleName">${served} of ${stops.length}</span>${icon('right',16)}</button>`
+}
+// Which stops on the route it stops at and which it passes, one row each.
+export function editService(r:Route){
+  const stops=realStops(r)
+  inspect('Stop service',`<p class="hint">${esc(r.name)} stops at the checked stops and passes the others.</p><div class="serviceList">${stops.map(s=>serviceRow(r,s,false)).join('')}</div>`,
+    {id:r.id,sub:true,tall:true,back:()=>backToRoute(r.id),reopen:()=>{const k=route(r.id);if(k)editService(k)}})
 }
 export function editStop(s:Stop){
   if(s.bend){
@@ -359,9 +381,8 @@ export function duplicate(id:string){
       skipped:r.skipped?.map(key=>stops.get(key)!)}
     p.routes.push(added)
     setActive(copy.id);setSel({kind:'route',id:active})
-    editRoute(added)
-    const section=inspector.querySelector<HTMLDetailsElement>('details.serviceList')
-    if(section){section.open=true;section.scrollIntoView({block:'nearest'})}
+    // A copy usually differs in the stops it serves, so it opens on Stop service.
+    if(realStops(added).length)editService(added);else editRoute(added)
   }else if(z){
     const copy={...structuredClone(z),id:uid(),name:z.name+' copy',points:z.points.map(q=>plus(q,delta)),visible:true}
     p.zones.push(copy);setSel({kind:'zone',id:copy.id})
@@ -418,7 +439,7 @@ function syncCorner(f:Feature){
 }
 // Rebuild an open editor or layer list after a menu action changes what it shows.
 export function refresh(id:string){
-  if(editor?.id===id)swapPanel(()=>edit(id))
+  if(editor?.id===id)swapPanel(editor.sub&&editor.reopen||(()=>edit(id)))
   else if(editor?.reopen===baseSettings)swapPanel(baseSettings)
 }
 // Route tools: straighten and lane order.
