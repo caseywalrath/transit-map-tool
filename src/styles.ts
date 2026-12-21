@@ -26,7 +26,7 @@ export const fonts = {
   'Marcellus SC':"'Marcellus SC',Georgia,serif"
 }
 export type Font = keyof typeof fonts
-export type StopShape='ring'|'tick'|'disc'|'square'|'hex'|'cross'|'diamond'|'block'|'snow'|'petal'|'pumpkin'|'town'|'city'|'via'
+export type StopShape='ring'|'tick'|'disc'|'square'|'hex'|'cross'|'diamond'|'block'|'snow'|'petal'|'pumpkin'|'town'|'city'|'via'|'scribble'
 // A fixed style draws more than a preset: its own paper texture, line treatment,
 // badge shape, lettering and basemap colors. Its settings cannot be customized.
 export type Furniture='cartouche'|'dragons'|'ships'|'dimension'|'stamp'|'score'|'start'|'sideTitle'|'sunburst'|'tape'|'coffee'|'doodles'|'cobwebs'|'icicles'|'title'|'ranges'|'tickets'|'silkscreen'|'components'|'landmarks'
@@ -63,7 +63,9 @@ export type Bespoke={
   hills?:boolean,
   // pencil draws the basemap as fine line work: outlined rivers, contoured shores, double-lined highways and hand-drawn mountains.
   // grain sets how strong the paper's speckle is (default .5).
-  pencil?:boolean, grain?:number
+  pencil?:boolean, grain?:number,
+  // scrawl hatches water and parks in loose strokes inside a doubled outline and tilts each stop name a little.
+  scrawl?:boolean
 }
 export type Theme = {
   name:string, font:Font, ink:string, width:number, radius:number, badge:number,
@@ -109,9 +111,9 @@ export const themes:Record<string,Theme>={
     palette:['#c0392b','#2e86c1','#1e8449','#d4ac0d','#8e44ad','#17a589','#cb4f8a','#d35400','#5d6d7e','#7d9f2a','#a04000','#e8d9b0'],
     bespoke:{paper:'#0d1a33',dark:true,texture:'stars',line:'gold',badge:'outline',caps:true,tracking:.8,gold:'#d4af37',water:'#122648',park:'#13302b',ornament:'frame',
       vehicle:'train',ambient:'twinkle',furniture:['sunburst'],hover:'#d4af37',transition:'ink'}},
-  sketch:{name:'Doodle',font:'Patrick Hand',ink:'#2b2b33',width:8,radius:45,badge:7,stop:'ring',weight:400,
+  sketch:{name:'Doodle',font:'Patrick Hand',ink:'#2b2b33',width:8,radius:45,badge:7,stop:'scribble',weight:400,
     palette:['#e63946','#1d6fd6','#2a9d55','#f4a300','#8e44c9','#13a7c7','#ef5da8','#f2701d','#24427a','#1b8a7a','#9c5b3c','#3a3a44'],
-    bespoke:{paper:'#fbfaf5',dark:false,texture:'dots',line:'marker',textScale:1.15,fill:'#ffffff',water:'#d3e6f4',park:'#d9edd2',
+    bespoke:{paper:'#fbfaf5',dark:false,texture:'dots',line:'marker',scrawl:true,textScale:1.15,fill:'#ffffff',water:'#d3e6f4',park:'#d9edd2',
       vehicle:'pencil',furniture:['tape','coffee','doodles'],hover:'#2b2b33',transition:'ink'}},
   winter:{name:'Solstice',font:'Mountains of Christmas',ink:'#1d3557',width:8,radius:40,badge:9,stop:'snow',weight:700,
     palette:['#c1121f','#1d6fb8','#2a8c6a','#d4a017','#6a4c93','#3aa6c9','#d6557d','#e07a3f','#22406a','#4d8f7a','#8c5a3c','#33415c'],

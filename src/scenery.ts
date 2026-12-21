@@ -121,6 +121,24 @@ function ornaments(f:Feature,t:MapTheme,base=f.color){
   return marks.map(i=>group(f.points[i],'M-15 -3q5 -4 10 0t10 0t10 0M-10 4q5 -4 10 0t10 0')).join('')
 }
 
+// Loose parallel strokes across a shape's bounds, seeded by the feature, each bowing a little.
+function scrawlFill(f:Feature,color:string,ink:string):[string,string]{
+  const xs=f.points.map(q=>q.x),ys=f.points.map(q=>q.y),pad=40
+  const x0=Math.min(...xs)-pad,x1=Math.max(...xs)+pad,y0=Math.min(...ys)-pad,y1=Math.max(...ys)+pad
+  const cx=(x0+x1)/2,cy=(y0+y1)/2,reach=Math.hypot(x1-x0,y1-y0)/2
+  const park=f.kind==='Park',a=(park?-52:28)*Math.PI/180,dir=pt(Math.cos(a),Math.sin(a)),n=pt(-dir.y,dir.x)
+  let seed=7;for(const c of f.id)seed=(seed*31+c.charCodeAt(0))%9973
+  const rnd=(k:number)=>{const x=Math.sin((seed+k)*127.1+311.7)*43758.5453;return x-Math.floor(x)}
+  let d='',k=0
+  for(let o=-reach;o<reach&&k<600;k++){
+    const base=pt(cx+n.x*o,cy+n.y*o),a1=plus(base,scale(dir,-reach)),b1=plus(base,scale(dir,reach))
+    const mid=plus(scale(plus(a1,b1),.5),scale(n,(rnd(k)-.5)*2.6))
+    d+=`M${coord(a1)}Q${coord(mid)} ${coord(b1)}`
+    o+=6+rnd(k+1000)*2.4
+  }
+  return [color,`<path d="${d}" fill="none" stroke="${mix(color,ink,park?.42:.38)}" stroke-opacity=".6" stroke-width="1.1"/>`]
+}
+
 export function drawFeature(f:Feature,t:MapTheme,edit=false,selected=false){
   if(f.points.length<2)return ''
   const area=presets[f.kind].area,path=featurePath(f)
@@ -159,6 +177,14 @@ export function drawFeature(f:Feature,t:MapTheme,edit=false,selected=false){
     else if(f.kind==='Road'){stroke=mix(ink,t.paper,.35);main=1.2}
     else if(f.kind==='Path'){stroke=mix(ink,t.paper,.3);main=1;mainDash='stroke-dasharray="4 3"'}
     else if(f.kind==='Boundary'){stroke=mix(ink,t.paper,.25);main=1.1;mainDash='stroke-dasharray="9 3 2 3"'}
+  }
+  if(t.bespoke?.scrawl&&area&&f.filled&&['Park','Lake','Coast'].includes(f.kind)){
+    // Colored in by hand: a pale wash and loose hatching that slip off the outline, inside an outline drawn twice.
+    const [wash,hatching]=scrawlFill(f,color,ink)
+    under=`<clipPath id="${id}-scrawl"><path d="${path}" transform="translate(2.2 1.6)"/></clipPath>`+
+      `<path d="${path}" transform="translate(2.2 1.6)" fill="${wash}" fill-opacity=".55" stroke="none"/><g clip-path="url(#${id}-scrawl)">${hatching}</g>`
+    over=`<path d="${path}" fill="none" stroke="${stroke}" stroke-width="1" stroke-opacity=".5" transform="translate(1.3 -.9)"/>`
+    mainFill='none';main=1.5
   }
   if(f.kind==='Mountains'){
     // Mountains are drawn as peaks; under a pencil style the area itself is left as bare paper.
