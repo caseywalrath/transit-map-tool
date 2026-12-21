@@ -1,4 +1,4 @@
-import {type Project,type Route,type Stop,type Zone,type Note,countStops,length,minus,swapKey} from './model.ts'
+import {type Project,type Route,type Stop,type Zone,type Note,countStops,length,minus,swapKey,drawOrder} from './model.ts'
 import {type Feature,canEdit,minimum,presets} from './features.ts'
 import {type Drawing} from './geometry.ts'
 import {hasStop,allStops,branchName,servedStops} from './branches.ts'
@@ -95,7 +95,7 @@ export function lanePartners(p:Project,d:Drawing,r:Route){
 }
 function routeMenu(p:Project,d:Drawing,r:Route,t:MenuTarget,top:string[],branch?:MenuContext['branch']){
   const n=r.stops.length,onLine=t.kind==='route'
-  const partners=lanePartners(p,d,r).slice(0,6)
+  const partners=lanePartners(p,d,r).slice(0,6),stack=drawOrder(p.routes.filter(k=>k.visible||k===r))
   return title(routeBadge(p,r),r.name,`${r.mode} · ${plural(servedStops(p,r),'stop')}${r.branches?.length?' · '+r.branches.length+(r.branches.length===1?' branch':' branches'):''}`)+sections(top,
     onLine&&branch?[entry('ctx-branch','settings','Branch settings',{data:`data-branch="${branch.id}"`})]:[],
     onLine?[entry('ctx-add-stop','stop','Add stop'),entry('ctx-add-bend','bend','Add bend'),entry('ctx-add-label','text','Add label here')]:[],
@@ -103,6 +103,8 @@ function routeMenu(p:Project,d:Drawing,r:Route,t:MenuTarget,top:string[],branch?
     [entry('prepend','backward','Extend start',{disabled:!n||!!r.loop}),entry('extend','forward',n?'Extend end':'Draw route',{disabled:!!r.loop})],
     r.loop||n<2?[]:endItems(r),
     [entry('ctx-straighten','straighten','Straighten route',{disabled:n<2})],
+    [entry('ctx-stack','to-front','Bring to front',{data:'data-to="front"',disabled:stack.at(-1)===r}),
+      entry('ctx-stack','to-back','Send to back',{data:'data-to="back"',disabled:stack[0]===r})],
     partners.map(k=>entry('ctx-swap','swap','Swap lanes with '+k.name,{checked:!!p.laneSwaps?.includes(swapKey(r.id,k.id)),data:`data-with="${k.id}"`})),
     [entry('isolate','strip','Open in route view'),entry('duplicate','copy','Duplicate',{hint:mod('D')}),
       entry('route-eye','hide','Hide route')],

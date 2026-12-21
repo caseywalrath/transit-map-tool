@@ -3,7 +3,7 @@ import {transfersAt,showConnections} from './connections.ts'
 import {Plane,Hospital,GraduationCap,Landmark,Trees,Trophy,Ship,SquareParking,ShoppingBag,Hotel,BookOpen,Star,MapPin} from 'lucide'
 import {lineColor,themeFor,fonts,mix,dashArray,modeStyle,fillOf,type Landmark as SymbolName,type MapTheme as Theme} from './styles.ts'
 import {normal,laneOffset,pointKey,type Band} from './corridors.ts'
-import {runsOn,type Lettering,type Note,type Stop,type XY,type Project,type Settings,type Route,pt,plus,minus,mean,scale,length,unit,textColor,clamp,anchorFor,zoneFill} from './model.ts'
+import {runsOn,type Lettering,type Note,type Stop,type XY,type Project,type Settings,type Route,pt,plus,minus,mean,scale,length,unit,textColor,clamp,anchorFor,zoneFill,drawOrder} from './model.ts'
 import {type Drawing,badgeWidth,rounded,coord,world,ARROW_HEAD} from './geometry.ts'
 import {placeSegmentLabels} from './segmentLabels.ts'
 import {placeBadges,endBadges,type BadgeView,type Rect} from './badges.ts'
@@ -319,7 +319,10 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
     }
     for(const n of p.notes)if(!n.on)texts+=drawNote(n,theme)
   }
-  if(show('transit'))for(const leg of d.legs){
+  // Lines are drawn in stacking order so a route brought to front covers the others where they cross; connecting routes go last.
+  const rank=new Map(drawOrder(p.routes).map((r,i)=>[r.id,i]))
+  const stacked=d.legs.map((leg,i)=>({leg,i})).sort((a,b)=>+!!a.leg.connecting-+!!b.leg.connecting||(rank.get(a.leg.r.id)??0)-(rank.get(b.leg.r.id)??0)||a.i-b.i).map(o=>o.leg)
+  if(show('transit'))for(const leg of stacked){
     const r=leg.r,color=colors.get(leg.id)!
     const selected=sel?.id===r.id&&!leg.connecting
     // Car spaces stop short of each station the route serves; interchanges keep a wider berth.

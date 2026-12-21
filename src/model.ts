@@ -19,7 +19,9 @@ export type Branch = {
 export type Route = {
   id:string, code:string, name:string, color:string, mode:string, days:string[], frequency:string,
   visible:boolean, stops:string[], hideCode?:boolean, skipped?:string[], customColor?:boolean,
-  autoCode?:boolean, loop?:boolean, ends?:{start?:Cap,end?:Cap}, pattern?:Pattern, branches?:Branch[]
+  autoCode?:boolean, loop?:boolean, ends?:{start?:Cap,end?:Cap}, pattern?:Pattern, branches?:Branch[],
+  // Where the route sits in the stack of drawn lines: higher layers cover lower ones where lines cross.
+  layer?:number
 }
 // A zone's fill strength in percent: five steps from the faint default up to a solid tint.
 export const zoneFills=[10,20,30,45,60]
@@ -308,6 +310,19 @@ export function dropEmptyBranches(p:Project,r:Route){
   }
   if(list.length)r.branches=list;else delete r.branches
 }
+// Routes in the order they're drawn: by layer, then by place in the list, so later ones cover earlier ones where lines cross.
+export function drawOrder(routes:Route[]){
+  return routes.map((r,i)=>({r,i})).sort((a,b)=>(a.r.layer||0)-(b.r.layer||0)||a.i-b.i).map(o=>o.r)
+}
+// Brings a route in front of every other route, or sends it behind them, without changing the list's order.
+// Layers are then renumbered in steps of one, keeping the routes that were never moved at 0.
+export function restack(p:Project,r:Route,to:'front'|'back'){
+  const others=p.routes.filter(k=>k!==r).map(k=>k.layer||0)
+  if(!others.length)return
+  r.layer=to==='front'?Math.max(...others)+1:Math.min(...others)-1
+  const levels=[...new Set(p.routes.map(k=>k.layer||0))].sort((a,b)=>a-b),base=Math.max(0,levels.indexOf(0))
+  for(const k of p.routes){const n=levels.indexOf(k.layer||0)-base;if(n)k.layer=n;else delete k.layer}
+}
 export function bounds(pts:XY[]){
   const xs=pts.map(p=>p.x),ys=pts.map(p=>p.y)
   const x=Math.min(...xs),y=Math.min(...ys)
@@ -352,7 +367,7 @@ export function isProject(v:Project):boolean{
     (v.transfers===undefined||Array.isArray(v.transfers)&&v.transfers.every(t=>Array.isArray(t)&&t.length===2&&t.every(i=>ids.has(i))))&&
     (v.stamp===undefined||v.stamp==='draft'||v.stamp==='approved')&&
     (v.laneSwaps===undefined||Array.isArray(v.laneSwaps)&&v.laneSwaps.every(str))&&
-    v.routes.every(r=>r.loop===undefined||typeof r.loop==='boolean')&&
+    v.routes.every(r=>(r.loop===undefined||typeof r.loop==='boolean')&&(r.layer===undefined||Number.isInteger(r.layer)&&Math.abs(r.layer)<=10000))&&
     v.routes.every(r=>validEnds(r.ends)&&(r.pattern===undefined||patterns.includes(r.pattern))&&validBranches(r,ids))&&
     v.notes.every(n=>(n.italic===undefined||typeof n.italic==='boolean')&&(n.on===undefined||validAnchor(v,n.on)))&&
     (v.routeViews===undefined||validViews(v,ids))&&

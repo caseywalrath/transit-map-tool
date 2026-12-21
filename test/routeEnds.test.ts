@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {blank,pt,newRoute,stopAt,isProject,type Project} from '../src/model.ts'
+import {blank,pt,newRoute,stopAt,isProject,drawOrder,restack,type Project} from '../src/model.ts'
 import {trimStops,trimTo,moveEnd,beside,shared,type EndRef} from '../src/routeEnds.ts'
 
 // Routes as lists of stop names; a stop with the same name is shared.
@@ -89,4 +89,25 @@ test('a stop that leaves a route stops being skipped by it, and its Route view f
   assert.equal(r.skipped,undefined)
   assert.equal(p.routeViews[r.id].hiddenStops,undefined)
   assert.ok(has(p,id('C')))
+})
+
+test('bring to front and send to back restack routes without reordering the list',()=>{
+  const p=blank('T')
+  const [a,b,c]=[0,1,2].map(n=>{const r=newRoute(n);r.name='R'+n;p.routes.push(r);return r})
+  assert.deepEqual(drawOrder(p.routes),[a,b,c])
+  restack(p,a,'front')
+  assert.deepEqual(drawOrder(p.routes),[b,c,a])
+  assert.deepEqual(p.routes,[a,b,c])
+  assert.equal(a.layer,1);assert.equal(b.layer,undefined)
+  restack(p,c,'back')
+  assert.deepEqual(drawOrder(p.routes),[c,b,a])
+  restack(p,a,'back')
+  assert.deepEqual(drawOrder(p.routes),[a,c,b])
+  // Layers stay compact: repeated moves don't grow them.
+  for(let i=0;i<20;i++){restack(p,b,'front');restack(p,c,'front')}
+  assert.ok(p.routes.every(r=>Math.abs(r.layer||0)<=2))
+  assert.deepEqual(drawOrder(p.routes),[a,b,c])
+  assert.ok(isProject(p))
+  b.layer=1.5;assert.ok(!isProject(p))
+  b.layer=1e6;assert.ok(!isProject(p))
 })

@@ -41,3 +41,38 @@ test('dragging a route’s end handle back along it trims the route, and End her
   await expect.poll(()=>routeStops(page)).toBe(2)
   expect(errors).toEqual([])
 })
+
+test('Bring to front and Send to back change which crossing route is drawn on top',async({page})=>{
+  const errors=watchErrors(page)
+  await openApp(page)
+  await newProject(page)
+  await chooseDrawRoute(page,false)
+  await clickCanvas(page,[[.3,.5],[.66,.5]])
+  await finishDrawing(page)
+  await page.keyboard.press('Escape')
+  await chooseDrawRoute(page,false)
+  await clickCanvas(page,[[.54,.3],[.54,.7]])
+  await finishDrawing(page)
+  await page.keyboard.press('Escape')
+  const order=()=>page.locator('#canvas g[data-kind="route"]').evaluateAll(gs=>gs.map(g=>g.getAttribute('data-id')))
+  await expect.poll(async()=>(await order()).length).toBe(2)
+  const [first,second]=await order()
+  const menu=async(fx:number,fy:number,label:string)=>{
+    const q=await at(page,fx,fy)
+    await page.mouse.click(q.x,q.y,{button:'right'})
+    return page.locator('#menu .item',{hasText:label})
+  }
+  await expect(await menu(.4,.5,'Send to back')).toBeDisabled()
+  await (await menu(.4,.5,'Bring to front')).click()
+  await expect.poll(order).toEqual([second,first])
+  await expect(await menu(.4,.5,'Bring to front')).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await (await menu(.54,.62,'Bring to front')).click()
+  await expect.poll(order).toEqual([first,second])
+  // The route list keeps its order.
+  await expect.poll(()=>page.evaluate(()=>{
+    const all=Object.keys(localStorage).filter(k=>k.startsWith('transit-map-v1:')).map(k=>JSON.parse(localStorage.getItem(k)!))
+    return all.find(x=>x?.routes?.length===2)?.routes.map((r:{id:string})=>r.id)
+  })).toEqual([first,second])
+  expect(errors).toEqual([])
+})

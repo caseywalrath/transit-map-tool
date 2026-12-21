@@ -1,7 +1,7 @@
 // Context menus on the map: what lies under the pointer, opening the menu by pointer, long press or
 // keyboard, and carrying out its actions.
 import {canEdit,minimum} from './features.ts'
-import {pt,mean,clamp,toggleCap,setBadgeSpot,type XY} from './model.ts'
+import {pt,mean,clamp,toggleCap,setBadgeSpot,restack,type XY} from './model.ts'
 import {contextMenu,resolve,type Draft,type MenuTarget} from './contextMenu.ts'
 import {svg,menu,toast,mac} from './dom.ts'
 import {place,flyTo,zoomBy} from './camera.ts'
@@ -186,6 +186,7 @@ export function contextAction(act:string,el:HTMLElement,keyboard:boolean){
     }
     case 'ctx-cap':if(r){checkpoint();toggleCap(r,el.dataset.end as 'start'|'end');refresh(id);changed()}break
     case 'ctx-straighten':if(r)runStraighten(r);break
+    case 'ctx-stack':if(r){checkpoint();restack(p,r,el.dataset.to==='back'?'back':'front');refresh(id);changed()}break
     case 'ctx-swap':if(r&&el.dataset.with)toggleSwap(r.id,el.dataset.with);break
     case 'ctx-legend-reset':if(p.legend){checkpoint();Object.assign(p.legend,legendHome());changed()}break
     case 'ctx-badges':

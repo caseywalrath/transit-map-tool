@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Bring to front and Send to back in a route's menu choose which line is drawn on top where routes cross, without reordering the route list. Saved as an optional `layer` on each route; older projects open unchanged.
 - Route view badges can be dragged to a new place, and hidden from their menu (Hide badge), with Delete, or from the new Route badge switch in the Route section, which also brings them back. Reset position in the menu returns a badge to its usual place. Saved as an optional `badges` map in each route's `routeViews` setup; older projects open unchanged.
 - GTFS import draws each route's patterns as a main line with branches, instead of keeping only its most common pattern. Branches get their own frequency and days, and frequencies come from the timetable when the feed has no frequencies.txt. A new Arrange patterns step can send a route's patterns to separate routes. Station names drop a trailing NB, SB, EB or WB, and nearby stops named W 112th Ave and 112th Ave, or 104th Ave and 104th Ave BRT, merge into one station. The saved project shape is unchanged.
 
