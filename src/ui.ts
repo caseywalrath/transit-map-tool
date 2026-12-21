@@ -116,7 +116,7 @@ export function side(p:Project,v:Settings,selected:string){
   <div class="scroll">${single?route:net}</div>
   <div class="foot">
   ${!single?`<button class="footrow" data-act="basemap">${icon('layers',19)}Layers${p.street.on?`<span class="styleName">Street map</span>`:''}${icon('right',16)}</button>`:''}
-  <button class="footrow" data-act="styles">${icon('styles',19)}Map options<span class="styleName">${themeFor(p).name}</span>${icon('right',16)}</button>
+  <button class="footrow" data-act="styles">${icon('styles',19)}Map options${icon('right',16)}</button>
   </div>`
 }
 export const field=(title:string,name:string,value:string,max=60,attr='')=>`<label>${title}<input name="${name}" value="${esc(value)}" ${name==='frequency'?'':'required'} maxlength="${max}" autocomplete="off" ${attr}></label>`

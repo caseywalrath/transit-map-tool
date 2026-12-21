@@ -500,6 +500,7 @@ p{font-size:var(--fs-lg);line-height:1.55;color:var(--ink-3);margin:var(--sp-10)
 .customize summary:focus-visible,.mode-nav:focus-visible{outline:none;box-shadow:var(--shadow-focus)}
 .customize summary>svg,.mode-nav>svg{flex:none;color:var(--muted)}
 .customize summary>svg:last-child,.mode-nav>svg:last-child{margin-left:auto;transition:transform var(--dur-fast)}
+.customize summary>.styleName+svg:last-child,.mode-nav>.styleName+svg:last-child{margin-left:0}
 .customize[open] summary>svg:last-child{transform:rotate(90deg)}
 /* An open section sits on a faint tint, indented to the row's text. */
 .customize[open]{background:var(--wash);border-radius:var(--r-md);margin:0 calc(-1*var(--sp-8)) var(--sp-6);padding:0 var(--sp-8) var(--sp-12) calc(var(--sp-8) + 26px)}
