@@ -19,6 +19,39 @@ async function openRouteView(page:Page,phone:boolean){
 test.describe('desktop',()=>{
   test.beforeEach(({},info)=>{test.skip(isPhone(info),'Pointer and context menu flows')})
 
+  test('a Route view badge drags to a new place, hides from its menu and comes back from the switch',async({page})=>{
+    const errors=watchErrors(page)
+    await openApp(page);await settled(page)
+    await openRouteView(page,false)
+    await page.waitForTimeout(900)
+    const badge=page.locator('#canvas .endBadge').first()
+    const id=(await routeNamed(page,'Crosstown')).id
+    const box=(await badge.boundingBox())!,x=box.x+box.width/2,y=box.y+box.height/2
+    await page.mouse.move(x,y);await page.mouse.down()
+    for(let k=1;k<=8;k++)await page.mouse.move(x+k*3,y-k*8)
+    await page.mouse.up()
+    const spot=()=>storedProject(page).then(s=>s?.project.routeViews?.[id]?.badges?.[id])
+    await expect.poll(async()=>(await spot())?.along!==undefined).toBe(true)
+    const after=(await badge.boundingBox())!
+    expect(after.y).toBeLessThan(box.y-40)
+    // Its menu puts it back, then hides it.
+    await page.mouse.click(after.x+after.width/2,after.y+after.height/2,{button:'right'})
+    await page.locator('#menu .item',{hasText:'Reset position'}).click()
+    await expect.poll(spot).toBeUndefined()
+    const back=(await badge.boundingBox())!
+    expect(Math.abs(back.y-box.y)).toBeLessThan(2)
+    await page.mouse.click(back.x+back.width/2,back.y+back.height/2,{button:'right'})
+    await page.locator('#menu .item',{hasText:'Hide badge'}).click()
+    await expect.poll(async()=>(await spot())?.hidden).toBe(true)
+    await expect(page.locator('#canvas .endBadge')).toHaveCount(0)
+    const toggle=page.locator('#sidebar [data-act="view-badges"]')
+    await expect(toggle).toHaveAttribute('aria-checked','false')
+    await toggle.click()
+    await expect(page.locator('#canvas .endBadge')).toHaveCount(1)
+    await expect.poll(spot).toBeUndefined()
+    expect(errors).toEqual([])
+  })
+
   test('a route end gets an arrow from the line’s context menu',async({page})=>{
     const errors=watchErrors(page)
     await openApp(page);await settled(page)

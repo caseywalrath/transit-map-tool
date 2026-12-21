@@ -284,9 +284,12 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
   const chips=d.single&&show('transit')&&showConnections(v)?connectionChips(p,v,d,theme):undefined
   if(chips){service+=chips.svg;taken.push(...chips.boxes)}
   for(const start of show('transit')?endBadges(p,v,d,taken):[]){
-    const {r,pos,from,size}=start,color=colors.get(r.id)!,run=d.runs.get(r.id)![0]
-    paths+=`<g class="endStub" stroke-linecap="round" stroke-linejoin="round" fill="none">${routeInk(theme,[from,pos],color,run.width,dashArray(d.styles.get(r.id)!.pattern,run.width),p.routes.indexOf(r))}</g>`
-    codes+=`<g class="routeBadge endBadge" pointer-events="none" transform="${at(pos)} scale(${size})">${routeBadge(theme,r,p,color,badgeWidth(r),26,15,theme.paper)}</g>`
+    const {r,pos,from,out,size,moved}=start,color=colors.get(r.id)!,run=d.runs.get(r.id)![0]
+    // A badge moved off the line's axis stands on its own, without the stub joining it to the line.
+    const across=Math.abs((pos.x-from.x)*out.y-(pos.y-from.y)*out.x),w=badgeWidth(r)
+    if(!moved||across<=4)paths+=`<g class="endStub" stroke-linecap="round" stroke-linejoin="round" fill="none">${routeInk(theme,[from,pos],color,run.width,dashArray(d.styles.get(r.id)!.pattern,run.width),p.routes.indexOf(r))}</g>`
+    const chosen=edit&&sel?.kind==='endBadge'&&sel.id===r.id
+    codes+=`<g class="routeBadge endBadge" ${edit?data('endBadge',r.id):'pointer-events="none"'} transform="${at(pos)} scale(${size})">${edit?`<rect x="${-w/2-6}" y="-19" width="${w+12}" height="38" rx="8" fill="transparent"${chosen?` stroke="${accent}" stroke-width="1.5" stroke-dasharray="4 3"`:''}/>`:''}${routeBadge(theme,r,p,color,w,26,15,theme.paper)}</g>`
   }
   // Labels on a stretch of line follow it into every view. One too long for its stretch is left out,
   // and outlined while editing.

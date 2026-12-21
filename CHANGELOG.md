@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Route view badges can be dragged to a new place, and hidden from their menu (Hide badge), with Delete, or from the new Route badge switch in the Route section, which also brings them back. Reset position in the menu returns a badge to its usual place. Saved as an optional `badges` map in each route's `routeViews` setup; older projects open unchanged.
 - GTFS import draws each route's patterns as a main line with branches, instead of keeping only its most common pattern. Branches get their own frequency and days, and frequencies come from the timetable when the feed has no frequencies.txt. A new Arrange patterns step can send a route's patterns to separate routes. Station names drop a trailing NB, SB, EB or WB, and nearby stops named W 112th Ave and 112th Ave, or 104th Ave and 104th Ave BRT, merge into one station. The saved project shape is unchanged.
 
 - A route can end in an arrow, for a line that carries on beyond the map: Arrow at start and Arrow at end in the route's menu, or Start and End in its settings. Saved as an optional `ends` on each route (`{start?, end?}`, each `'terminus'` or `'arrow'`).

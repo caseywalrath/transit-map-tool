@@ -18,6 +18,8 @@ export type MenuContext={single:boolean,tool:Tool,draft?:Draft,others:MenuTarget
   shape?:{kind:'stop'|'arrow'|'bend',name:string,turn:number,len:number,min:number,max:number,saved:boolean},
   // On a shaped diagram's line: whether a bend fits where the menu opened.
   addBend?:boolean,
+  // On a route's badge in Route view: whether it has been moved from its usual place.
+  badge?:{id:string,moved:boolean},
   // The branch under the pointer, on a route's line.
   branch?:{id:string}}
 
@@ -246,6 +248,9 @@ export function contextMenu(p:Project,d:Drawing,t:MenuTarget|undefined,c:MenuCon
       const detail={stop:'Stretch before this stop',bend:'Bend',arrow:'Arrow'}[s.kind]
       return title(mark(s.kind==='arrow'?'arrow':s.kind==='bend'?'bend':'stop'),s.name,detail)+sections(shape,viewItems())
     }
+    const owner=c.badge&&p.routes.find(k=>k.id===c.badge!.id)
+    if(owner&&c.badge)return title(routeBadge(p,owner),owner.name,'Badge in Route view')+
+      sections([entry('ctx-hide-badge','hide','Hide badge'),entry('ctx-reset-badge','reset','Reset position',{disabled:!c.badge.moved})],viewItems())
     const bend=c.addBend===undefined?[]:[entry('ctx-add-dbend','bend','Add bend',{disabled:!c.addBend})]
     return (r?title(routeBadge(p,r),r.name,'Route view'):'')+sections(bend,historyItems(c),viewItems(),[entry('network','branch','Back to network')])
   }

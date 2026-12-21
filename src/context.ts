@@ -1,7 +1,7 @@
 // Context menus on the map: what lies under the pointer, opening the menu by pointer, long press or
 // keyboard, and carrying out its actions.
 import {canEdit,minimum} from './features.ts'
-import {pt,mean,clamp,toggleCap,type XY} from './model.ts'
+import {pt,mean,clamp,toggleCap,setBadgeSpot,type XY} from './model.ts'
 import {contextMenu,resolve,type Draft,type MenuTarget} from './contextMenu.ts'
 import {svg,menu,toast,mac} from './dom.ts'
 import {place,flyTo,zoomBy} from './camera.ts'
@@ -53,7 +53,9 @@ export function openContext(t:Target|undefined,x:number,y:number,keyboard=false)
   const shaping=single()&&!draft?shapeTarget(d,v,t):undefined
   // On a shaped diagram's line, a bend can be added where the menu opened.
   const lineSpot=single()&&!draft&&!shaping&&t?.kind==='route'?bendAt(d,v,place({clientX:x,clientY:y})):undefined
-  if(!o&&!legendHit&&!shaping)t=undefined
+  // A route's badge in Route view can be hidden or put back in its usual place.
+  const badgeHit=single()&&!draft&&t?.kind==='endBadge'?p.routes.find(k=>k.id===t!.id):undefined
+  if(!o&&!legendHit&&!shaping&&!badgeHit)t=undefined
   // Select the item, as a click would, but keep the sidebar on the list until an action needs it.
   if(o&&t&&!editor?.submit&&!multi.has(o.obj.id)){
     if(editor?.id&&editor.id!==o!.obj.id)closeEditor()
@@ -61,12 +63,14 @@ export function openContext(t:Target|undefined,x:number,y:number,keyboard=false)
     render()
   }
   const others=keyboard||draft||single()||legendHit?[]:underPointer(x,y,o?.obj.id)
-  if(shaping&&t){setSel(t);render()}
+  if((shaping||badgeHit)&&t){setSel(t);render()}
+  const spot=badgeHit&&v.badges?.[badgeHit.id]
+  const badgeMenu=badgeHit&&{id:badgeHit.id,moved:spot?.along!==undefined||spot?.across!==undefined}
   const shape=shaping&&{kind:shaping.kind,name:shapeName(p,shaping),turn:shaping.turn,len:shaping.len,min:shaping.min,max:shaping.max,saved:shaping.saved}
   const seg=o?.type==='route'&&t?.kind==='route'?segmentAt(place({clientX:x,clientY:y}),o.obj.id):undefined
   const branch=seg?.branch&&{id:seg.branch.id}
   const history={undo:undo.length?describeChange(undo.at(-1)!,p)?.label??'last change':undefined,redo:redo.length?describeChange(p,redo.at(-1)!)?.label??'last change':undefined,mod:mac?'⌘':'Ctrl '}
-  const body=contextMenu(p,d,t,{single:single(),tool,draft,others,touch:touchInput,shape,branch,history,addBend:lineSpot?canBend(d,lineSpot):undefined})
+  const body=contextMenu(p,d,t,{single:single(),tool,draft,others,touch:touchInput,shape,branch,history,addBend:lineSpot?canBend(d,lineSpot):undefined,badge:badgeMenu||undefined})
   menu.className='ctx';menu.setAttribute('role','menu');menu.setAttribute('aria-label',o?'Item actions':'Map actions')
   menu.tabIndex=-1;menu.innerHTML=body
   setCtx({t,q:place({clientX:x,clientY:y}),x,y})
@@ -168,6 +172,8 @@ export function contextAction(act:string,el:HTMLElement,keyboard:boolean){
       if(id){setSel({kind:'dbend',id});changed()}
       break
     }
+    case 'ctx-hide-badge':if(c.t?.kind==='endBadge'){checkpoint();setBadgeSpot(p,v,c.t.id,{...v.badges?.[c.t.id],hidden:true});setSel(undefined);changed()}break
+    case 'ctx-reset-badge':if(c.t?.kind==='endBadge'){checkpoint();setBadgeSpot(p,v,c.t.id);changed(c.t.id)}break
     case 'ctx-remove-dbend':if(c.t?.kind==='dbend')dropDiagramBend(c.t.id);break
     case 'ctx-shape':case 'ctx-straighten-here':{
       const s=shapeTarget(d,v,c.t)

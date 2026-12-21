@@ -3,7 +3,8 @@
 import {branchOrder} from './branches.ts'
 import {presets,canEdit,type Feature} from './features.ts'
 import {poke} from './vehicles.ts'
-import {pt,scale,plus,minus,mean,length,clamp,anchorFor,type Note,type XY,type Inset} from './model.ts'
+import {pt,scale,plus,minus,mean,length,clamp,anchorFor,setBadgeSpot,type Note,type XY,type Inset} from './model.ts'
+import {endBadges,spotFor} from './badges.ts'
 import {snap} from './geometry.ts'
 import {dragAlong} from './segmentLabels.ts'
 import {shapeTarget,shapeAt,setShape,describe,nudge,bendAt,canBend,addBend,type ShapeTarget} from './shaping.ts'
@@ -222,9 +223,15 @@ export function installInput(){
     // Dragging a selected route's end handle moves the end; a click still extends from it.
     const endHandle=tool==='pointer'&&e.button===0&&!space&&!single()&&!editor?.submit&&target?.kind==='extend'&&canEdit(p,'transit')
     const end=endHandle&&route(target.id)?endRef(route(target.id)!,target.i):undefined
-    const pan=!marquee&&!shaping&&!end&&(e.button===1||space||single()||unselectedBend||tool==='pointer'&&(!original||!!editor?.submit)||tool==='line'&&!last)
+    // In Route view a route's badge drags to a new place; a finger needs it selected first.
+    const badgeEl=single()&&e.button===0&&!space&&target?.kind==='endBadge'&&(e.pointerType==='mouse'||target.id===sel?.id)?
+      svg.querySelector<SVGGElement>(`.endBadge[data-id="${CSS.escape(target.id)}"]`):undefined
+    const placed=badgeEl?endBadges(p,v,d).find(b=>b.r.id===target!.id):undefined
+    const shown=badgeEl?.getAttribute('transform')?.match(/translate\(([-\d.e]+),([-\d.e]+)\)/)
+    const badge=placed&&shown?{pos:pt(Number(shown[1]),Number(shown[2])),from:placed.from,out:placed.out}:undefined
+    const pan=!marquee&&!shaping&&!end&&!badge&&(e.button===1||space||single()||unselectedBend||tool==='pointer'&&(!original||!!editor?.submit)||tool==='line'&&!last)
     const start=last?pt(last.x,last.y):original
-    setDrag({inset,source:!!frame&&frame.hasAttribute('data-source'),start:place(e),client,center:camera.center,moving:false,pan,target,original:start&&pt(start.x,start.y),marquee,group,shaping,end})
+    setDrag({inset,source:!!frame&&frame.hasAttribute('data-source'),start:place(e),client,center:camera.center,moving:false,pan,target,original:start&&pt(start.x,start.y),marquee,group,shaping,end,badge})
     // Press and hold stands in for a right-click on touch screens.
     if(e.pointerType!=='mouse')setPressTimer(window.setTimeout(()=>{
       if(!drag||drag.moving||fingers.size!==1)return
@@ -254,8 +261,8 @@ export function installInput(){
     let t=drag.target
     clearTimeout(pressTimer)
     if(!drag.moving){
-      if(drag.group||drag.shaping)checkpoint()
-      if(drag.shaping)setSel(t)
+      if(drag.group||drag.shaping||drag.badge)checkpoint()
+      if(drag.shaping||drag.badge)setSel(t)
       else if(drag.group){/* checkpointed above */}
       else if(!drag.pan&&tool==='pointer'&&t&&drag.original){
         if(editor?.id&&editor.id!==t.id)closeEditor()
@@ -290,6 +297,7 @@ export function installInput(){
     }
     if(drag.end){$('draft').innerHTML=endPreview(drag.end,endCandidate(drag.end,q));svg.dataset.tool='drag';return}
     if(drag.shaping){shapeDrag(drag.shaping,t!,q);return}
+    if(drag.badge&&t){setBadgeSpot(p,v,t.id,spotFor(drag.badge,plus(drag.badge.pos,minus(q,drag.start))));draw(t.id);return}
     if(drag.pan){
       camera.center=minus(drag.center,scale(delta,1/camera.scale));moved();svg.dataset.tool='drag'
       const now=performance.now()
@@ -357,6 +365,7 @@ export function installInput(){
     if(prev.end&&prev.moving){$('draft').innerHTML='';applyEnd(prev.end,endCandidate(prev.end,place(e)));return}
     if(prev.moving&&prev.pan){candidate=undefined;return}
     if(prev.shaping){lastTurn='';if(prev.moving){changed(t?.id);return}}
+    if(prev.badge&&prev.moving){changed(t?.id);return}
     if(prev.moving&&(tool==='pointer'||tool==='bend'||tool==='line')){
       // A bend let go on another route's bend joins it in a junction.
       const moved=t?.kind==='stop'?stop(t.id):undefined
@@ -536,6 +545,7 @@ export function installInput(){
       else if(sel&&terrain(sel.id)&&corner>=0)dropVertex(terrain(sel.id)!) 
       else if(sel&&!single()){closeMenu();remove(sel.id)}
       else if(sel?.kind==='dbend'&&single()){closeMenu();dropDiagramBend(sel.id)}
+      else if(sel?.kind==='endBadge'&&single()){closeMenu();checkpoint();setBadgeSpot(p,v,sel.id,{...v.badges?.[sel.id],hidden:true});setSel(undefined);changed()}
       return
     }
     // Arrow keys shape the diagram at the selected stop or arrow, as its menu does.

@@ -150,6 +150,14 @@ export function installActions(){
         viewChange({flipped:!v.flipped},true)
         navigatorPanel.querySelector<HTMLButtonElement>('[data-act="flip-direction"]')?.focus({preventScroll:true})
         break
+      // The switch shows every badge in this Route view, or hides them all; moved badges keep their place.
+      case 'view-badges':{
+        const ids=[v.routeId,...(v.routeIds||[])],hide=ids.some(k=>!v.badges?.[k]?.hidden),badges={...v.badges}
+        for(const k of ids){const {hidden:_,...rest}=badges[k]||{};badges[k]=hide?{...rest,hidden:true}:rest;if(!Object.keys(badges[k]).length)delete badges[k]}
+        viewChange({badges})
+        navigatorPanel.querySelector<HTMLButtonElement>('[data-act="view-badges"]')?.focus({preventScroll:true})
+        break
+      }
       case 'connections':viewChange({connections:!showConnections(v)},true);break
       case 'drop-view-route':viewChange({routes:(v.routeIds||[]).filter(k=>k!==id)},true);break
       case 'all-chips':viewChange({arrows:undefined});break
