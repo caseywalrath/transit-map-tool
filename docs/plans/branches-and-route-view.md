@@ -28,9 +28,8 @@ The phases are ordered so each ships something usable on its own. Phases 1 to 3 
 | 2 | Line style per route | `Route.pattern` | `geometry.ts`, `styles.ts`, `editors.ts`, `multiSelect.ts` |
 | 3 | Segment labels | `Note.on`, `Note.italic` | new `segmentLabels.ts`, `render.ts`, `input.ts`, `contextMenu.ts`, `editors.ts` |
 | 4 | Branches (network view) | `Route.branches` | new `branches.ts`, then every module that reads `r.stops` |
-| 5 | Combined Route view | none (session) | `geometry.ts`, `panels.ts`, `badges.ts`, `connections.ts`, `render.ts` |
-| 6 | Connecting-route stubs | none (session) | `geometry.ts`, `connections.ts`, `render.ts`, `panels.ts` |
-| 7 | Saved Route view setups (needs a decision) | `Project.routeViews` | `model.ts`, `panels.ts`, `projects.ts` |
+| 5 | Combined Route view, saved per route | `Project.routeViews` | `model.ts`, `geometry.ts`, `panels.ts`, `badges.ts`, `connections.ts`, `render.ts` |
+| 6 | Connecting-route stubs | `routeViews[id].stubs` | `geometry.ts`, `connections.ts`, `render.ts`, `panels.ts` |
 | Later | GTFS branches | none | `gtfs.ts` |
 
 ---
@@ -268,7 +267,26 @@ About 200 references to `r.stops` or `path(r)`. Each needs one of three changes:
 
 ### Data
 
-None saved yet. `Settings.routeIds?: string[]` holds the extra routes. `routeId` stays the primary route.
+Route view setups are saved with the project, one per primary route (decided):
+
+```ts
+Project.routeViews?: Record<string /* primary route id */, {
+  routes?: string[],        // extra routes in the diagram
+  stubs?: string[],         // phase 6
+  layout?: Settings['layout'],
+  flipped?: boolean,
+  hiddenStops?: string[],
+  connections?: boolean
+}>
+```
+
+- Opening a route in Route view restores its saved setup. Without one, it uses today's defaults.
+- `Settings` keeps the live copy (`routeId`, plus a new `routeIds`). Each change writes through to `p.routeViews[routeId]` as an undo step, with labels such as "Added BRT South to Route view".
+- Choosing a different route from the picker now opens that route's own setup. This replaces today's rule that the layout carries over. A route with no setup inherits the current layout, so moving between routes still feels the same.
+- Hidden stops move from the session into the setup. That replaces today's reset when another route is chosen.
+- **Upkeep:** deleting a route removes its setup and removes it from every other setup's `routes` and `stubs`. Deleting a stop removes it from `hiddenStops`. Removing the last stop of a route used only as an extra drops it from `routes`.
+- Validation: route and stop ids exist, `layout` is one of the three values, and the primary id isn't repeated in `routes`.
+- `CHANGELOG.md`: Route view remembers each route's layout, direction, hidden stops, combined routes and stubs.
 
 ### Tests
 
@@ -300,7 +318,7 @@ None saved yet. `Settings.routeIds?: string[]` holds the extra routes. `routeId`
 
 ### Data
 
-`Settings.stubs?: string[]`, for the session only.
+Saved in the route's setup as `stubs` (see phase 5).
 
 ### Tests
 
@@ -311,36 +329,19 @@ None saved yet. `Settings.routeIds?: string[]` holds the extra routes. `routeId`
 
 ---
 
-## Phase 7: Saved Route view setups
-
-**Decision needed.** Route view settings are session-only today. Once users can combine routes and pick stubs, a finished diagram is real work that should be saved.
-
-**Proposal:**
-
-```ts
-Project.routeViews?: Record<string /* primary route id */, {
-  routes?: string[],
-  stubs?: string[],
-  layout?: Settings['layout'],
-  flipped?: boolean,
-  hiddenStops?: string[]
-}>
-```
-
-- The saved setup is restored when that route is opened in Route view.
-- Deleting a route removes it from every saved setup.
-- Phases 5 and 6 can ship without this.
-
 ## Later: GTFS branches
 
 The importer currently keeps each route's most common stop sequence and drops other patterns. Once branches exist, a pattern that leaves the main sequence and doesn't come back, with enough trips, can be imported as a branch with its own frequency and days.
 
+## Decided
+
+- Route view setups are saved with the project (phase 5).
+
 ## Open decisions
 
-1. Save Route view setups (phase 7): yes or no.
-2. Arrow at a stop: whether the line runs past the stop (proposed) or the user must end the route on a bend.
-3. Branches on loop routes: disabled in phase 4 (proposed).
-4. Merging routes that have branches: refused in phase 4 (proposed). Later it could merge one route in as a branch of the other.
+1. Arrow at a stop: whether the line runs past the stop (proposed) or the user must end the route on a bend.
+2. Branches on loop routes: disabled in phase 4 (proposed).
+3. Merging routes that have branches: refused in phase 4 (proposed). Later it could merge one route in as a branch of the other.
 
 ## Every phase
 
