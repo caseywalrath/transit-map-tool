@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Moderne vehicle mockups</title>
+<style>
+body{margin:0;background:#081226;color:#f3e6c4;font:15px/1.45 Georgia,serif;padding:28px}
+h1{font-weight:400;letter-spacing:.12em;text-transform:uppercase;color:#d4af37;font-size:22px;margin:0 0 4px}
+p.lead{margin:0 0 24px;opacity:.75;max-width:760px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:20px}
+.card{background:#0d1a33;border:1px solid #2a3a5c;border-radius:10px;overflow:hidden}
+.card svg{display:block;width:100%;height:auto}
+.card div{padding:12px 16px 16px}
+.card h2{margin:0 0 4px;font-size:16px;font-weight:400;color:#d4af37;letter-spacing:.06em}
+.card p{margin:0;font-size:13.5px;opacity:.8}
+.tag{font-size:11px;letter-spacing:.1em;text-transform:uppercase;opacity:.55}
+</style></head><body>
+<h1>Moderne · vehicle ideas</h1>
+<p class="lead">Each card runs the same track on Moderne's navy paper with a gilt-cased line. The first card is the current vehicle, for comparison. Bigger previews (×2.4 map scale) so the detail is easy to read; on the map they'd be about 40% of this size.</p>
+<div class="grid" id="grid"></div>
+<svg width="0" height="0" style="position:absolute"><defs>
+  <radialGradient id="beam" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(10 0) scale(34 14)">
+    <stop offset="0" stop-color="#fff3c4" stop-opacity=".55"/><stop offset="1" stop-color="#fff3c4" stop-opacity="0"/></radialGradient>
+  <radialGradient id="glow"><stop offset="0" stop-color="#ffe9a8" stop-opacity=".9"/><stop offset=".4" stop-color="#d4af37" stop-opacity=".35"/><stop offset="1" stop-color="#d4af37" stop-opacity="0"/></radialGradient>
+  <linearGradient id="trail" x1="1" x2="0"><stop offset="0" stop-color="#d4af37" stop-opacity=".9"/><stop offset="1" stop-color="#d4af37" stop-opacity="0"/></linearGradient>
+</defs></svg>
+<script>
+const P='M30 150 L150 150 Q190 150 215 120 L265 60 Q290 30 330 30 L470 30'
+const gold='#d4af37',paper='#0d1a33',cream='#f3e6c4',line='#2e86c1'
+const track=`<path d="${P}" fill="none" stroke="${gold}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><path d="${P}" fill="none" stroke="${paper}" stroke-width="9.2" stroke-linecap="round"/><path d="${P}" fill="none" stroke="${line}" stroke-width="7" stroke-linecap="round"/>`
+const stops=[[90,150],[240,90],[400,30]].map(([x,y])=>`<rect x="${x-6}" y="${y-6}" width="12" height="12" transform="rotate(45 ${x} ${y})" fill="${paper}" stroke="${gold}" stroke-width="2.4"/>`).join('')
+const ride=(body,begin=0,dur=6)=>`<g><animateMotion dur="${dur}s" begin="${begin}s" repeatCount="indefinite" rotate="auto" path="${P}" keyPoints="0;1" keyTimes="0;1" calcMode="spline" keySplines=".45 0 .55 1"/>${body}</g>`
+const S=2.4,sc=b=>`<g transform="scale(${S})">${b}</g>`
+
+const mocks=[
+ {t:'Current · gold bullet',tag:'today',d:'A rounded gold body with a curved nose and a stub chimney. At map size the nose and rounded body read as a projectile, and the chimney vanishes.',
+  v:ride(sc(`<g fill="${gold}" stroke="${paper}" stroke-width=".6"><rect x="-8" y="-3.6" width="12" height="7.2" rx="1.6"/><path d="M4 -3.6Q9.5 -3 9.5 0Q9.5 3 4 3.6Z"/><rect x="-6" y="-6.6" width="2.6" height="3.2"/><rect x="-2" y="-2" width="3" height="2" fill="${paper}"/></g>`))},
+ {t:'A · Streamliner with speed lines',tag:'closest to today',d:'A long, flat-fronted Deco streamliner seen from above: a squared-off cab with a chevron grille, three horizontal gold bands running the length of the body, and three speed lines trailing behind. Rectangular and banded, so it reads as a locomotive rather than a round-nosed projectile.',
+  v:ride(sc(`<g stroke-linecap="round"><path d="M-22 -2.4H-13M-24 0H-13M-22 2.4H-13" stroke="${gold}" stroke-width=".7" opacity=".6"/></g>
+   <rect x="-12" y="-4" width="20" height="8" rx="1" fill="#16294d" stroke="${gold}" stroke-width=".9"/>
+   <path d="M-11 -1.8H5M-11 0H5M-11 1.8H5" stroke="${gold}" stroke-width=".45"/>
+   <path d="M8 -4L11.5 -2.4V2.4L8 4Z" fill="${gold}"/><path d="M8.8 -1.6L10.6 0L8.8 1.6" fill="none" stroke="${paper}" stroke-width=".6"/>
+   <circle cx="11" cy="0" r=".8" fill="#fff3c4"/>`))},
+ {t:'B · Night train with lit windows',tag:'most charming',d:'A locomotive and two sleeper coaches, each car placed along the track separately so the train bends round curves. Windows glow warm yellow against the navy. On the map: three short cars, about 3 line widths each.',
+  v:[2,1,0].map(i=>ride(sc(i===0?
+   `<rect x="-6.5" y="-3.4" width="11" height="6.8" rx="1" fill="#16294d" stroke="${gold}" stroke-width=".8"/><path d="M4.5 -3.4L7.5 -2V2L4.5 3.4Z" fill="${gold}"/><circle cx="7" r=".7" fill="#fff3c4"/><path d="M-5 0H3" stroke="${gold}" stroke-width=".5"/>`:
+   `<rect x="-6.5" y="-3.2" width="12" height="6.4" rx="1" fill="#16294d" stroke="${gold}" stroke-width=".8"/>${[-4.4,-1.6,1.2,4].map(x=>`<rect x="${x-.8}" y="-1.6" width="1.6" height="3.2" rx=".3" fill="#ffd77a"/>`).join('')}`),-i*0.23)).join('')},
+ {t:'C · Headlamp in the dark',tag:'most atmospheric',d:'No body at all: a bright lamp with a soft beam of light ahead and a gold trail fading behind. It suits the "midnight" in the original name and stays legible at any zoom. The beam could briefly light up the station diamonds it passes.',
+  v:ride(`<ellipse cx="34" rx="38" ry="14" fill="url(#beam)"/><rect x="-60" y="-2.6" width="60" height="5.2" rx="2.6" fill="url(#trail)"/><circle r="12" fill="url(#glow)"/><circle r="4.2" fill="#fff3c4" stroke="${gold}" stroke-width="1.4"/>`)},
+ {t:'D · Gilt sunburst medallion',tag:'most Deco',d:'A small stepped sunburst, the same motif as the style\'s title cartouche, that turns slowly as it rides. Pure ornament instead of a vehicle, matching the gilt frame and diamond stations.',
+  v:ride(sc(`<g><animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="4s" repeatCount="indefinite"/>${Array.from({length:12},(_,i)=>`<path transform="rotate(${i*30})" d="M0 -7.5L1.3 -3.2H-1.3Z" fill="${gold}"/>`).join('')}</g><circle r="3.6" fill="${paper}" stroke="${gold}" stroke-width="1"/><circle r="1.6" fill="${gold}"/>`))},
+ {t:'E · Streamliner + headlamp (A + C)',tag:'recommended',d:'The banded streamliner from A, carrying the beam from C instead of speed lines. Reads as a train up close and as a moving light from a distance; the existing steam puffs could become faint drifting sparks in the beam.',
+  v:ride(`<ellipse cx="58" rx="40" ry="13" fill="url(#beam)"/>`+sc(`
+   <rect x="-12" y="-4" width="20" height="8" rx="1" fill="#16294d" stroke="${gold}" stroke-width=".9"/>
+   <path d="M-11 -1.8H5M-11 0H5M-11 1.8H5" stroke="${gold}" stroke-width=".45"/>
+   <path d="M8 -4L11.5 -2.4V2.4L8 4Z" fill="${gold}"/><circle cx="11" cy="0" r="1.1" fill="#fff3c4"/>`))},
+]
+document.getElementById('grid').innerHTML=mocks.map(m=>`<section class="card"><svg viewBox="0 0 500 180">${track}${stops}${m.v}</svg><div><span class="tag">${m.tag}</span><h2>${m.t}</h2><p>${m.d}</p></div></section>`).join('')
+</script></body></html>
