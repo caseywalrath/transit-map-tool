@@ -680,6 +680,12 @@ p.caption{font-size:var(--fs-sm);font-weight:var(--fw-semibold);margin:0 0 var(-
 .feedList{max-height:45vh;overflow:auto}
 .feedList label{display:flex;gap:var(--sp-8);align-items:center;padding:var(--sp-6)}
 .feedList label[hidden]{display:none}
+.patternList fieldset{border:0;margin:0 0 var(--sp-12);padding:0}
+.patternList legend{font-weight:var(--fw-semibold);padding:0 var(--sp-6)}
+.patternList label{justify-content:space-between}
+.patternList label span{display:flex;flex-direction:column;min-width:0}
+.patternList small{color:var(--muted);font-size:var(--fs-sm)}
+.patternList select{flex:none;max-width:50%}
 
 .dayFilter{margin:0 0 var(--sp-10)}
 .days input:indeterminate+span{color:var(--violet);background:var(--soft);border-color:var(--violet);box-shadow:var(--ring-mixed)}

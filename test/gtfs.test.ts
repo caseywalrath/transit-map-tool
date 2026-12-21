@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {zipSync,strToU8} from 'fflate'
 import {isProject,pt} from '../src/model.ts'
 import {simplifyRing} from '../src/geometry.ts'
-import {readFeed,stopKey,mergeStops,foldDirection,representative} from '../src/gtfs.ts'
+import {branching} from './fixtures/branching.ts'
+import {readFeed,feedProject,stopKey,mergeStops,routeTree,patternRows,headway,stationName,importNotes} from '../src/gtfs.ts'
 
 const zip=(files:Record<string,string>)=>new File([zipSync(Object.fromEntries(Object.entries(files).map(([k,v])=>[k,strToU8(v)]))) as Uint8Array<ArrayBuffer>],'flex.zip')
 // A Flex-only feed: stop_times name a location_id area and no stop_id, like demand-response exports.
@@ -59,23 +60,65 @@ test('mergeStops joins same-name pairs, near neighbors and parent stations',()=>
   assert.deepEqual([g.get('t1'),g.get('t2')],['t','t'])
   assert.equal(g.get('x1'),g.get('x2'))
 })
-test('foldDirection adds short runs the other direction serves, not detours',()=>{
-  const pos:Record<string,number>={A:0,B:1,X:1.5,C:2,D:3,P:10,Q:11,E:4}
+test('routeTree lays patterns onto one line, extending it and branching off',()=>{
+  const dist=()=>1
+  // South: W…L. North: U…W, then on to E, which leaves the line at H.
+  const tree=routeTree([
+    {dir:'0',seq:['W','M','H','J','L'],trips:20},
+    {dir:'0',seq:['U','V','W','M','H','E'],trips:10},
+    {dir:'0',seq:['G','V','W','M','H','E'],trips:10},
+    {dir:'1',seq:['L','J','H','M','W'],trips:20}
+  ],dist)
+  assert.deepEqual(tree.stops,['U','V','W','M','H','J','L'])
+  assert.deepEqual(tree.branches.map(b=>[b.parent,b.from,b.stops]),[['','H',['E']],['','V',['G']]])
+  assert.deepEqual(tree.shaping,[0,1,2])
+  assert.equal(tree.partial,0)
+})
+test('routeTree folds short one-way runs and leaves out detours that rejoin',()=>{
+  const pos:Record<string,number>={A:0,B:1,X:1.5,C:2,D:3,E:4,P:10,Q:11,R:12}
   const dist=(a:string,b:string)=>Math.abs(pos[a]-pos[b])
   // X is served inbound only, between B and C.
-  assert.deepEqual(foldDirection(['A','B','C','D'],['D','C','X','B','A'],dist),['A','B','X','C','D'])
-  // A gap of one main stop: X goes where the line stays shortest.
-  pos.Y=2.2
-  assert.deepEqual(foldDirection(['A','B','C','D'],['D','Y','B','A'],dist),['A','B','C','Y','D'])
-  // A long one-way couplet stays out.
-  assert.deepEqual(foldDirection(['A','B','C','D','E'],['E','P','Q','P2','A'],dist),['A','B','C','D','E'])
+  assert.deepEqual(routeTree([{dir:'0',seq:['A','B','C','D'],trips:3},{dir:'1',seq:['D','C','X','B','A'],trips:3}],dist).stops,['A','B','X','C','D'])
+  // A long detour can't be a tree: it stays out and is counted.
+  const t=routeTree([{dir:'0',seq:['A','B','C','D','E'],trips:3},{dir:'1',seq:['E','P','Q','R','A'],trips:3}],dist)
+  assert.deepEqual(t.stops,['A','B','C','D','E'])
+  assert.equal(t.partial,1)
+  // Rare patterns don't shape the map, and without direction_id nothing is reversed.
+  assert.deepEqual(routeTree([{dir:'',seq:['A','B'],trips:30},{dir:'',seq:['B','A','Z'],trips:2}],dist).stops,['A','B'])
+  assert.deepEqual(routeTree([{dir:'',seq:['A','B'],trips:3},{dir:'',seq:['B','A','Z'],trips:2}],dist).stops,['Z','A','B'])
+  // A one-way run next to a branch's start goes into the branch.
+  const b=routeTree([{dir:'0',seq:['A','B','C'],trips:9},{dir:'0',seq:['W','B','C'],trips:9},{dir:'1',seq:['C','B','P','W'],trips:9}],dist)
+  assert.deepEqual(b.branches.map(k=>[k.from,k.stops]),[['B',['P','W']]])
 })
-test('representative picks the busiest pattern and folds the other direction',()=>{
-  const dist=()=>1
-  assert.deepEqual(representative([
-    {dir:'0',seq:['A','B','C'],trips:3},{dir:'0',seq:['A','B'],trips:1},{dir:'1',seq:['C','X','B','A'],trips:2}
-  ],dist),['A','B','X','C'])
-  assert.deepEqual(representative([{dir:'',seq:['A','B'],trips:1},{dir:'',seq:['B','A','Z'],trips:2}],dist),['B','A','Z'])
+test('patternRows pairs directions and folds short turns into the row they overlap',()=>{
+  const rows=patternRows([
+    {dir:'0',seq:['W','M','H','J','L'],trips:20},
+    {dir:'0',seq:['U','V','W','M','H','E'],trips:10},
+    {dir:'1',seq:['L','J','H','M','W'],trips:20},
+    {dir:'1',seq:['E','H','M','W','V','U'],trips:10},
+    {dir:'0',seq:['W','M','H'],trips:4}
+  ],()=>1)
+  assert.deepEqual(rows,[[0,2,4],[1,3]])
+})
+test('headway is the median daytime gap on the busiest service',()=>{
+  const at=(service:string,...hours:number[])=>hours.map(h=>({service,t:h*3600}))
+  assert.equal(headway([...at('WK',5,6,6.25,6.5,6.75,7,8,21),...at('SA',9,10)]),'15')
+  assert.equal(headway(at('WK',7,8)),'')
+  assert.equal(headway([{service:'WK',t:-1},{service:'WK',t:-1}]),'')
+})
+test('stationName drops the travel direction',()=>{
+  assert.equal(stationName('70th Ave SB'),'70th Ave')
+  assert.equal(stationName('Academy & Palmer Park (NB)'),'Academy & Palmer Park')
+  assert.equal(stationName('Clear Creek-Federal Station Northbound'),'Clear Creek-Federal Station')
+  assert.equal(stationName('SB'),'SB')
+  assert.equal(stationName('Westbury'),'Westbury')
+})
+test('mergeStops joins a stop named more fully close by, and ignores compass letters',()=>{
+  assert.equal(stopKey('W 112th Ave & Federal Blvd NB'),stopKey('112th Ave & Federal Blvd SB'))
+  const at=(id:string,name:string,dy:number)=>({id,name,lat:39.88+dy/111320,lon:-105.02})
+  const g=mergeStops([at('a','Federal Blvd & W 104th Ave SB',0),at('b','Federal Blvd/W 104th Ave BRT NB',45),at('c','Federal Blvd & 104th Ave BRT',300)])
+  assert.equal(g.get('a'),g.get('b'))
+  assert.equal(g.get('c'),'c')
 })
 test('MMT-style feed: opposite-side stops merge into shared stations',async()=>{
   const feed={
@@ -107,4 +150,29 @@ test('route selection filters trips and Flex areas before enforcing route limits
   })
   assert.deepEqual(result.zones.map(z=>z.name),['Metro Mobility'])
   await assert.rejects(readFeed(file,async()=>undefined),{name:'AbortError'})
+})
+
+test('patterns that leave the main line import as branches with their own headways',async()=>{
+  const p=await readFeed(zip(branching()))
+  assert.equal(p.routes.length,1)
+  const [r]=p.routes,name=(id:string)=>p.stops.find(s=>s.id===id)!.name
+  assert.deepEqual(r.stops.map(name),['US 36 Station','112th Ave & Newland St','112th Ave & Federal Blvd','Westminster Station','Clear Creek Station','Hampden Ave','Littleton Station'])
+  assert.deepEqual(r.branches!.map(b=>[name(b.from),b.stops.map(name),b.frequency]),[
+    ['Hampden Ave',['Englewood Ave'],'15'],['112th Ave & Federal Blvd',['Zuni St','Wagon Road'],'30']])
+  assert.equal(r.frequency,'7')                                // gaps of 7 and 8 minutes where every pattern runs
+  assert.equal(importNotes.get(p)?.partial,0)
+  assert.ok(isProject(p))
+})
+test('the second import step can send patterns to separate routes',async()=>{
+  let seen:string[]=[]
+  const p=await readFeed(zip(branching()),async rows=>new Set(rows.map(r=>r.route_id)),async choices=>{
+    seen=choices[0].rows.map(r=>r.label)
+    return new Map([['F',[0,1,1]]])
+  })
+  assert.deepEqual(seen,['Westminster Station – Littleton Station','US 36 Station – Englewood Ave','Wagon Road – Englewood Ave'])
+  assert.deepEqual(p.routes.map(r=>[r.name,r.code,r.stops.length,r.branches?.length??0,r.frequency]),[['Federal BRT','FBRT',4,0,'15'],['Federal BRT 2','FBRT2',7,1,'15']])
+  assert.ok(isProject(p))
+  // Without the second step, or with a single route, nothing is split.
+  const whole=feedProject(new Uint8Array(await zip(branching()).arrayBuffer()),'x')
+  assert.equal(whole.routes.length,1)
 })

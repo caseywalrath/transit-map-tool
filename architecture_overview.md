@@ -65,7 +65,7 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `src/compress.ts` | Space compression: radial falloff, density bands, shortened bridge runs, closing empty grid rows and columns, and nearest-stop carrying |
 | `src/insets.ts` | Inset frame resizing and pointer-centered zoom |
 | `src/pipeline.ts` | The Simplify network steps in order, with each step's result cached, plus presets and preview statistics |
-| `src/gtfs.ts` | GTFS and GTFS-Flex ZIP import: stop merging, trip patterns and service areas |
+| `src/gtfs.ts` | GTFS and GTFS-Flex ZIP import: stop merging and station names, laying trip patterns onto a route tree (main line and branches), pattern rows for splitting a route, timetable headways and service areas |
 | `build.mjs` | esbuild browser bundle, licenses and standalone HTML generation |
 | `serve.mjs` | Optional local server for the separate files |
 | `test/geometry.test.ts` | Layout, transfer, validation, route badge and geometry tests |
@@ -73,7 +73,7 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `test/simplify.test.ts` | Stop scoring, detail levels and shape point thinning tests |
 | `test/schematic.test.ts` | Straightening, grid layout, segment checks, scaling and warping tests |
 | `test/compress.test.ts` | Compression methods, nearest-stop search and the cached Simplify pipeline |
-| `test/gtfs.test.ts` | GTFS import, stop merging, trip pattern and Flex zone tests |
+| `test/gtfs.test.ts` | GTFS import, stop merging, route trees and branches, pattern rows and splitting, headways and Flex zone tests |
 | `test/connections.test.ts` | Route view connections and their chips, project validation for insets and badges, inset resizing and zoom, source handles and filters, and microtransit schedules |
 | `test/tools.test.ts` | Editing tools: the 45° lock, straightening, loops, lane swaps and transfer validation |
 | `test/whimsy.test.ts` | Names for new stops and routes, color-name changes, failure messages and vehicle pacing |

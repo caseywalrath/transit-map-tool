@@ -1,6 +1,6 @@
 # Plan: end caps, line styles, segment labels, branches and combined Route view
 
-Status: implemented (all seven phases). Mockups: [segment labels](../mockups/segment-labels.html) and [branches, end caps and the combined Route view](../mockups/branches-route-view.html), which includes turning stretches and arrows by dragging in Route view.
+Status: implemented (all eight phases). Mockups: [segment labels](../mockups/segment-labels.html) and [branches, end caps and the combined Route view](../mockups/branches-route-view.html), which includes turning stretches and arrows by dragging in Route view.
 
 ## Goal
 
@@ -31,7 +31,7 @@ The phases are ordered so each ships something usable on its own. Phases 1 to 3 
 | 5 | Combined Route view, saved per route | `Project.routeViews` | `model.ts`, `geometry.ts`, `panels.ts`, `badges.ts`, `connections.ts`, `render.ts` |
 | 6 | Connecting-route arrows | `routeViews[id].arrows` | `geometry.ts`, `connections.ts`, `render.ts`, `panels.ts` |
 | 7 | Shaping horizontal and vertical diagrams | `routeViews[id].shape`, `.arrowShapes` | `geometry.ts`, `input.ts`, `render.ts`, `panels.ts`, `contextMenu.ts` |
-| Later | GTFS branches | none | `gtfs.ts` |
+| 8 | GTFS branches | none | `gtfs.ts`, `projects.ts` |
 
 ---
 
@@ -488,9 +488,9 @@ Every phase follows these. What each phase adds:
   - Two-finger pan during Route view shaping.
 - Each phase checks that its new controls fit a 360 px sheet without scrolling sideways.
 
-## Later: GTFS branches
+## Phase 8: GTFS branches
 
-The importer currently keeps each route's most common stop sequence and drops other patterns. Once branches exist, a pattern that leaves the main sequence and doesn't come back, with enough trips, can be imported as a branch with its own frequency and days.
+Implemented. The importer lays each route's patterns onto a tree: a pattern that leaves the main line and doesn't come back, with at least a tenth of the busiest pattern's trips, becomes a branch with its own frequency and days, worked out from the timetable when the feed has no frequencies.txt. A second import step lets a person send a route's patterns to separate routes. See `docs/behavior/prototype-scope.md` and `docs/behavior/map-detail-imports.md`.
 
 ## Decided
 

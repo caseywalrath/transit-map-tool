@@ -4,7 +4,7 @@ import {uid,isProject,type Project} from './model.ts'
 import {esc} from './render.ts'
 import {icon,item,field} from './ui.ts'
 import {delay} from './whimsy.ts'
-import {readFeed} from './gtfs.ts'
+import {readFeed,importNotes,type RouteChoice,type Arrangement} from './gtfs.ts'
 import {$,dialog,input,inspector,toast,val,drawn} from './dom.ts'
 import {hushed} from './sheet.ts'
 import {editor,prefix,activeKey,persistent,p,shape,pending,deferredPoints,defaultView,v,tool,active,zoneDraft,batching,multi,undo,redo,saveTimer,obj,terrain,
@@ -104,6 +104,25 @@ export function openList(){
   }catch{toast(delay('browser storage is out of service.'))}
   modal('Open project','<div class="projectList">'+projects.map(q=>item('load','folder',q.name,`data-id="${q.id}"`)).join('')+'<hr>'+item('import','upload','Open a project file')+'</div>','',()=>{})
 }
+// The second GTFS step, shown only for routes whose patterns could be drawn as more than one route: each
+// row of patterns goes to the route itself, drawn with branches, or to a separate route.
+function arrangeRoutes(choices:RouteChoice[]){
+  return new Promise<Arrangement|undefined>(resolve=>{
+    const name=(c:RouteChoice)=>c.route.route_long_name||c.route.route_short_name||c.route.route_id
+    const trips=(n:number)=>n.toLocaleString('en-US')+(n===1?' trip':' trips')
+    modal('Arrange patterns',`<p class="hint">These routes run several patterns. Keep them on the main route to draw it with branches, or send some to Route 2 and on, which import as separate routes named after it.</p>
+      <div class="feedList patternList">${choices.map((c,ci)=>`<fieldset><legend>${esc(name(c))}</legend>${c.rows.map((r,k)=>`<label><span>${esc(r.label)}<small>${trips(r.trips)}</small></span>
+        <select name="row-${ci}-${k}" aria-label="${esc('Route for '+r.label)}">${c.rows.map((_,n)=>`<option value="${n}">${n?'Route '+(n+1):'Main route'}</option>`).join('')}</select></label>`).join('')}</fieldset>`).join('')}</div>`,
+    'Import',fd=>resolve(new Map(choices.map((c,ci)=>[c.route.route_id,c.rows.map((_,k)=>Number(fd.get(`row-${ci}-${k}`))||0)]))))
+    dialog.addEventListener('close',()=>resolve(undefined),{once:true})
+  })
+}
+const plural=(n:number,one:string,many=one+'s')=>n+' '+(n===1?one:many)
+function importSummary(q:Project){
+  const branches=q.routes.reduce((t,r)=>t+(r.branches?.length||0),0),partial=importNotes.get(q)?.partial||0
+  const parts=[q.routes.length?plural(q.routes.length,'route')+(branches?' with '+plural(branches,'branch','branches'):''):'',q.zones.length?plural(q.zones.length,'Flex zone'):''].filter(Boolean)
+  return 'Imported '+parts.join(' and ')+(partial?' · '+plural(partial,'pattern')+' partly left out':'')
+}
 export function filePrompt(gtfs:boolean){
   input.value='';input.accept=gtfs?'.zip':'.json'
   input.onchange=async()=>{
@@ -129,14 +148,14 @@ export function filePrompt(gtfs:boolean){
           $('clearRoutes').onclick=()=>{for(const b of boxes)b.checked=false;update()}
           dialog.querySelector('form')!.onchange=update
           update()
-        }))
+        }),arrangeRoutes)
       }else{
         next=JSON.parse(await f.text())
         if(!isProject(next))throw Error()
         next.id=uid()
       }
       save();openProject(next)
-      toast(gtfs?'Imported '+[next.routes.length?next.routes.length+' routes · representative patterns':'',next.zones.length?next.zones.length+' Flex zone'+(next.zones.length>1?'s':''):''].filter(Boolean).join(' and '):'Project imported')
+      toast(gtfs?importSummary(next):'Project imported')
     }catch(e){if(e instanceof DOMException&&e.name==='AbortError')return;toast(delay(gtfs&&e instanceof Error?e.message:'that project file could not be opened.'))}
   }
   input.click()
