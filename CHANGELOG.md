@@ -45,6 +45,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- Simplify network: Even out empty gaps holds the compression center still and closes space in towards it, so a long line out one side no longer pulls the whole map towards the outskirts, and it measures busy areas against the busiest quarter of the map so long sparse lines no longer leave the core untouched. Longest run is now a percentage of the map's longer side. The panel drops its explanatory notes and step numbers.
 - The Add stop icon is a plain ring, without the center dot.
 - The Bend tool has a new icon: a straight line lifted into a corner, in place of the curve with handles, so it reads at toolbar size.
 - The Map style gallery no longer lists the style in use; the Map style row already names it.

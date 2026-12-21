@@ -9,7 +9,8 @@ import {network} from './simplify.ts'
 // factor, so points never pass each other: stop order along a line and the
 // order of parallel lines stay the same.
 
-const median=(a:number[])=>{if(!a.length)return 0;const s=[...a].sort((x,y)=>x-y);return s[Math.floor(s.length/2)]}
+const quantile=(a:number[],q:number)=>{if(!a.length)return 0;const s=[...a].sort((x,y)=>x-y);return s[Math.min(s.length-1,Math.floor(s.length*q))]}
+const median=(a:number[])=>quantile(a,.5)
 // Everything that is not a stop but sits on the map: zones, labels and basemap shapes.
 export function others(p:Project){
   const list:XY[]=[]
@@ -45,6 +46,13 @@ export function areaIndex(p:Project){
   if(st.length<2||!g)return 0
   const xs=st.map(s=>s.x),ys=st.map(s=>s.y)
   return (Math.max(...xs)-Math.min(...xs))*(Math.max(...ys)-Math.min(...ys))/(g*g)
+}
+// The longer side of the box around the stations.
+export function mapSpan(p:Project){
+  const st=stations(p)
+  if(st.length<2)return 0
+  const xs=st.map(s=>s.x),ys=st.map(s=>s.y)
+  return Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))
 }
 // The middle of the network weighted by trips, so the busiest stops pull it toward downtown.
 export function trafficCentre(p:Project){
@@ -154,13 +162,16 @@ export function erf(x:number){
 }
 
 // 2. Shrink empty bands. Along each axis, the scale at a point follows how many
-// stations are nearby along that axis: busy bands keep their size, empty ones
-// shrink towards `1−0.8×strength`. Working on x and y apart keeps horizontal
-// and vertical lines straight.
-export function bandCompress(p:Project,strength:number){
+// stations are nearby along that axis: bands as busy as the busiest quarter keep
+// their size, emptier ones shrink towards `1−0.8×strength`. Working on x and y
+// apart keeps horizontal and vertical lines straight. `anchor` (the traffic
+// centre by default) stays put and space closes in towards it from both sides,
+// so a long line out one side does not drag the core along.
+export function bandCompress(p:Project,strength:number,anchor?:XY){
   if(strength<=0)return
   const st=stations(p),edge=1-.8*strength,g=typicalGap(p)
   if(st.length<3)return
+  const fixed=anchor||trafficCentre(p)
   for(const ax of ['x','y'] as const){
     const v=st.map(s=>s[ax]),lo=Math.min(...v),hi=Math.max(...v),n=512
     if(hi-lo<1e-6)continue
@@ -169,7 +180,8 @@ export function bandCompress(p:Project,strength:number){
       const c=(x-lo)/h
       for(let i=Math.max(0,Math.floor(c-3*bw));i<=Math.min(n,Math.ceil(c+3*bw));i++)d[i]+=Math.exp(-((i-c)**2)/(2*bw*bw))
     }
-    const ref=median([...d].filter(x=>x>1e-3))||1,cum=new Float64Array(n+1)
+    // The busy reference is the upper quartile of the occupied bands, so long sparse lines do not lower it.
+    const ref=quantile([...d].filter(x=>x>1e-3),.75)||1,cum=new Float64Array(n+1)
     for(let i=1;i<=n;i++)cum[i]=cum[i-1]+h*(edge+(1-edge)*Math.min(1,(d[i]+d[i-1])/2/ref))
     const map=(x:number)=>{
       if(x<=lo)return lo+(x-lo)*edge
@@ -177,7 +189,8 @@ export function bandCompress(p:Project,strength:number){
       const c=(x-lo)/h,i=Math.min(n-1,Math.floor(c))
       return lo+cum[i]+(cum[i+1]-cum[i])*(c-i)
     }
-    for(const q of everything(p))q[ax]=map(q[ax])
+    const shift=fixed[ax]-map(fixed[ax])
+    for(const q of everything(p))q[ax]=map(q[ax])+shift
   }
 }
 

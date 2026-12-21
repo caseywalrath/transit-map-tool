@@ -1,6 +1,6 @@
 // The Simplify network panel: its form, the preview on the map, the compression center handle,
 // hold-to-compare and Apply.
-import {SimplifyRun,presets as simplifyPresets,presetOf,runsOff,type SimplifySettings,type RunStats,type Lines} from './pipeline.ts'
+import {SimplifyRun,presets as simplifyPresets,presetOf,runsOff,runsMin,type SimplifySettings,type RunStats,type Lines} from './pipeline.ts'
 import {slider} from './baseUI.ts'
 import {type Project,type XY} from './model.ts'
 import {coord} from './geometry.ts'
@@ -50,25 +50,21 @@ export function simplifyPanel(){
 function simplifyBody(s:SimplifySettings){
   const choices=(name:string,list:[string,string][])=>`<div class="segmented" role="radiogroup" aria-label="${name==='preset'?'Start from':'Lines'}">${list.map(([value,label])=>
     `<label><input type="radio" name="${name}" value="${value}">${label}</label>`).join('')}</div>`
-  const head=(n:number,title:string,id:string)=>`<div class="stepHead"><span>${n}</span><h3>${title}</h3><em id="${id}"></em></div>`
+  const head=(title:string,id:string)=>`<div class="stepHead"><h3>${title}</h3><em id="${id}"></em></div>`
   return `<p class="caption">Start from</p>${choices('preset',[['geographic','Geographic'],['tidy','Tidy'],['diagram','Diagram'],['poster','Poster']])}
-    <hr>${head(1,'Stops','simplifyStops')}
+    <hr>${head('Stops','simplifyStops')}
     ${slider('Stop detail','detail',s.detail)}
     <label class="checkline"><input type="checkbox" name="thin">Remove shape points that barely change the line</label>
-    <hr>${head(2,'Compress space','simplifyArea')}
+    <hr>${head('Compress space','simplifyArea')}
     ${slider('Compress outskirts','outskirts',s.outskirts)}
     ${slider('Core size','core',s.core)}
-    <p class="hint">The core keeps its size and space shrinks further out. Drag ◎ on the map to move the center.</p>
     <button type="button" class="link" data-act="simplify-centre">${icon('locate',15)}Center on the busiest stops</button>
     ${slider('Even out empty gaps','gaps',s.gaps)}
-    <p class="hint">Shrinks empty bands between corridors and keeps horizontal and vertical lines straight.</p>
-    ${slider('Longest run','runs',s.runs,runsOff,2,'×')}
-    <p class="hint">Shortens runs out to outlying places to this many typical stop gaps. Runs inside loops stay.</p>
-    <hr>${head(3,'Lines','simplifyLines')}
+    ${slider('Longest run','runs',s.runs,runsOff,runsMin)}
+    <hr>${head('Lines','simplifyLines')}
     ${choices('lines',[['geo','Geographic'],['straight','45° lines'],['grid','Grid']])}
     <label class="checkline"><input type="checkbox" name="close">Close empty rows and columns</label>
-    <p class="hint">45° lines keep each stop near its place; Grid routes every line through a coarse grid for a diagram look. Compressed or straightened maps turn the street map off, as it no longer lines up.</p>
-    <button type="button" class="button outline compare" data-compare>${icon('eye',16)}Hold to compare with the original</button>`
+    <button type="button" class="button outline compare" data-compare>${icon('eye',16)}Hold to compare with original</button>`
 }
 function readSimplify(state:Simplifying){
   const s=state.settings,field=(name:string)=>inspector.querySelector<HTMLInputElement>(`[name="${name}"]`)!
@@ -87,7 +83,7 @@ function syncSimplify(state:Simplifying){
   for(const k of sliderKeys){
     const input=inspector.querySelector<HTMLInputElement>(`[name="${k}"]`)!
     input.value=String(s[k])
-    input.parentElement!.querySelector('output')!.textContent=k==='runs'?(s.runs>=runsOff?'Off':s.runs+'×'):s[k]+'%'
+    input.parentElement!.querySelector('output')!.textContent=k==='runs'&&s.runs>=runsOff?'Off':s[k]+'%'
   }
   inspector.querySelector<HTMLInputElement>('[name="thin"]')!.checked=s.thin
   const close=inspector.querySelector<HTMLInputElement>('[name="close"]')!
