@@ -1,4 +1,4 @@
-import {corridors,pointKey,type Segment,type Run} from './corridors.ts'
+import {corridors,pointKey,snapNear,CORRIDOR,type Segment,type Run,type SnapPiece} from './corridors.ts'
 import {isLoop,allStops,visibleLegs,capOf} from './branches.ts'
 import {diagram,drawnArrows,bendsBetween} from './diagram.ts'
 import {lineColor,modeStyle,themeFor} from './styles.ts'
@@ -60,8 +60,11 @@ export function layout(p:Project,view:Settings){
   const project=(pos:XY)=>single?pt(pos.x*v.sx,pos.y*v.sy):pt(pos.x,pos.y)
   const dot=(a:XY,b:XY)=>a.x*b.x+a.y*b.y
   const visited=new Map<string,Set<string>>()
+  // Each stretch's drawn points, kept until near-meeting corners have snapped together.
+  const pieces:(SnapPiece&{leg:DrawnLeg,index:number})[]=[]
   for(const leg of legs){
     const r=leg.r,edges:Segment[]=[]
+    let prevBend=false
     const seen=visited.get(r.id)||new Set<string>()
     visited.set(r.id,seen)
     let prev:XY|undefined,prevId=''
@@ -96,20 +99,28 @@ export function layout(p:Project,view:Settings){
         // A shaped diagram's stretch runs through its bends.
         const corners=plan&&!tip?bendsBetween(plan,prevId,id).map(k=>plan.pos.get(k)!):[]
         const pts=[prev,...(straight||tip?corners:elbow(prev,s)),raw].map(project)
-        for(let j=1;j<pts.length;j++){
-          const a=pts[j-1],b=pts[j]
-          if(length(minus(a,b))<.01)continue
-          const axis=unit((a.x===b.x?a.y<b.y:a.x<b.x)?minus(b,a):minus(a,b))
-          const key=[axis.x,axis.y,axis.x*a.y-axis.y*a.x].map(n=>Math.round(n*10000)).join(':')
-          const peers=groups.get(key)||[]
-          const lo=Math.min(dot(a,axis),dot(b,axis)),hi=Math.max(dot(a,axis),dot(b,axis))
-          const seg={r,leg:leg.id,branch:leg.branch,index,a,b,axis,lo,hi,peers}
-          peers.push(seg);groups.set(key,peers);edges.push(seg)
-        }
+        // Stations and arrow tips stay put; bends and the corners between stops may snap.
+        pieces.push({leg,index,route:r.id,pts,fixed:pts.map((_,j)=>!!leg.arrow||!!leg.connecting||j===0&&!prevBend||j===pts.length-1&&!s.bend)})
       }
-      prev=raw;prevId=id
+      prev=raw;prevId=id;prevBend=!!s.bend
     })
     segments.set(leg.id,edges)
+  }
+  // On the network map, corners of different routes that nearly meet are drawn as one.
+  const snapped=straight||single?new Map<string,XY>():snapNear(pieces,CORRIDOR/2)
+  for(const [id,s] of stops)if(s.bend){const to=snapped.get(pointKey(s));if(to)stops.set(id,{...s,...to})}
+  for(const {leg,index,pts} of pieces){
+    const edges=segments.get(leg.id)!
+    for(let j=1;j<pts.length;j++){
+      const a=pts[j-1],b=pts[j]
+      if(length(minus(a,b))<.01)continue
+      const axis=unit((a.x===b.x?a.y<b.y:a.x<b.x)?minus(b,a):minus(a,b))
+      const key=[axis.x,axis.y,axis.x*a.y-axis.y*a.x].map(n=>Math.round(n*10000)).join(':')
+      const peers=groups.get(key)||[]
+      const lo=Math.min(dot(a,axis),dot(b,axis)),hi=Math.max(dot(a,axis),dot(b,axis))
+      const seg={r:leg.r,leg:leg.id,branch:leg.branch,index,a,b,axis,lo,hi,peers}
+      peers.push(seg);groups.set(key,peers);edges.push(seg)
+    }
   }
   const styles=new Map(legs.map(l=>{const m=modeStyle(p,l.r.mode);return [l.id,{...m,pattern:l.branch?.pattern??l.r.pattern??m.pattern}]}))
   const baseWidth=themeFor(p).width
