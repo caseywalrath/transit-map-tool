@@ -127,14 +127,14 @@ export function side(p:Project,v:Settings,selected:string,fallback=''){
   const connecting=showConnections(view)&&candidates.length?`<div class="connList">${candidates.map(k=>{const color=lineColor(p,k),arrow=arrowed.has(k.id);return `<div class="connRow">${badge({...k,color})}<span>${esc(k.name)}</span><div class="mini segmented" role="radiogroup" aria-label="Show ${esc(k.name)} as">
     <label class="${arrow?'':'on'}"><input type="radio" name="conn-${k.id}" value="chip" data-conn="${k.id}" ${arrow?'':'checked'}>Chip</label><label class="${arrow?'on':''}"><input type="radio" name="conn-${k.id}" value="arrow" data-conn="${k.id}" ${arrow?'checked':''}>Arrow</label></div></div>`}).join('')}
     <div class="quick">${item('all-chips','ring','All chips')}${item('all-arrows','arrow','All arrows')}</div></div>`:''
-  const shaped=!!view.shape&&Object.keys(view.shape).length||!!view.arrowShapes&&Object.keys(view.arrowShapes).length
   const route=r?`<div class="section single"><h2>Route</h2>${filter}<label class="pick">${badge(r)}<strong>${esc(r.name)}</strong>${icon('down')}<select aria-label="Choose route" id="pickRoute">${routes.map(k=>`<option value="${k.id}" ${k.id===r.id?'selected':''}>${esc(k.code)} · ${esc(k.name)}</option>`).join('')}</select></label>
   ${set.length>1?`<div class="viewRoutes">${set.slice(1).map(k=>`<span class="viewRoute">${badge({...k,color:lineColor(p,k)})}<span>${esc(k.name)}</span>${btn('drop-view-route','close','Remove '+k.name+' from Route view','tiny',`data-id="${k.id}"`)}</span>`).join('')}</div>`:''}
   ${others.length?`<label class="addRoute">${icon('add',16)}<span>Add route</span><select aria-label="Add a route to Route view" id="addRoute"><option value="" selected>Add route</option>${others.filter(k=>!set.includes(k)).map(k=>`<option value="${k.id}">${esc(k.code)} · ${esc(k.name)}</option>`).join('')}</select></label>`:''}
   ${fallback?`<p class="hint">${esc(fallback)}.</p>`:''}
   <div class="layout"><span class="fieldlabel" id="layoutLabel">Layout</span>${layoutPicker(view.layout,r.color)}
   ${(['sx','sy'] as const).map((axis,i)=>`<label>${i?'Height':'Width'}<output id="${axis}Out">${Math.round(v[axis]*100)}%</output></label><input type="range" min="20" max="200" step="5" value="${v[axis]*100}" id="${axis}">`).join('')}
-  <button data-act="reset-scale" class="link">${icon('reset',15)} Reset scale</button>${view.layout!=='drawn'&&shaped?` <button data-act="reset-shape" class="link">${icon('reset',15)} Reset shape</button>`:''}</div>
+  ${view.layout==='drawn'?`<button data-act="reset-distances" class="link">${icon('reset',15)} Reset distances</button>`:
+    `<button data-act="reset-menu" class="link" aria-haspopup="menu">${icon('reset',15)} Reset${icon('down',14)}</button>`}</div>
   ${view.layout==='drawn'?'':`<div class="setting">Flip direction${toggle('flip-direction','Flip direction',!!view.flipped)}</div>`}
   <div class="setting">Connecting routes${toggle('connections','Connecting routes',showConnections(view))}</div>
   ${showConnections(view)&&!transfers.size&&!candidates.length?'<p class="hint">No visible routes connect on this day.</p>':''}${connecting}</div>

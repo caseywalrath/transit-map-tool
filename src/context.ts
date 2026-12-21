@@ -3,18 +3,19 @@
 import {canEdit,minimum} from './features.ts'
 import {pt,mean,clamp,toggleCap,type XY} from './model.ts'
 import {contextMenu,resolve,type Draft,type MenuTarget} from './contextMenu.ts'
-import {svg,menu,toast} from './dom.ts'
+import {svg,menu,toast,mac} from './dom.ts'
 import {place,flyTo,zoomBy} from './camera.ts'
-import {checkpoint,changed} from './projects.ts'
+import {checkpoint,changed,historyChange} from './projects.ts'
 import {asSheet,hideTip} from './menus.ts'
 import {gridPoint,use,placeStop,insertBend,addStopOnRoute,segmentAt,touchInput} from './drawing.ts'
 import {startPicking} from './multiSelect.ts'
 import {editBranch,detachNote,addVertex,addZoneVertex,closeEditor,editNote,editable,owner,dropVertex,refresh,runStraighten,toggleSwap,reorder} from './editors.ts'
 import {legendHome} from './panels.ts'
-import {editor,p,v,shape,tool,multi,undo,camera,terrain,route,stop,chosenZone,single,type Target,setCorner,setTool,setSel,setCtx,setDrag,pending,d,sel,zoneDraft,nextBend,last,pressTimer} from './state.ts'
+import {editor,p,v,shape,tool,multi,undo,redo,camera,terrain,route,stop,chosenZone,single,type Target,setCorner,setTool,setSel,setCtx,setDrag,pending,d,sel,zoneDraft,nextBend,last,pressTimer} from './state.ts'
 import {render} from './hooks.ts'
 import {placeSegmentLabels} from './segmentLabels.ts'
-import {shapeTarget,shapeName,setShape,nudge,straightenFrom} from './shaping.ts'
+import {shapeTarget,shapeName,setShape,nudge,straightenFrom,bendAt,canBend,addBend,removeBend} from './shaping.ts'
+import {describeChange} from './changeLabel.ts'
 
 export function pickAt(target:Element):Target|undefined{
   const el=target.closest<SVGElement>('[data-kind],[data-hit]')
@@ -50,6 +51,8 @@ export function openContext(t:Target|undefined,x:number,y:number,keyboard=false)
   const legendHit=t?.kind==='legend'&&!single()&&!draft
   // In a shaped Route view a stop or an arrow has its own items.
   const shaping=single()&&!draft?shapeTarget(d,v,t):undefined
+  // On a shaped diagram's line, a bend can be added where the menu opened.
+  const lineSpot=single()&&!draft&&!shaping&&t?.kind==='route'?bendAt(d,v,place({clientX:x,clientY:y})):undefined
   if(!o&&!legendHit&&!shaping)t=undefined
   // Select the item, as a click would, but keep the sidebar on the list until an action needs it.
   if(o&&t&&!editor?.submit&&!multi.has(o.obj.id)){
@@ -59,10 +62,11 @@ export function openContext(t:Target|undefined,x:number,y:number,keyboard=false)
   }
   const others=keyboard||draft||single()||legendHit?[]:underPointer(x,y,o?.obj.id)
   if(shaping&&t){setSel(t);render()}
-  const shape=shaping&&{kind:shaping.kind,name:shapeName(p,shaping),turn:shaping.turn,len:shaping.len,limit:shaping.limit,saved:shaping.saved}
+  const shape=shaping&&{kind:shaping.kind,name:shapeName(p,shaping),turn:shaping.turn,len:shaping.len,min:shaping.min,max:shaping.max,saved:shaping.saved}
   const seg=o?.type==='route'&&t?.kind==='route'?segmentAt(place({clientX:x,clientY:y}),o.obj.id):undefined
   const branch=seg?.branch&&{id:seg.branch.id}
-  const body=contextMenu(p,d,t,{single:single(),tool,draft,others,touch:touchInput,shape,branch})
+  const history={undo:undo.length?describeChange(undo.at(-1)!,p)?.label??'last change':undefined,redo:redo.length?describeChange(p,redo.at(-1)!)?.label??'last change':undefined,mod:mac?'⌘':'Ctrl '}
+  const body=contextMenu(p,d,t,{single:single(),tool,draft,others,touch:touchInput,shape,branch,history,addBend:lineSpot?canBend(d,lineSpot):undefined})
   menu.className='ctx';menu.setAttribute('role','menu');menu.setAttribute('aria-label',o?'Item actions':'Map actions')
   menu.tabIndex=-1;menu.innerHTML=body
   setCtx({t,q:place({clientX:x,clientY:y}),x,y})
@@ -79,6 +83,12 @@ export function openContext(t:Target|undefined,x:number,y:number,keyboard=false)
 function screenPoint(q:XY){
   const r=svg.getBoundingClientRect()
   return pt(clamp(r.left+r.width/2+(q.x-camera.center.x)*camera.scale,r.left+8,r.right-8),clamp(r.top+r.height/2+(q.y-camera.center.y)*camera.scale,r.top+8,r.bottom-8))
+}
+// Removes a bend from a shaped diagram, as one undo step.
+export function dropDiagramBend(id:string){
+  checkpoint()
+  if(!removeBend(p,v,d,id)){undo.pop();return}
+  setSel(undefined);changed()
 }
 // Shift F10 or the Menu key opens the menu for the selection, or for the middle of the map.
 export function keyboardMenu(){
@@ -144,11 +154,21 @@ export function contextAction(act:string,el:HTMLElement,keyboard:boolean){
     case 'ctx-zoom-in':zoomBy(1.5,c.q);break
     case 'ctx-zoom-out':zoomBy(1/1.5,c.q);break
     case 'ctx-add-stop':addStopOnRoute(c.q,id);break
+    case 'ctx-undo':case 'ctx-redo':historyChange(act==='ctx-undo');break
     case 'ctx-branch':{const b=r?.branches?.find(k=>k.id===el.dataset.branch);if(r&&b)editBranch(r,b);break}
     case 'ctx-add-label':if(editable('labels'))addSegmentLabel(c.q,id);break
     case 'ctx-add-bend':
       if(editable('transit')&&insertBend(c.q,{kind:'route',id,i:0}))changed()
       break
+    case 'ctx-add-dbend':{
+      const spot=bendAt(d,v,c.q)
+      if(!spot||!canBend(d,spot))break
+      checkpoint()
+      const id=addBend(p,v,d,spot)
+      if(id){setSel({kind:'dbend',id});changed()}
+      break
+    }
+    case 'ctx-remove-dbend':if(c.t?.kind==='dbend')dropDiagramBend(c.t.id);break
     case 'ctx-shape':case 'ctx-straighten-here':{
       const s=shapeTarget(d,v,c.t)
       if(!s)break

@@ -1,6 +1,6 @@
 // Names one undo step for the phone's undo pill by comparing the project before and after it, so
 // every edit is labeled ("Moved Market St", "Deleted 3 items") without each one naming itself.
-import {type Project,type Branch,type XY,mean} from './model.ts'
+import {type Project,type Branch,type XY,type RouteView,mean} from './model.ts'
 
 type Item={kind:string,name:string,obj:Record<string,unknown>,at?:XY}
 function items(q:Project){
@@ -91,6 +91,12 @@ function viewChange(before:Project,after:Project){
       const at=stops.length+tips.length===1?(stops[0]||tips[0].split('@')[1]).split('-visit-')[0]:undefined
       const place=at&&after.stops.find(s=>s.id===at)?.name
       if(!b?.shape&&!b?.arrowShapes&&!place)return 'Reset the shape of '+r.name
+      // Several lengths changed with every turn kept: Reset distances.
+      const turns=(x?:RouteView)=>JSON.stringify([x?.shape,x?.arrowShapes].map(m=>Object.entries(m||{}).map(([k,t])=>[k,t.turn,t.bends?.map(q=>q.turn)])))
+      if(stops.length+tips.length>1&&turns(a)===turns(b))return 'Reset distances on '+r.name
+      // A bend added or removed in a diagram, while the stretch keeps a shape.
+      const bends=(x?:RouteView)=>x?.shape?.[stops[0]]?.bends?.length||0
+      if(place&&stops.length===1&&b?.shape?.[stops[0]]&&bends(a)!==bends(b))return (bends(b)>bends(a)?'Added a bend to ':'Removed a bend from ')+r.name+' toward '+place
       return place?'Turned '+r.name+' at '+place:'Shaped '+r.name
     }
     if(!same(a?.arrows,b?.arrows))return 'Changed arrows on '+r.name

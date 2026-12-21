@@ -354,6 +354,11 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
       codes+=`<g class="routeBadge" pointer-events="none" transform="${at(pos)} scale(${size})">${routeBadge(theme,r,p,colors.get(r.id)!,badgeWidth(r),26,15,theme.paper)}</g>`
     }
   }
+  // A shaped diagram's bends, as diamonds to drag; the selected one filled.
+  if(edit&&d.straight&&d.plan&&show('transit'))for(const ids of d.plan.bends.values())for(const id of ids){
+    const q=d.plan.pos.get(id)!,on=sel?.id===id
+    handles+=`<g ${data('dbend',id)} transform="${at(pt(q.x*d.view.sx,q.y*d.view.sy))}"><circle r="12" fill="transparent"/><rect x="-5.5" y="-5.5" width="11" height="11" rx="2" transform="rotate(45)" fill="${on?accent:'white'}" stroke="${accent}" stroke-width="2.5"/></g>`
+  }
   // A walking transfer joins two stations with a hollow bar, and each end
   // becomes an interchange marker.
   const linked=new Set<string>()

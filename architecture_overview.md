@@ -19,8 +19,8 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `src/colorPicker.ts` | Swatches, native color selection, RGB and hex input, and synchronization with the sidebar form |
 | `src/geometry.ts` | Grid, octilinear segments, laying out each route's legs (main line and branches) for the network and Route view, arrowheads at route ends, label placement and map projection |
 | `src/branches.ts` | A route as a tree: its legs, journeys, stops and edges, branch order and names, and end caps |
-| `src/diagram.ts` | Route view's horizontal and vertical diagrams: the spine, anchor and stretches walked out from it with saved turns, connecting-route lanes and arrows, and where labels and chips go |
-| `src/shaping.ts` | Shaping a horizontal or vertical Route view: turning and lengthening a stretch or an arrow by drag, menu or arrow keys, and Straighten here |
+| `src/diagram.ts` | Route view's horizontal and vertical diagrams: the spine, anchor and stretches walked out from it with saved turns and bends, connecting-route lanes and arrows, and where labels and chips go |
+| `src/shaping.ts` | Shaping a horizontal or vertical Route view: turning and lengthening a stretch, a bend or an arrow by drag, menu or arrow keys; adding and removing bends; and Straighten here |
 | `src/segmentLabels.ts` | Labels anchored to a stretch of route: the path through the route, the piece, orientation, side and fit, and dragging along the line |
 | `src/badges.ts` | Automatic route badge placement along the lines for the current view, and the start-of-line badge for each route in Route view |
 | `src/corridors.ts` | Collinear spans, shared lane ordering, variable line widths and transitions |
@@ -41,7 +41,7 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `src/hooks.ts` | Late-bound calls from a module into one above it (bound by `src/app.ts`), so modules import each other without cycles |
 | `src/inlineName.ts` | On a phone, the field over the map where a new label or landmark, or the selection from the peek bar's Rename, is named while the settings sheet stays down |
 | `src/sheet.ts` | The sidebar as a drawer and as the phone's bottom sheet: heights, dragging, swiping a panel back, the peek title and its Rename and Color shortcuts, and room for the on-screen keyboard |
-| `src/undoPill.ts` | On a phone, the pill above the peek bar that names the last change with Undo, and after an undo Redo |
+| `src/undoPill.ts` | The pill that names the last change with Undo, and after an undo Redo: above the peek bar on a phone, at the foot of the map elsewhere |
 | `src/changeLabel.ts` | Names an undo step by comparing the project before and after it ("Moved Market St", "Deleted 3 items") |
 | `src/quickColor.ts` | On a phone, the swatches the peek bar's Color shortcut opens over the map |
 | `src/camera.ts` | Screen and map coordinates, zooming, eased flights, flicks, fitting the map and the Fit button |

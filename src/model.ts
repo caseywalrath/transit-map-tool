@@ -43,8 +43,10 @@ export type Project = {
   routeViews?:Record<string,RouteView>
 }
 // A turn of one stretch in a horizontal or vertical Route view: 45° steps relative to the stretch before
-// it, and its length in grid steps.
-export type Turn = {turn:number, len:number}
+// it, and its length in grid steps. A stretch may also have bends: each a further piece, turned relative
+// to the piece before it.
+export type Turn = {turn:number, len:number, bends?:{turn:number,len:number}[]}
+export const maxBends=6
 // How Route view shows a route, saved with the project per route.
 export type RouteView = {
   routes?:string[], arrows?:string[], layout?:Settings['layout'], flipped?:boolean, hiddenStops?:string[],
@@ -369,13 +371,14 @@ function validAnchor(p:Project,on:Anchor){
   return !!r&&typeof on.from==='string'&&typeof on.to==='string'&&on.from!==on.to&&treeStops(r).includes(on.from)&&treeStops(r).includes(on.to)&&
     (on.t===undefined||Number.isFinite(on.t)&&on.t>=0&&on.t<=1)&&(on.side===undefined||on.side==='left'||on.side==='right')&&(on.mark===undefined||typeof on.mark==='boolean')
 }
-const validTurns=(m:unknown,min:number,max:number)=>m===undefined||!!m&&typeof m==='object'&&!Array.isArray(m)&&
-  Object.values(m as Record<string,Turn>).every(t=>!!t&&Number.isInteger(t.turn)&&t.turn>=min&&t.turn<=max&&Number.isInteger(t.len)&&t.len>=1&&t.len<=8)
+const validTurn=(t:Turn,min:number,max:number)=>!!t&&Number.isInteger(t.turn)&&t.turn>=min&&t.turn<=max&&Number.isInteger(t.len)&&t.len>=1&&t.len<=8
+const validTurns=(m:unknown,min:number,max:number,bends=false)=>m===undefined||!!m&&typeof m==='object'&&!Array.isArray(m)&&
+  Object.values(m as Record<string,Turn>).every(t=>validTurn(t,min,max)&&(t.bends===undefined||bends&&Array.isArray(t.bends)&&t.bends.length<=maxBends&&t.bends.every(b=>validTurn(b,-2,2))))
 function validViews(p:Project,ids:Set<string>){
   const routes=new Set(p.routes.map(r=>r.id))
   const list=(l:unknown,known:Set<string>)=>l===undefined||Array.isArray(l)&&l.every(i=>known.has(i))
   return !!p.routeViews&&typeof p.routeViews==='object'&&!Array.isArray(p.routeViews)&&Object.entries(p.routeViews).every(([id,s])=>
     routes.has(id)&&!!s&&typeof s==='object'&&list(s.routes,routes)&&!s.routes?.includes(id)&&list(s.arrows,routes)&&list(s.hiddenStops,ids)&&
     (s.layout===undefined||layouts.includes(s.layout))&&(s.flipped===undefined||typeof s.flipped==='boolean')&&(s.connections===undefined||typeof s.connections==='boolean')&&
-    validTurns(s.shape,-2,2)&&validTurns(s.arrowShapes,-3,3))
+    validTurns(s.shape,-3,3,true)&&validTurns(s.arrowShapes,-3,3))
 }

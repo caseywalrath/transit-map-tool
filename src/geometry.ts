@@ -1,6 +1,6 @@
 import {corridors,pointKey,type Segment,type Run} from './corridors.ts'
 import {isLoop,allStops,visibleLegs,capOf} from './branches.ts'
-import {diagram,drawnArrows} from './diagram.ts'
+import {diagram,drawnArrows,bendsBetween} from './diagram.ts'
 import {lineColor,modeStyle,themeFor} from './styles.ts'
 import {runsOn,serves,pt,plus,minus,scale,unit,length,clamp,anchorFor,viewSettings,type XY,type Route,type Branch,type Stop,type Project,type Settings,laneGaps} from './model.ts'
 export const coord=(p:XY)=>p.x+','+p.y
@@ -64,7 +64,7 @@ export function layout(p:Project,view:Settings){
     const r=leg.r,edges:Segment[]=[]
     const seen=visited.get(r.id)||new Set<string>()
     visited.set(r.id,seen)
-    let prev:XY|undefined
+    let prev:XY|undefined,prevId=''
     leg.stops.forEach((id,index)=>{
       const found=all.get(id)!
       // A stop hidden in Route view stays on the drawn line as a plain point.
@@ -93,7 +93,9 @@ export function layout(p:Project,view:Settings){
         service.get(id)!.add(leg.id)
       }
       if(prev){
-        const pts=[prev,...(straight||tip?[]:elbow(prev,s)),raw].map(project)
+        // A shaped diagram's stretch runs through its bends.
+        const corners=plan&&!tip?bendsBetween(plan,prevId,id).map(k=>plan.pos.get(k)!):[]
+        const pts=[prev,...(straight||tip?corners:elbow(prev,s)),raw].map(project)
         for(let j=1;j<pts.length;j++){
           const a=pts[j-1],b=pts[j]
           if(length(minus(a,b))<.01)continue
@@ -105,7 +107,7 @@ export function layout(p:Project,view:Settings){
           peers.push(seg);groups.set(key,peers);edges.push(seg)
         }
       }
-      prev=raw
+      prev=raw;prevId=id
     })
     segments.set(leg.id,edges)
   }

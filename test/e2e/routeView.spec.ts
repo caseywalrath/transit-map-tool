@@ -61,6 +61,7 @@ test.describe('desktop',()=>{
     await expect(title).toHaveText('Route settings')
     await page.mouse.click(s.x,s.y-45)
     await expect(title).toHaveText('Branch settings')
+    await expect(page.locator('#inspector .branchMap')).toHaveAttribute('aria-label','Leaves Crosstown at East Park')
     const [a,b]=[await stopAt(page,'Museum'),await stopAt(page,'Central')]
     await page.mouse.click(a.x+(b.x-a.x)*.25,a.y+(b.y-a.y)*.25)
     await expect(title).toHaveText('Route settings')
@@ -118,6 +119,59 @@ test.describe('desktop',()=>{
     await expect.poll(async()=>(await storedProject(page))!.project.routeViews?.[id]?.shape).toBeUndefined()
     await page.keyboard.press('Control+z')
     await expect.poll(async()=>(await storedProject(page))!.project.routeViews?.[id]?.shape?.[s.id]?.turn).toBe(-2)
+    expect(errors).toEqual([])
+  })
+
+  test('a double click adds a bend to a diagram; dragging it jogs the line; its menu removes it',async({page})=>{
+    const errors=watchErrors(page)
+    await openApp(page);await settled(page)
+    await openRouteView(page,false)
+    await page.locator('.layout .segmented label:has(input[value=horizontal])').click()
+    await page.waitForTimeout(900)
+    const [a,c]=[await stopAt(page,'Market St'),await stopAt(page,'Central')]
+    await page.mouse.dblclick((a.x+c.x)/2,(a.y+c.y)/2)
+    const handle=page.locator('#canvas [data-kind="dbend"]')
+    await expect(handle).toHaveCount(1)
+    const id=(await routeNamed(page,'Crosstown')).id
+    const bends=async()=>{const shape=(await storedProject(page))!.project.routeViews?.[id]?.shape||{};return Object.values(shape).flatMap((t:any)=>t.bends||[]) as {turn:number,len:number}[]}
+    await expect.poll(async()=>(await bends()).length).toBe(1)
+    const box=(await handle.boundingBox())!,h={x:box.x+box.width/2,y:box.y+box.height/2}
+    await page.mouse.move(h.x,h.y);await page.mouse.down()
+    for(let k=1;k<=8;k++)await page.mouse.move(h.x+k*2,h.y-k*7)
+    await page.mouse.up()
+    await expect.poll(async()=>(await bends())[0]?.turn).not.toBe(0)
+    const moved=(await handle.boundingBox())!
+    await page.mouse.click(moved.x+moved.width/2,moved.y+moved.height/2,{button:'right'})
+    await page.locator('#menu .item',{hasText:'Remove bend'}).click()
+    await expect(handle).toHaveCount(0)
+    await expect.poll(async()=>(await bends()).length).toBe(0)
+    expect(errors).toEqual([])
+  })
+
+  test('Reset distances keeps turns and the view; Reset shape clears them',async({page})=>{
+    const errors=watchErrors(page)
+    await openApp(page);await settled(page)
+    await openRouteView(page,false)
+    await page.locator('.layout .segmented label:has(input[value=vertical])').click()
+    await page.waitForTimeout(900)
+    const s=await stopAt(page,'Maple St')
+    await page.mouse.move(s.x,s.y);await page.mouse.down()
+    for(let k=1;k<=10;k++)await page.mouse.move(s.x+k*16,s.y-k*7)
+    await page.mouse.up()
+    const id=(await routeNamed(page,'Crosstown')).id
+    const turn=()=>storedProject(page).then(x=>x!.project.routeViews?.[id]?.shape?.[s.id])
+    await expect.poll(async()=>(await turn())?.len).toBeGreaterThan(2)
+    const saved=(await turn()).turn
+    await page.locator('#sx').fill('150')
+    await page.locator('[data-act="reset-menu"]').click()
+    await page.locator('#menu [data-act="reset-distances"]').click()
+    await expect.poll(async()=>(await turn())?.len).toBe(2)
+    expect((await turn()).turn).toBe(saved)
+    await expect(page.locator('#sxOut')).toHaveText('100%')
+    await page.locator('[data-act="reset-menu"]').click()
+    await expect(page.locator('#menu [data-act="reset-distances"]')).toBeDisabled()
+    await page.locator('#menu [data-act="reset-shape"]').click()
+    await expect.poll(async()=>await turn()).toBeUndefined()
     expect(errors).toEqual([])
   })
 

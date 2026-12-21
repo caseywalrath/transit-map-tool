@@ -1,12 +1,12 @@
-// On a phone, a pill just above the peek bar names the last change with Undo beside it, so the step
-// back is in thumb's reach the moment it is wanted, moves included. After an undo it names what was
+// A pill names the last change with Undo beside it, so the step back is in reach the moment it is
+// wanted, moves included: just above the peek bar on a phone, at the foot of the map elsewhere. After an undo it names what was
 // undone and offers Redo, with Undo still there to keep walking back. It shows for five seconds after
 // the last change, waits out a drag, and gives way to a tap on the map, the raised sheet, drawing and
 // the floating name and color fields.
 import {type Project,type XY} from './model.ts'
 import {describeChange,type Change} from './changeLabel.ts'
 import {phone} from './breakpoints.ts'
-import {svg,drawn} from './dom.ts'
+import {svg,drawn,mac} from './dom.ts'
 import {icon} from './ui.ts'
 import {esc} from './render.ts'
 import {p,undo,redo,shape,zoneDraft,tool,drag,camera} from './state.ts'
@@ -16,7 +16,8 @@ import {flyTo} from './camera.ts'
 let seenUndo:Project|undefined,seenRedo:Project|undefined,seenRedos=0,undone=false,current:Change|undefined
 // A change made while something else had the screen shows once that gives way.
 let pill:HTMLElement|undefined,hideTimer=0,labelTimer=0,waiting=false
-const busy=()=>!phone()||drawn()||!!shape||!!zoneDraft||tool==='line'||!!document.querySelector('.inlineName,.quickColor')
+// On a larger screen a change made in the sidebar shows there, so only map edits get the pill.
+const busy=()=>(phone()?drawn():!!document.activeElement?.closest('aside'))||!!shape||!!zoneDraft||tool==='line'||!!document.querySelector('.inlineName,.quickColor')
 
 // Called after every render: a new step on either stack is a change to show.
 export function syncUndoPill(){
@@ -41,8 +42,9 @@ function show(){
   current=last&&(undone?describeChange(p,last):describeChange(last,p))
   if(!current){hideUndoPill();return}
   pill??=build()
-  const undoBtn=undo.length?`<button type="button" data-pill="undo" aria-label="Undo">${icon('undo',18)}${undone?'':'Undo'}</button>`:''
-  const redoBtn=undone&&redo.length?`<button type="button" data-pill="redo" aria-label="Redo">${icon('redo',18)}Redo</button>`:''
+  const key=mac?'⌘':'Ctrl '
+  const undoBtn=undo.length?`<button type="button" data-pill="undo" aria-label="Undo" title="Undo (${key}Z)">${icon('undo',18)}${undone?'':'Undo'}</button>`:''
+  const redoBtn=undone&&redo.length?`<button type="button" data-pill="redo" aria-label="Redo" title="Redo (${key}Shift Z)">${icon('redo',18)}Redo</button>`:''
   pill.innerHTML=`<span class="pillText">${undone?'Undid · ':''}${esc(current.label)}</span>${redoBtn}${undoBtn}`
   pill.hidden=false
   clearTimeout(hideTimer)
