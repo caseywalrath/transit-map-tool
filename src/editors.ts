@@ -148,10 +148,31 @@ function branchList(r:Route){
   const row=(name:string,detail:string,pattern:Pattern|undefined,extra='')=>`<button type="button" class="item branchRow" ${extra}><svg width="30" height="12" aria-hidden="true"><path d="M3 6H27" stroke="${color}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${dashArray(pattern??modeStyle(p,r.mode).pattern,4)}"/></svg><span class="itemText">${esc(name)}<small>${esc(detail)}</small></span>${extra?icon('right',15):''}</button>`
   return `<hr><label>Branches</label><div class="branchList">${row('Main line',r.frequency?'Every '+r.frequency+' min':'',r.pattern,'disabled')}${branchOrder(r).map(b=>row(branchName(p,b),[b.frequency||r.frequency?'Every '+(b.frequency||r.frequency)+' min':'',b.end==='arrow'?'Arrow':''].filter(Boolean).join(' · '),b.pattern??r.pattern,`data-act="edit-branch" data-branch="${b.id}"`)).join('')}</div>`
 }
+// Where a branch leaves: the line it leaves, faint, with the junction stop on it, and the branch
+// turning off below in its own line style to its end, each named, in one strip.
+function branchMap(r:Route,b:Branch){
+  const color=lineColor(p,r),fallback=modeStyle(p,r.mode).pattern
+  const parent=b.parent?r.branches?.find(k=>k.id===b.parent):undefined
+  const parentName=parent?branchName(p,parent):r.name,junction=stop(b.from)?.name||'A stop'
+  const dash=(pattern:Pattern|undefined)=>dashArray(pattern??fallback,4)
+  const short=(text:string)=>text.length>22?text.slice(0,21)+'…':text
+  const end=b.end==='arrow'?`<path d="M0 -5 7 0 0 5Z" fill="${color}" transform="translate(0 44)" class="branchEnd"/>`:
+    `<circle r="4.5" cy="44" class="branchStop" style="stroke:${color}"/>`
+  return `<div class="branchMap" role="img" aria-label="${esc(`Leaves ${parentName} at ${junction}`)}"><svg width="100%" height="56" aria-hidden="true">
+    <line x1="6" y1="20" x2="50%" y2="20" stroke="${color}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${dash(parent?.pattern??r.pattern)}" opacity=".4"/>
+    <path d="M52 20 76 44" stroke="${color}" stroke-width="4" stroke-linecap="round" fill="none" stroke-dasharray="${dash(b.pattern??parent?.pattern??r.pattern)}"/>
+    <line x1="76" y1="44" x2="50%" y2="44" stroke="${color}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${dash(b.pattern??parent?.pattern??r.pattern)}"/>
+    <svg x="50%" overflow="visible">${end}</svg>
+    <circle cx="52" cy="20" r="5" class="branchStop"/>
+    <text x="44" y="9" class="junction">${esc(short(junction))}</text>
+    <text x="50%" dx="12" y="24">${esc(short(parentName))}</text>
+    <text x="50%" dx="12" y="48" class="leg">${esc(short(branchName(p,b)))}</text>
+  </svg></div>`
+}
 export function editBranch(r:Route,b:Branch){
   const color=lineColor(p,r),days=serviceDays.filter(day=>runsOn(r,day))
   const runs=(day:ServiceDay)=>runsOn({...r,days:b.days??r.days},day)
-  const body=`<p class="hint">On ${esc(r.name)}, from ${esc(stop(b.from)?.name||'a stop')}</p>
+  const body=`${branchMap(r,b)}
     <label>Name<input name="bname" value="${esc(b.name||'')}" placeholder="${esc(branchName(p,{...b,name:undefined}))}" maxlength="60" autocomplete="off"></label>
     ${linePicker('pattern',b.pattern,color,'Route default')}
     <label>Frequency (min)<input name="bfreq" type="number" min="1" max="1440" value="${esc(b.frequency||'')}" placeholder="${esc(r.frequency)}"></label>

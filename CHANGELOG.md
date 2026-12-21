@@ -15,6 +15,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - Each route's Route view setup (layout, direction, routes shown, arrows, hidden stops and shape) is saved with the project, as an optional `routeViews` keyed by route id.
 - A second click on a branch opens its settings, and a branch's menu has Branch settings. Stop service is now a page of its own, opened from the bottom of Route settings.
 - In a horizontal or vertical Route view, a branch's first stretch can now turn up to 135°, so it can angle back toward either end of the line it leaves.
+- Branch settings open with a small diagram of where the branch leaves its line, in place of the "On … from …" line.
+- On larger screens, the undo pill now appears at the foot of the map after each map edit, and the map's right-click menu leads with Undo and Redo, each naming its change.
 - Doodle draws rivers between two hand-inked banks, highways as two pen lines and mountains as doodled peaks.
 - Doodle cross-hatches zones in their color inside a hand-drawn dashed outline.
 - Moderne's vehicle is a night train: a locomotive and two sleeper coaches with lit windows that bend round curves, in place of the gold bullet and its steam puffs.

@@ -61,6 +61,7 @@ test.describe('desktop',()=>{
     await expect(title).toHaveText('Route settings')
     await page.mouse.click(s.x,s.y-45)
     await expect(title).toHaveText('Branch settings')
+    await expect(page.locator('#inspector .branchMap')).toHaveAttribute('aria-label','Leaves Crosstown at East Park')
     const [a,b]=[await stopAt(page,'Museum'),await stopAt(page,'Central')]
     await page.mouse.click(a.x+(b.x-a.x)*.25,a.y+(b.y-a.y)*.25)
     await expect(title).toHaveText('Route settings')

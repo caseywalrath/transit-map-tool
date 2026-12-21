@@ -3,18 +3,19 @@
 import {canEdit,minimum} from './features.ts'
 import {pt,mean,clamp,toggleCap,type XY} from './model.ts'
 import {contextMenu,resolve,type Draft,type MenuTarget} from './contextMenu.ts'
-import {svg,menu,toast} from './dom.ts'
+import {svg,menu,toast,mac} from './dom.ts'
 import {place,flyTo,zoomBy} from './camera.ts'
-import {checkpoint,changed} from './projects.ts'
+import {checkpoint,changed,historyChange} from './projects.ts'
 import {asSheet,hideTip} from './menus.ts'
 import {gridPoint,use,placeStop,insertBend,addStopOnRoute,segmentAt,touchInput} from './drawing.ts'
 import {startPicking} from './multiSelect.ts'
 import {editBranch,detachNote,addVertex,addZoneVertex,closeEditor,editNote,editable,owner,dropVertex,refresh,runStraighten,toggleSwap,reorder} from './editors.ts'
 import {legendHome} from './panels.ts'
-import {editor,p,v,shape,tool,multi,undo,camera,terrain,route,stop,chosenZone,single,type Target,setCorner,setTool,setSel,setCtx,setDrag,pending,d,sel,zoneDraft,nextBend,last,pressTimer} from './state.ts'
+import {editor,p,v,shape,tool,multi,undo,redo,camera,terrain,route,stop,chosenZone,single,type Target,setCorner,setTool,setSel,setCtx,setDrag,pending,d,sel,zoneDraft,nextBend,last,pressTimer} from './state.ts'
 import {render} from './hooks.ts'
 import {placeSegmentLabels} from './segmentLabels.ts'
 import {shapeTarget,shapeName,setShape,nudge,straightenFrom} from './shaping.ts'
+import {describeChange} from './changeLabel.ts'
 
 export function pickAt(target:Element):Target|undefined{
   const el=target.closest<SVGElement>('[data-kind],[data-hit]')
@@ -62,7 +63,8 @@ export function openContext(t:Target|undefined,x:number,y:number,keyboard=false)
   const shape=shaping&&{kind:shaping.kind,name:shapeName(p,shaping),turn:shaping.turn,len:shaping.len,limit:shaping.limit,saved:shaping.saved}
   const seg=o?.type==='route'&&t?.kind==='route'?segmentAt(place({clientX:x,clientY:y}),o.obj.id):undefined
   const branch=seg?.branch&&{id:seg.branch.id}
-  const body=contextMenu(p,d,t,{single:single(),tool,draft,others,touch:touchInput,shape,branch})
+  const history={undo:undo.length?describeChange(undo.at(-1)!,p)?.label??'last change':undefined,redo:redo.length?describeChange(p,redo.at(-1)!)?.label??'last change':undefined,mod:mac?'⌘':'Ctrl '}
+  const body=contextMenu(p,d,t,{single:single(),tool,draft,others,touch:touchInput,shape,branch,history})
   menu.className='ctx';menu.setAttribute('role','menu');menu.setAttribute('aria-label',o?'Item actions':'Map actions')
   menu.tabIndex=-1;menu.innerHTML=body
   setCtx({t,q:place({clientX:x,clientY:y}),x,y})
@@ -144,6 +146,7 @@ export function contextAction(act:string,el:HTMLElement,keyboard:boolean){
     case 'ctx-zoom-in':zoomBy(1.5,c.q);break
     case 'ctx-zoom-out':zoomBy(1/1.5,c.q);break
     case 'ctx-add-stop':addStopOnRoute(c.q,id);break
+    case 'ctx-undo':case 'ctx-redo':historyChange(act==='ctx-undo');break
     case 'ctx-branch':{const b=r?.branches?.find(k=>k.id===el.dataset.branch);if(r&&b)editBranch(r,b);break}
     case 'ctx-add-label':if(editable('labels'))addSegmentLabel(c.q,id);break
     case 'ctx-add-bend':

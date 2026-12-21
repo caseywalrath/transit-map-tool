@@ -12,6 +12,8 @@ export type Resolved={type:'route',obj:Route}|{type:'stop',obj:Stop}|{type:'zone
 export type Draft={kind:'route',obj:Route,ready:boolean,undo:boolean,bend:boolean}|
   {kind:'zone',obj:Zone,ready:boolean,undo:boolean}|{kind:'shape',obj:Feature,ready:boolean,undo:boolean}
 export type MenuContext={single:boolean,tool:Tool,draft?:Draft,others:MenuTarget[],touch?:boolean,
+  // What Undo and Redo would change, named, when there is history to walk.
+  history?:{undo?:string,redo?:string,mod:string},
   shape?:{kind:'stop'|'arrow',name:string,turn:number,len:number,limit:number,saved:boolean},
   // The branch under the pointer, on a route's line.
   branch?:{id:string}}
@@ -61,9 +63,16 @@ function viewItems(){
   return [entry('ctx-center','locate','Center'),entry('ctx-zoom-in','zoom-in','Zoom in',{hint:'+'}),
     entry('ctx-zoom-out','zoom-out','Zoom out',{hint:'−'}),entry('fit','fit','Fit map',{hint:'0'})]
 }
+// Undo and Redo where the pointer already is, each naming its change.
+function historyItems(c:MenuContext){
+  const h=c.history,key=h?.mod
+  return [h?.undo?entry('ctx-undo','undo','Undo '+lower(h.undo),{hint:key+'Z'}):'',h?.redo?entry('ctx-redo','redo','Redo '+lower(h.redo),{hint:key+'⇧Z'}):''].filter(Boolean)
+}
+const lower=(label:string)=>label.charAt(0).toLowerCase()+label.slice(1)
 function mapMenu(p:Project,c:MenuContext){
   const transit=canEdit(p,'transit'),labels=canEdit(p,'labels'),zones=canEdit(p,'zones')
   return sections(
+    historyItems(c),
     c.tool==='pointer'?[]:[entry('cancel','pointer','Exit tool',{hint:'Esc'})],
     c.touch&&c.tool==='pointer'?[entry('ctx-select-more','select','Select items')]:[],
     [entry('ctx-route','line','Draw Route',{disabled:!transit}),entry('ctx-zone','zone','Draw Zone',{disabled:!zones}),
@@ -207,7 +216,7 @@ export function contextMenu(p:Project,d:Drawing,t:MenuTarget|undefined,c:MenuCon
         entry('ctx-straighten-here','straighten','Straighten here')]
       return title(mark(s.kind==='stop'?'stop':'arrow'),s.name,s.kind==='stop'?'Stretch before this stop':'Arrow')+sections(shape,viewItems())
     }
-    return (r?title(routeBadge(p,r),r.name,'Route view'):'')+sections(viewItems(),[entry('network','branch','Back to network')])
+    return (r?title(routeBadge(p,r),r.name,'Route view'):'')+sections(historyItems(c),viewItems(),[entry('network','branch','Back to network')])
   }
   if(t?.kind==='legend')return `<div class="ctxBody" role="none">${legendMenu()}</div>`
   const o=t&&resolve(p,t)
