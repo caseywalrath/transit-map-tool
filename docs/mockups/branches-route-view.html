@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Proposed branch and Route view features</title>
-<meta name="claude:search" content="An interactive mockup of proposed transit map editor features: route branches with their own line style and end caps, arrows for lines that continue off the map, road-name and headway labels on the line, and a Route view that combines two routes into one branching diagram with connecting routes shown as chips or stubs. Styled like the editor, with a sidebar of settings and a map canvas.">
+<meta name="claude:search" content="An interactive mockup of proposed transit map editor features: route branches with their own line style and end caps, arrows for lines that continue off the map, road-name and headway labels on the line, and a Route view that combines two routes into one branching diagram with connecting routes shown as chips or as arrows that continue off the diagram. Styled like the editor, with a sidebar of settings and a map canvas.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..700&display=swap" rel="stylesheet">
 <style>
@@ -88,7 +88,7 @@ h1{font-size:clamp(30px,4.4vw,44px);line-height:1.05;margin:0 0 8px;font-weight:
 <body>
 <main>
 <h1>Branches, end caps and a combined Route view</h1>
-<p class="lede">How the planned features would look, using the BRT corridor as the example. Click a branch in Route settings to edit its line and end cap, open the stop menu, then switch to Route view to combine the two BRT routes and choose chips or stubs for each connection.</p>
+<p class="lede">How the planned features would look, using the BRT corridor as the example. Click a branch in Route settings to edit its line and end cap, open the stop menu, then switch to Route view to combine the two BRT routes and choose chips or arrows for each connection.</p>
 <nav class="tabs" aria-label="Screens">
   <a href="#network" id="t-network">Network view</a>
   <a href="#route-view" id="t-route-view">Route view</a>
@@ -104,11 +104,12 @@ h1{font-size:clamp(30px,4.4vw,44px);line-height:1.05;margin:0 0 8px;font-weight:
 {
 const INK='#192236',GREEN='#0cbb83',W=9.5,GRID=24
 const state={screen:'network',panel:'route',menu:false,branch:{us36:{pattern:'Dotted',end:'Terminus'},wagon:{pattern:'Dotted',end:'Terminus'}},
-  south:true,layout:'vertical',shape:{},stub:{},mode:{'120':'stub','112':'stub',B:'chip',G:'chip',W:'chip','35':'stub','36':'stub',D:'chip'}}
+  south:true,layout:'vertical',shape:{},stub:{},mode:{'120':'stub','112':'stub','104':'stub',B:'chip',G:'chip',W:'chip','35':'stub','36':'stub',D:'chip'}}
 const saved=window.claude?.hot?.data
 if(saved&&saved.branch)Object.assign(state,saved)
 state.shape??={};state.stub??={};delete state.bend
-if(Object.values(state.stub).some(c=>c.dir!==undefined))state.stub={}
+if(Object.values(state.stub).some(c=>c.dir!==undefined)||Object.keys(state.stub).some(k=>k.split('@').length<3))state.stub={}
+state.mode['104']??='stub'
 let drag=null
 window.claude?.hot?.snapshot?.(()=>state)
 
@@ -230,7 +231,8 @@ function branchSide(id){
 const rows=['Wagon Road P&R','120th Ave','112th Ave','104th Ave','Westminster Station','Clear Creek–Federal','Colfax & Federal','Decatur–Federal','Alameda Ave','Evans Ave','Yale Ave','Oxford Ave','Littleton Station']
 const conns=[
   {id:'120',name:'Route 120',color:'#ffa610',at:[[1,'W']]},
-  {id:'112',name:'Route 112',color:'#3076f6',at:[[2,'E']]},
+  {id:'112',name:'Route 112',color:'#3076f6',at:[['us36',null],[2,'E']]},
+  {id:'104',name:'Route 104',color:'#ac5b42',at:[[3,'W'],[3,'E']]},
   {id:'B',name:'B Line',color:'#164d94',at:[[4,'W']]},
   {id:'G',name:'G Line',color:'#f87532',at:[[5,'E']]},
   {id:'W',name:'W Line',color:'#f26ba9',at:[[7,'W']]},
@@ -278,7 +280,7 @@ function routeView(){
     const m=unit(add(n1,n2));return add(q,mul(m,o/(m.x*n1.x+m.y*n1.y)))})
   const lanes=i=>i<0||i>11?[]:[...(S&&stub('36')&&i>=10?['36']:[]),...(i<=8?['N']:[]),...(S&&i>=4?['S']:[])]
   const off=(i,id)=>{const l=lanes(i),k=l.indexOf(id);return (k-(l.length-1)/2)*10.5}
-  const halfAt=k=>typeof k!=='number'?0:(Math.max(lanes(k-1).length,lanes(k).length,1)-1)*10.5/2
+  const halfAt=k=>k==='us36'&&stub('112')?5.25:typeof k!=='number'?0:(Math.max(lanes(k-1).length,lanes(k).length,1)-1)*10.5/2
   const color={N:GREEN,S:GREEN,'36':'#12b8da'}
   const pat=(i,id)=>id==='N'&&i<=1||id==='S'&&i>=10?'Dotted':'Solid'
   let grid='',lines='',marks='',labels='',stops='',caps=''
@@ -299,7 +301,10 @@ function routeView(){
     }
     flush()
   }
-  for(const k of ['us36','eng'])if(visible(k))lines+=line([pos[lateral[k].parent],pos[k]],GREEN,'Dotted')
+  for(const k of ['us36','eng'])if(visible(k)){
+    const e=[pos[lateral[k].parent],pos[k]]
+    if(k==='us36'&&stub('112'))lines+=line(offset(e,-5.25),GREEN,'Dotted')+line(offset(e,5.25),'#3076f6')
+    else lines+=line(e,GREEN,'Dotted')}
   // Directions already taken at each stop: its stretches, then its stubs.
   const occ=new Map(nodes.map(k=>[k,new Set()]))
   for(const k of nodes){if(k===ANCHOR||!visible(k))continue;const p=parentOf(k);occ.get(k).add(md(g.dir[k]+4));if(visible(p))occ.get(p).add(g.dir[k])}
@@ -308,7 +313,7 @@ function routeView(){
     if(!visible(k))continue
     if(!stub(c.id)){const list=chipsAt.get(k)||[];list.push(c);chipsAt.set(k,list);continue}
     if(!d0)continue
-    const key=c.id+'@'+k,cfg=state.stub[key]||{turn:norm(DIRS[d0]-defaultIncoming(k)),len:1.3}
+    const key=c.id+'@'+k+'@'+d0,cfg=state.stub[key]||{turn:norm(DIRS[d0]-defaultIncoming(k)),len:1.3}
     const d=md(g.dir[k]+cfg.turn),u=unit(DIRI[d]),from=pos[k]
     const end=add(from,mul(u,cfg.len*SG)),cap=arrow(from,end,c.color,0,7)
     caps+=line([from,end],c.color,'Solid',7)+cap.svg
@@ -323,7 +328,7 @@ function routeView(){
     const inter=list.length>0||conns.some(c=>stub(c.id)&&c.at.some(([kk,d])=>kk===k&&d))
     // A shared station turns with its line.
     let mark
-    if(h>0){const i=lanes(k).length>=lanes(k-1).length&&k<12?k:k-1,u=unit(sub(pos[i+1],pos[i])),a=h*2+W+8
+    if(h>0){const i=lanes(k).length>=lanes(k-1).length&&k<12?k:k-1,u=k==='us36'?unit(sub(pos.us36,pos[2])):unit(sub(pos[i+1],pos[i])),a=h*2+W+8
       mark=`<rect x="-8.5" y="${f(-a/2)}" width="17" height="${f(a)}" rx="8.5" fill="#fff" stroke="${INK}" stroke-width="3" transform="translate(${f(q.x)} ${f(q.y)}) rotate(${f(Math.atan2(u.y,u.x)*180/Math.PI)})"/>`}
     else mark=ring(q,inter)
     stops+=k===ANCHOR?mark:`<g data-drag="${k}" style="cursor:move"><circle cx="${f(q.x)}" cy="${f(q.y)}" r="18" fill="transparent"/>${mark}</g>`
@@ -375,10 +380,10 @@ function rvSide(){
   <div class="lab" style="font-weight:500;color:#606c84;font-size:12px">Saved with this project</div></div>
   <div class="sec"><div class="lab">Layout</div>${segBtns('layout',['Drawn','Horizontal','Vertical'],state.layout==='vertical'?'Vertical':'Horizontal',{disabled:['Drawn']})}
   <div class="lab"><span>Shape <span class="new">NEW</span></span><button class="add" data-act="reset" ${Object.keys(state.shape).length||Object.keys(state.stub).length?'':'disabled style="opacity:.4;cursor:default"'}>Reset shape</button></div>
-  <div style="font-size:13px;color:#606c84">Drag a stop to turn the stretch before it: straight, 45° or square to the line, snapped to the grid. Everything beyond it turns too. Colfax &amp; Federal, the middle stop, stays put. Drag a stub’s badge to aim it.</div></div>
+  <div style="font-size:13px;color:#606c84">Drag a stop to turn the stretch before it: straight, 45° or square to the line, snapped to the grid. Everything beyond it turns too. Colfax &amp; Federal, the middle stop, stays put. Drag an arrow’s badge to aim it.</div></div>
   <div class="sec"><div class="lab"><span>Connecting routes</span><span class="switch" aria-hidden="true"></span></div>
-  <div class="lab" style="justify-content:flex-start;gap:4px"><span>Show as <span class="new">NEW</span></span><span class="links"><button class="add" data-all="chip">All chips</button><button class="add" data-all="stub">All stubs</button></span></div>
-  ${visibleConns.map(c=>`<div class="conn"><span class="bdg" style="background:${c.color}">${c.id}</span><span>${c.name}</span><div class="seg" role="group" aria-label="${c.name}"><button data-conn="${c.id}" data-v="chip" aria-pressed="${state.mode[c.id]==='chip'}">Chip</button><button data-conn="${c.id}" data-v="stub" aria-pressed="${state.mode[c.id]==='stub'}">Stub</button></div></div>`).join('')}
+  <div class="lab" style="justify-content:flex-start;gap:4px"><span>Show as <span class="new">NEW</span></span><span class="links"><button class="add" data-all="chip">All chips</button><button class="add" data-all="stub">All arrows</button></span></div>
+  ${visibleConns.map(c=>`<div class="conn"><span class="bdg" style="background:${c.color}">${c.id}</span><span>${c.name}</span><div class="seg" role="group" aria-label="${c.name}"><button data-conn="${c.id}" data-v="chip" aria-pressed="${state.mode[c.id]==='chip'}">Chip</button><button data-conn="${c.id}" data-v="stub" aria-pressed="${state.mode[c.id]==='stub'}">Arrow</button></div></div>`).join('')}
   </div>`
 }
 
@@ -390,9 +395,9 @@ const NOTES={
     ['Labels on the line','Road names in muted italic and the 7.5 minute mark are labels pinned to stretches of line, so they follow into Route view.']],
   'route-view':[
     ['Two routes, one diagram','The longest path through both routes is the spine. Where BRT North and South share stops they run as two lanes. Branches turn off at 90°, or at 45° where a connection already takes that side, as Englewood does beside Route 35.'],
-    ['Chips or stubs per route','Stubs leave in the route’s real direction and end in an arrow, with the route’s badge at the tip. Route 36 runs alongside the BRT as an extra lane until Littleton.'],
-    ['Drag to shape it','Drag a stop and the stretch before it turns in 45° steps, ending square to the line, and its length snaps to the grid. Everything beyond it, branches and stubs included, swings round with it. Try Wagon Road P&R, then 112th Ave.'],
-    ['Saved with the project','The routes in the diagram, the layout, each Chip or Stub choice and the shape are remembered for BRT North, and shared by the horizontal and vertical layouts.'],
+    ['Chips or arrows per route','A route set to Arrow is drawn as a line: alongside the diagram where it serves neighboring stops, and as an arrow wherever it carries on to a stop that isn’t in the diagram. Route 112 starts with the US 36 branch, so it shares that terminus and leaves east from 112th. Route 104 passes through, so it gets arrows both ways.'],
+    ['Drag to shape it','Drag a stop and the stretch before it turns in 45° steps, ending square to the line, and its length snaps to the grid. Everything beyond it, branches and arrows included, swings round with it. Try Wagon Road P&R, then 112th Ave.'],
+    ['Saved with the project','The routes in the diagram, the layout, each Chip or Arrow choice and the shape are remembered for BRT North, and shared by the horizontal and vertical layouts.'],
     ['Not settled yet','Where each route’s start badge goes in a combined diagram; this mockup shows a key in the corner instead.']]
 }
 

@@ -1,13 +1,13 @@
 # Plan: end caps, line styles, segment labels, branches and combined Route view
 
-Status: proposed, not started. Mockups: [segment labels](../mockups/segment-labels.html) and [branches, end caps and the combined Route view](../mockups/branches-route-view.html), which includes turning stretches and stubs by dragging in Route view.
+Status: proposed, not started. Mockups: [segment labels](../mockups/segment-labels.html) and [branches, end caps and the combined Route view](../mockups/branches-route-view.html), which includes turning stretches and arrows by dragging in Route view.
 
 ## Goal
 
 Let a user reproduce a schematic like a BRT corridor sheet in two ways:
 
 - **Network view**: lines that continue off the map, branches drawn in their own style, and road names and headway notes on the line.
-- **Route view**: two or more routes compressed into one diagram that branches and bends, with connecting routes shown either as chips or as short stubs.
+- **Route view**: two or more routes compressed into one diagram that branches and bends, with connecting routes shown either as chips or as arrows that continue off the diagram.
 
 The reference is a corridor where BRT North and BRT South overlap through the middle and each splits in two at its outer end. In this plan that is **two routes, each with two branches**. The parts that only one branch serves are drawn dotted because each branch runs every 30 minutes.
 
@@ -29,8 +29,8 @@ The phases are ordered so each ships something usable on its own. Phases 1 to 3 
 | 3 | Segment labels | `Note.on`, `Note.italic` | new `segmentLabels.ts`, `render.ts`, `input.ts`, `contextMenu.ts`, `editors.ts` |
 | 4 | Branches (network view) | `Route.branches` | new `branches.ts`, then every module that reads `r.stops` |
 | 5 | Combined Route view, saved per route | `Project.routeViews` | `model.ts`, `geometry.ts`, `panels.ts`, `badges.ts`, `connections.ts`, `render.ts` |
-| 6 | Connecting-route stubs | `routeViews[id].stubs` | `geometry.ts`, `connections.ts`, `render.ts`, `panels.ts` |
-| 7 | Shaping horizontal and vertical diagrams | `routeViews[id].shape`, `.stubShapes` | `geometry.ts`, `input.ts`, `render.ts`, `panels.ts`, `contextMenu.ts` |
+| 6 | Connecting-route arrows | `routeViews[id].arrows` | `geometry.ts`, `connections.ts`, `render.ts`, `panels.ts` |
+| 7 | Shaping horizontal and vertical diagrams | `routeViews[id].shape`, `.arrowShapes` | `geometry.ts`, `input.ts`, `render.ts`, `panels.ts`, `contextMenu.ts` |
 | Later | GTFS branches | none | `gtfs.ts` |
 
 ---
@@ -257,7 +257,7 @@ About 200 references to `r.stops` or `path(r)`. Each needs one of three changes:
   3. The **spine** is the longest path. Ties go to the path that follows the first chosen route. Spine stops are spaced evenly along the axis, as now (70 vertical, 96 horizontal).
   4. **At a fork,** the subtree whose real-world direction is closest to the spine carries straight on. This only happens at the spine's ends, because the spine is the longest path.
      - The other subtrees turn 90° toward the side they lie on in the network: the sign of the cross product in network coordinates, mirrored by Flip direction.
-     - A subtree turns 90°, or 45° when a connecting-route stub already takes that direction at the fork (Englewood beside Route 35 in the mockup).
+     - A subtree turns 90°, or 45° when a connecting-route arrow already takes that direction at the fork (Englewood beside Route 35 in the mockup).
      - The first stop of a turned subtree sits one lateral step out. Its remaining stops run parallel to the spine in a new column, like the slide's Englewood and Littleton branches.
   5. **Columns** on the same side stack outward so subtrees never overlap.
      - Labels go on the outer side of each column.
@@ -274,13 +274,13 @@ Route view setups are saved with the project, one per primary route (decided):
 ```ts
 Project.routeViews?: Record<string /* primary route id */, {
   routes?: string[],        // extra routes in the diagram
-  stubs?: string[],         // phase 6
+  arrows?: string[],        // phase 6
   layout?: Settings['layout'],
   flipped?: boolean,
   hiddenStops?: string[],
   connections?: boolean,
   shape?: Record<string, {turn: number, len: number}>,       // phase 7
-  stubShapes?: Record<string, {turn: number, len: number}>  // phase 7
+  arrowShapes?: Record<string, {turn: number, len: number}>  // phase 7
 }>
 ```
 
@@ -288,9 +288,9 @@ Project.routeViews?: Record<string /* primary route id */, {
 - `Settings` keeps the live copy (`routeId`, plus a new `routeIds`). Each change writes through to `p.routeViews[routeId]` as an undo step, with labels such as "Added BRT South to Route view".
 - Choosing a different route from the picker now opens that route's own setup. This replaces today's rule that the layout carries over. A route with no setup inherits the current layout, so moving between routes still feels the same.
 - Hidden stops move from the session into the setup. That replaces today's reset when another route is chosen.
-- **Upkeep:** deleting a route removes its setup and removes it from every other setup's `routes` and `stubs`. Deleting a stop removes it from `hiddenStops`. Removing the last stop of a route used only as an extra drops it from `routes`.
+- **Upkeep:** deleting a route removes its setup and removes it from every other setup's `routes` and `arrows`. Deleting a stop removes it from `hiddenStops`. Removing the last stop of a route used only as an extra drops it from `routes`.
 - Validation: route and stop ids exist, `layout` is one of the three values, and the primary id isn't repeated in `routes`.
-- `CHANGELOG.md`: Route view remembers each route's layout, direction, hidden stops, combined routes and stubs.
+- `CHANGELOG.md`: Route view remembers each route's layout, direction, hidden stops, combined routes and arrows.
 
 ### Tests
 
@@ -300,37 +300,51 @@ Project.routeViews?: Record<string /* primary route id */, {
 
 ---
 
-## Phase 6: Connecting-route stubs
+## Phase 6: Connecting-route arrows
 
 ### User-visible
 
-- In Route view, **Connecting routes** gains a choice for each route between **Chip** (the default) and **Stub**. Tapping a chip in the stop list also switches that route between the two.
-- The existing on/off switch for connections stays as it is.
-- Quick actions: *All chips* and *All stubs*.
-- A stub draws the connecting route through the diagram's stops it serves:
-  - Where it runs along the diagram's own line between two adjacent diagram stops, it is drawn as an extra lane.
-  - Where it leaves, a short piece of line (0.6 × the step) shows the direction it goes.
-  - It ends with its own end cap: Arrow if the route continues, Terminus if its next stop is its last.
-  - Its badge sits at the tip.
+- In Route view, **Connecting routes** gains a choice for each route between **Chip** (the default) and **Arrow**.
+  - Tapping a chip in the stop list also switches that route between the two.
+  - The existing on/off switch for connections stays as it is.
+  - Quick actions: *All chips* and *All arrows*.
+- A route set to Arrow is drawn as a line through the diagram's stops it calls at. At each such stop, the drawing depends on that route's neighbor on each side, in its own stop order:
+
+| Its neighbor on that side | Drawn as |
+| --- | --- |
+| A stop next to this one in the diagram | An extra lane along that stretch, like Route 36 between Yale Ave and Littleton |
+| A stop that isn't in the diagram | A short line ending in an arrow, pointing toward that stop, with the route's badge at the tip |
+| None, because the route ends here | Nothing on that side. The stop shows the route's terminus, and a shared station spans its lane. |
+
+**Examples from the mockup:**
+- **Through route.** Route 104 calls at 104th Ave and continues both ways beyond the diagram, so it gets an arrow west and an arrow east, each with its badge. A route that begins and ends off the diagram and calls at several of its stops gets a lane between them and an arrow at each end.
+- **Shared terminus.** Route 112 starts at US 36 / Broomfield, as the US 36 branch ends, and runs beside it to 112th Ave as a second lane. The terminal station spans both lanes. At 112th Ave the next stop of Route 112 isn't in the diagram, so it leaves east with an arrow.
+- **Real ends.** An arrow appears only where a route continues. Where a route really ends at a diagram stop, it ends there with its own end cap from phase 1. If that cap is Arrow because the route continues past its last mapped stop, it is drawn as an arrow too.
+
+**What doesn't count:**
+- Routes that cross the line without stopping aren't connections, so they aren't drawn, as now.
+- A route that runs between two diagram stops without calling at the stops between them is drawn as a lane that passes those stops, like limited service in network view.
 
 ### Direction
 
-- **Drawn layout:** the real direction.
-- **Horizontal and vertical layouts:** rotate the real direction by the angle between the spine's real heading and the diagram axis, then snap to 45°.
-  - If the result points along the spine but the route isn't actually running alongside it, turn it 45° to the outer side.
-  - Stubs on the same side of a stop fan out 45° apart.
-  - A stub that points where the stop's label sits moves the label: up in a vertical diagram, along to the right in a horizontal one.
+- **Drawn layout:** the real direction toward that neighbor.
+- **Horizontal and vertical layouts:**
+  1. Rotate the real direction by the angle between the spine's real heading and the diagram axis, then snap to 45°.
+  2. If the result points along the spine but the route isn't running alongside it, turn it 45° to the outer side.
+  3. Arrows on the same side of a stop fan out 45° apart.
+- **Labels:** a stop's label takes a side its lines and arrows leave free, as in phase 7.
 
 ### Data
 
-Saved in the route's setup as `stubs` (see phase 5).
+- Saved in the route's setup as `arrows: string[]`, the routes set to Arrow (see phase 5).
+- Each arrow is identified by its route, its stop and the neighbor it points toward, so a through route can have two at one stop. Phase 7 keys `arrowShapes` this way: route id + '@' + stop id + '@' + neighbor stop id.
 
 ### Tests
 
-- Direction snapping and rotation.
-- The extra lane where routes run together.
-- The fallback when a stub points along the spine.
-- e2e: switch a route to Stub and check that the stub and its arrow are drawn.
+- The table above, case by case: lane, arrow, terminus, two arrows at one stop.
+- A route that reaches a diagram stop and leaves again without calling between.
+- Direction snapping and rotation, fanning, and turning an arrow off the spine.
+- e2e: switch a route to Arrow and check its lanes, arrows and badges.
 
 ---
 
@@ -343,19 +357,19 @@ The reference look is BRT North's top end: US 36 goes off to the left at 112th A
 - **Drag a stop.**
   - The stretch between it and the previous stop turns, in 45° steps, around that previous stop: straight on, then 45°, then square to the line.
   - The stretch's length snaps to the grid.
-  - Everything beyond the stop turns with it as one piece: the rest of the line, its branches and its stubs.
+  - Everything beyond the stop turns with it as one piece: the rest of the line, its branches and its arrows.
 - **Example: Wagon Road.** Drag Wagon Road P&R to the right. Its stretch from 120th Ave goes to 45°, then lies flat once the stop is level with 120th Ave.
 - **Example: 112th Ave.** Drag 112th Ave until it is level with 104th Ave.
   - 112th Ave, 120th Ave and Wagon Road all swing round 90°.
   - The US 36 branch, which left square to the line, now runs parallel to the main line.
-  - The Route 120 and Route 112 stubs turn with it.
+  - The Route 120 and Route 112 arrows turn with it.
 - **The middle stop of the spine is the anchor** and doesn't move. Dragging a stop always moves the part of the diagram on the far side of it from the anchor. So dragging 112th Ave moves the top end, and dragging Yale Ave moves the bottom end.
 - **Limits:**
   - A stretch can turn up to 90° either way from the one before it.
   - Its length is 1 to 8 grid steps; the usual spacing is 2.
-- **Stubs:** drag a stub's badge. Its direction snaps to 45° steps relative to its stop's line, and its length to grid steps.
+- **Arrows:** drag an arrow's badge. Its direction snaps to 45° steps relative to its stop's line, and its length to grid steps.
 - **Labels and chips:**
-  - Stop labels take the first side that the stop's lines and stubs leave free. Stops away from the main line label outward, away from the anchor.
+  - Stop labels take the first side that the stop's lines and arrows leave free. Stops away from the main line label outward, away from the anchor.
   - Shared stations turn with their line.
   - Labels on the line turn with their stretch.
 - **Undo:** each drag is one undo step ("Turned BRT North at 112th Ave").
@@ -372,16 +386,16 @@ shape?: Record<stopId, {   // the stretch from this stop's neighbor nearer the a
   turn: number,            // −2..2: 45° steps relative to the stretch before it
   len: number              // grid steps, 1..8; 2 by default
 }>
-stubShapes?: Record<string, {  // key: connecting route id + '@' + stop id
+arrowShapes?: Record<string, {  // key: route id + '@' + stop id + '@' + neighbor stop id
   turn: number,                // −3..3: relative to the stop's line
   len: number
 }>
 ```
 
 - **Positions** come from walking out from the anchor. Each stretch's direction is the previous stretch's direction plus its `turn`, and its length is `len` grid steps. A 45° stretch moves `len` steps both along and across, so stops stay on grid points.
-- **Defaults:** only stretches the user has changed are stored. Branches start square to their parent (turn ±2), or at 45° where a stub already takes that side.
+- **Defaults:** only stretches the user has changed are stored. Branches start square to their parent (turn ±2), or at 45° where a arrow already takes that side.
 - **Changing the set of routes** can change the spine and its middle stop. Turns are kept per stretch, keyed by the stop on the outer end. If adding or removing a route makes the walk run the other way along a stretch, its turn is negated.
-- **Upkeep:** deleting a stop gives its turn to the next stop outward. Deleting a connecting route removes its stub shapes.
+- **Upkeep:** deleting a stop gives its turn to the next stop outward. Deleting a connecting route removes its arrow shapes.
 
 ### Code
 
@@ -389,7 +403,7 @@ stubShapes?: Record<string, {  // key: connecting route id + '@' + stop id
   - Corridor lanes follow stretches at any of the 8 directions. Lane offsets are mitered at the corners.
   - Shared stations are rotated to sit across their line.
 - `input.ts`:
-  - Route view drags a stop or stub badge. The angle from the pivot snaps to 45°, and the distance projected onto that direction snaps to grid steps.
+  - Route view drags a stop or an arrow's badge. The angle from the pivot snaps to 45°, and the distance projected onto that direction snaps to grid steps.
   - Only the diagram is redrawn during a drag, and the view holds still until release.
 - `render.ts`: stop labels and chips choose a free side from the directions taken at each stop, with outward-facing labels for stops away from the main line.
 - `segmentLabels.ts`: unchanged, because it already follows the stretch's direction.
