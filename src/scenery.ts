@@ -3,7 +3,7 @@ import {mean,minus,pt,plus,scale,length,unit,type XY,type Project} from './model
 import {fonts,mix,themeFor,fillOf,type MapTheme} from './styles.ts'
 import {coord} from './geometry.ts'
 import {esc} from './render.ts'
-import {peakField,mountainRanges,components,landmarkSpots,landmarks} from './bespoke.ts'
+import {peakField,mountainRanges,components,landmarkSpots,landmarks,hatchLines,seedOf,handBanks,penLifts} from './bespoke.ts'
 
 export function featurePath(f:Feature,midpoints?:XY[]){
   const a=f.points,n=a.length,closed=presets[f.kind].area&&n>2
@@ -29,6 +29,27 @@ export function featurePath(f:Feature,midpoints?:XY[]){
     path+='C'+coord(u)+' '+coord(v)+' '+coord(c)
   }
   return path+(closed?'Z':'')
+}
+
+// Points along an open line, following the same curve featurePath draws, so lines drawn beside it stay on it.
+export function featureSamples(f:Feature){
+  const a=f.points,n=a.length
+  if(!f.curve||n<3)return a.flatMap((q,i)=>{
+    if(!i)return [q]
+    const b=a[i-1],k=Math.max(1,Math.round(length(minus(q,b))/8))
+    return Array.from({length:k},(_,j)=>plus(b,scale(minus(q,b),(j+1)/k)))
+  })
+  const point=(i:number)=>a[Math.max(0,Math.min(i,n-1))],tension=f.curve/100,out:XY[]=[a[0]]
+  for(let i=0;i<n-1;i++){
+    const b=point(i),c=point(i+1),span=length(minus(c,b))
+    const control=(q:XY,v:XY)=>plus(q,scale(unit(v),tension*Math.min(span*.46,length(v)/6)))
+    const u=control(b,minus(c,point(i-1))),v=control(c,minus(b,point(i+2))),k=Math.max(2,Math.round(span/8))
+    for(let j=1;j<=k;j++){
+      const t=j/k,s=1-t
+      out.push(pt(s*s*s*b.x+3*s*s*t*u.x+3*s*t*t*v.x+t*t*t*c.x,s*s*s*b.y+3*s*s*t*u.y+3*s*t*t*v.y+t*t*t*c.y))
+    }
+  }
+  return out
 }
 
 // Under a fixed style the basemap takes the style's own colors.
@@ -121,22 +142,10 @@ function ornaments(f:Feature,t:MapTheme,base=f.color){
   return marks.map(i=>group(f.points[i],'M-15 -3q5 -4 10 0t10 0t10 0M-10 4q5 -4 10 0t10 0')).join('')
 }
 
-// Loose parallel strokes across a shape's bounds, seeded by the feature, each bowing a little.
+// Loose strokes across a shape, in the feature's color darkened toward the ink.
 function scrawlFill(f:Feature,color:string,ink:string):[string,string]{
-  const xs=f.points.map(q=>q.x),ys=f.points.map(q=>q.y),pad=40
-  const x0=Math.min(...xs)-pad,x1=Math.max(...xs)+pad,y0=Math.min(...ys)-pad,y1=Math.max(...ys)+pad
-  const cx=(x0+x1)/2,cy=(y0+y1)/2,reach=Math.hypot(x1-x0,y1-y0)/2
-  const park=f.kind==='Park',a=(park?-52:28)*Math.PI/180,dir=pt(Math.cos(a),Math.sin(a)),n=pt(-dir.y,dir.x)
-  let seed=7;for(const c of f.id)seed=(seed*31+c.charCodeAt(0))%9973
-  const rnd=(k:number)=>{const x=Math.sin((seed+k)*127.1+311.7)*43758.5453;return x-Math.floor(x)}
-  let d='',k=0
-  for(let o=-reach;o<reach&&k<600;k++){
-    const base=pt(cx+n.x*o,cy+n.y*o),a1=plus(base,scale(dir,-reach)),b1=plus(base,scale(dir,reach))
-    const mid=plus(scale(plus(a1,b1),.5),scale(n,(rnd(k)-.5)*2.6))
-    d+=`M${coord(a1)}Q${coord(mid)} ${coord(b1)}`
-    o+=6+rnd(k+1000)*2.4
-  }
-  return [color,`<path d="${d}" fill="none" stroke="${mix(color,ink,park?.42:.38)}" stroke-opacity=".6" stroke-width="1.1"/>`]
+  const park=f.kind==='Park'
+  return [color,`<path d="${hatchLines(f.points,park?-52:28,seedOf(f.id))}" fill="none" stroke="${mix(color,ink,park?.42:.38)}" stroke-opacity=".6" stroke-width="1.1"/>`]
 }
 
 export function drawFeature(f:Feature,t:MapTheme,edit=false,selected=false){
@@ -178,6 +187,17 @@ export function drawFeature(f:Feature,t:MapTheme,edit=false,selected=false){
     else if(f.kind==='Path'){stroke=mix(ink,t.paper,.3);main=1;mainDash='stroke-dasharray="4 3"'}
     else if(f.kind==='Boundary'){stroke=mix(ink,t.paper,.25);main=1.1;mainDash='stroke-dasharray="9 3 2 3"'}
   }
+  if(t.bespoke?.scrawl&&['River','Highway'].includes(f.kind)&&f.points.length>1){
+    // Drawn by hand: a river is water between two inked banks; a highway is two pen lines with bare paper between.
+    const highway=f.kind==='Highway',edge=highway?mix(ink,t.paper,.12):mix(ink,color,.35),w=Math.max(4,width)
+    over=`<path d="${handBanks(featureSamples(f),w,seedOf(f.id))}" fill="none" stroke="${edge}" stroke-width="${highway?1.4:1.2}" stroke-dasharray="${penLifts(seedOf(f.id))}"/>`
+    // An extended river runs on past the map; its banks run on with it, straight.
+    if(f.extend){
+      const bank=(q:XY,b:XY)=>{const d=unit(minus(q,b)),n=pt(-d.y*w/2,d.x*w/2);return [1,-1].map(k=>ray(plus(q,scale(n,k)),plus(b,scale(n,k)))).join('')}
+      over+=`<path class="riverEnds" data-banks="1" d="${bank(a[0],a[1])+bank(a.at(-1)!,a.at(-2)!)}" fill="none" stroke="${edge}" stroke-width="${highway?1.4:1.2}"/>`
+    }
+    if(highway){stroke=t.paper;line=''}
+  }
   if(t.bespoke?.scrawl&&area&&f.filled&&['Park','Lake','Coast'].includes(f.kind)){
     // Colored in by hand: a pale wash and loose hatching that slip off the outline, inside an outline drawn twice.
     const [wash,hatching]=scrawlFill(f,color,ink)
@@ -189,9 +209,9 @@ export function drawFeature(f:Feature,t:MapTheme,edit=false,selected=false){
   if(f.kind==='Mountains'){
     // Mountains are drawn as peaks; under a pencil style the area itself is left as bare paper.
     const hills=t.bespoke?.hills
-    if(pencil||hills){mainFill='transparent';stroke='none'}
-    const style=hills?{ink,paper:mix(t.paper,'#b8955a',.3),shade:0,line:.9,form:'hill' as const}:pencil?{ink,paper:fillOf(t),shade:.92,line:.8}:{ink:mix(color,t.dark?'#ffffff':'#4d3d2a',.62),paper:color,shade:.4,line:.8}
-    over+=peakField(f.points,style)
+    if(pencil||hills||t.bespoke?.scrawl){mainFill='transparent';stroke='none'}
+    const style=t.bespoke?.scrawl?{ink,paper:fillOf(t),shade:0,line:1.1,form:'doodle' as const}:hills?{ink,paper:mix(t.paper,'#b8955a',.3),shade:0,line:.9,form:'hill' as const}:pencil?{ink,paper:fillOf(t),shade:.92,line:.8}:{ink:mix(color,t.dark?'#ffffff':'#4d3d2a',.62),paper:color,shade:.4,line:.8}
+    over+=peakField(f.points,style,style.form==='doodle'?1.25:1)
   }
   const labelColor=t.bespoke?mix(t.ink,t.paper,.3):t.dark?mix(f.labelColor,'#ffffff',.64):f.labelColor
   const label=f.text?`<text data-kind="geoLabel" data-id="${f.id}" transform="translate(${coord(f.follow?pt():plus(mean(f.points),f.label))})"

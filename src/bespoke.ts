@@ -81,6 +81,48 @@ export function handLine(points:XY[],radius:number,amp:number,seed:number,stops:
   }
   return out
 }
+// Loose parallel strokes across the bounds of a shape, at an angle in degrees, each bowing a little.
+// Clip them to the shape. Seeded, so they stay put on every redraw.
+export function hatchLines(points:XY[],angle:number,seed:number,step=6){
+  const xs=points.map(q=>q.x),ys=points.map(q=>q.y),pad=40
+  const x0=Math.min(...xs)-pad,x1=Math.max(...xs)+pad,y0=Math.min(...ys)-pad,y1=Math.max(...ys)+pad
+  const cx=(x0+x1)/2,cy=(y0+y1)/2,reach=Math.hypot(x1-x0,y1-y0)/2
+  const a=angle*Math.PI/180,dir=pt(Math.cos(a),Math.sin(a)),n=pt(-dir.y,dir.x)
+  let d='',k=0
+  for(let o=-reach;o<reach&&k<600;k++){
+    const base=pt(cx+n.x*o,cy+n.y*o),a1=plus(base,scale(dir,-reach)),b1=plus(base,scale(dir,reach))
+    const mid=plus(scale(plus(a1,b1),.5),scale(n,(hash(seed+k)-.5)*2.6))
+    d+=`M${coord(a1)}Q${coord(mid)} ${coord(b1)}`
+    o+=step+hash(seed+k+1000)*step*.4
+  }
+  return d
+}
+// A Doodle zone: a pale wash and two crossing sets of hatching that slip a little off the shape,
+// inside a dashed outline drawn by hand, gone over twice.
+export function scrawlZone(points:XY[],color:string,fill:number,id:string){
+  const seed=seedOf(id),ring=[...points,points[0]],clip=`zone-scrawl-${id}`
+  const shape='M'+points.map(coord).join('L')+'Z'
+  const lines=(a:number,s:number)=>`<path d="${hatchLines(points,a,s,10)}" fill="none" stroke="${color}" stroke-opacity="${fixed(Math.min(.75,.25+fill))}" stroke-width="1.1" stroke-linecap="round"/>`
+  const edge=(s:number,w:number,o:number)=>`<path d="${polyline(handLine(ring,0,1.6,s))}" fill="none" stroke="${color}" stroke-width="${w}" stroke-opacity="${o}" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="9 5"/>`
+  return `<clipPath id="${clip}"><path d="${shape}" transform="translate(2 1.5)"/></clipPath>`+
+    `<path d="${shape}" transform="translate(2 1.5)" fill="${color}" fill-opacity="${fixed(fill*.6)}"/>`+
+    `<g clip-path="url(#${clip})">${lines(35,seed)}${lines(-58,seed+300)}</g>`+
+    `<path d="${shape}" fill="${color}" fill-opacity="0" stroke="none"/>`+edge(seed,2.4,1)+edge(seed+50,1,.45)
+}
+// The two edges of a band of the given width along a line, drawn by hand: each sways on its own and
+// the pen lifts now and then, leaving a short gap. Returns path data for both.
+export function handBanks(center:XY[],width:number,seed:number,amp=1.3){
+  if(center.length<2)return ''
+  const side=(k:number)=>center.map((v,i)=>{
+    const a=center[Math.max(0,i-1)],b=center[Math.min(center.length-1,i+1)],d=length(minus(b,a))>.01?unit(minus(b,a)):pt(1,0)
+    return plus(v,scale(pt(-d.y,d.x),k*width/2))
+  })
+  return polyline(handLine(side(1),0,amp,seed))+polyline(handLine(side(-1),0,amp,seed+17))
+}
+// A dash pattern of long strokes with short, uneven pen lifts between them.
+export function penLifts(seed:number){
+  return Array.from({length:8},(_,i)=>`${Math.round(60+hash(seed+i*2)*140)} ${(2+hash(seed+i*2+1)*4).toFixed(1)}`).join(' ')
+}
 // A filled stroke that presses harder through the middle and lifts at the ends, with a slight
 // unevenness of pressure along the way.
 export function penStroke(q:XY[],width:number,seed:number){
@@ -847,7 +889,7 @@ export function decoFrame(t:MapTheme,w:number,h:number){
 // a lit left slope and a dark right face that runs down a ridge toward the viewer, so a crowd of
 // them reads as a range on the ground rather than a skyline. Peaks go inside peakGroup(), which
 // carries the shared ink and line width; the dark face is filled at the style's shade.
-type PeakStyle={ink:string,paper:string,shade:number,line:number,form?:'peak'|'hill'}
+type PeakStyle={ink:string,paper:string,shade:number,line:number,form?:'peak'|'hill'|'doodle'}
 const r1=(n:number)=>Math.round(n*10)/10
 const P=(q:XY)=>`${r1(q.x)} ${r1(q.y)}`
 const towards=(a:XY,b:XY,k:number)=>pt(a.x+(b.x-a.x)*k,a.y+(b.y-a.y)*k)
@@ -877,6 +919,22 @@ export function peak(x:number,y:number,w:number,h:number,seed:number,s:PeakStyle
     `<path d="M${P(towards(S,shine,.35))}L${P(towards(shine,F,.4))}" stroke="${s.paper}" stroke-width=".55"/>`+
     `<path d="${trace(outline)}${trace([S,...ridge,F])}"/><path d="${lit}" stroke-width="${r1(s.line*.55)}"/>`
 }
+// A peak as a child draws one: a wobbly caret, a snowcap zigzag on the taller ones and a few
+// strokes of shading down one side.
+export function doodlePeak(x:number,y:number,w:number,h:number,seed:number,s:PeakStyle){
+  const R=(k:number)=>hash(seed*9+k)
+  const tip=pt(x+(R(1)-.5)*w*.3,y-h),L=pt(x-w,y),E=pt(x+w*(.9+R(2)*.2),y)
+  const side=(a:XY,b:XY,k:number)=>{const m=towards(a,b,.5);return `Q${P(pt(m.x+(R(k)-.5)*w*.18,m.y+(R(k+1)-.5)*w*.12))} ${P(b)}`}
+  const outline=`M${P(L)}${side(L,tip,3)}${side(tip,E,5)}`
+  let snow=''
+  if(h>w*1.1&&R(7)<.7){
+    const a=towards(tip,L,.32),b=towards(tip,E,.32),n=3
+    snow=`M${P(a)}`+Array.from({length:n},(_,i)=>{const q=towards(a,b,(i+1)/n);return `L${P(pt(q.x-(b.x-a.x)/n/2,q.y+w*.14))}L${P(q)}`}).join('')
+  }
+  const hatch=[.4,.58,.76].map(k=>{const a=towards(tip,E,k);return `M${P(a)}l${r1(-w*.22)} ${r1(w*.32)}`}).join('')
+  return `<path d="${outline}Z" fill="${s.paper}" stroke="none"/><path d="${outline}"/>`+
+    (snow?`<path d="${snow}" stroke-width="${r1(s.line*.8)}"/>`:'')+`<path d="${hatch}" stroke-width="${r1(s.line*.6)}" stroke-opacity=".7"/>`
+}
 // A rounded hummock, as board games draw hill country: a soft dome with hatching on its shaded side.
 export function hill(x:number,y:number,w:number,h:number,seed:number,s:PeakStyle){
   const lean=(hash(seed*5+1)-.5)*w*.3,top=h*.62
@@ -899,14 +957,14 @@ const edgeDistance=(q:XY,ring:XY[])=>Math.min(...ring.map((a,i)=>{
   return length(minus(q,plus(a,scale(d,k))))
 }))
 type Placed={x:number,y:number,w:number,h:number,seed:number}
-const drawPeaks=(list:Placed[],s:PeakStyle)=>peakGroup(s,list.sort((a,b)=>a.y-b.y||a.x-b.x).map(q=>(s.form==='hill'?hill:peak)(q.x,q.y,q.w,q.h,q.seed,s)).join(''))
+const drawPeaks=(list:Placed[],s:PeakStyle)=>peakGroup(s,list.sort((a,b)=>a.y-b.y||a.x-b.x).map(q=>(s.form==='hill'?hill:s.form==='doodle'?doodlePeak:peak)(q.x,q.y,q.w,q.h,q.seed,s)).join(''))
 // Fills an outline with a crowd of peaks, largest toward the middle, drawn back to front so nearer
 // peaks overlap farther ones.
 export function peakField(ring:XY[],s:PeakStyle,size=1){
   if(ring.length<3)return ''
   const xs=ring.map(q=>q.x),ys=ring.map(q=>q.y)
   const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys)
-  const loose=s.form==='hill'?1.7:1,sx=9*size*loose,sy=7*size*loose,list:Placed[]=[]
+  const loose=s.form==='hill'?1.7:s.form==='doodle'?2.1:1,sx=9*size*loose,sy=7*size*loose,list:Placed[]=[]
   for(let y=minY+sy/2,r=0;y<=maxY+sy&&list.length<400;y+=sy,r++){
     for(let x=minX+(r%2?sx/2:0);x<=maxX&&list.length<400;x+=sx){
       const seed=Math.round(x*7.1+y*3.3),q=pt(x+(hash(seed)-.5)*sx*.9,y+(hash(seed+1)-.5)*sy*.9)

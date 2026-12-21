@@ -6,7 +6,7 @@ import {normal,laneOffset,pointKey,type Band} from './corridors.ts'
 import {runsOn,type Lettering,type Note,type Stop,type XY,type Project,type Settings,type Route,pt,plus,minus,mean,scale,length,unit,textColor,clamp,anchorFor,zoneFill} from './model.ts'
 import {type Drawing,badgeWidth,rounded,coord,world} from './geometry.ts'
 import {placeBadges,endBadge,type BadgeView,type Rect} from './badges.ts'
-import {routeInk,shapedStop,shapedInterchange,seedOf,scribbleCapsule,squareEnds,badgeShape,dimensionLine,decoFrame,cityMark,chipPad,inside,type CarContext} from './bespoke.ts'
+import {routeInk,shapedStop,shapedInterchange,seedOf,scribbleCapsule,scrawlZone,squareEnds,badgeShape,dimensionLine,decoFrame,cityMark,chipPad,inside,type CarContext} from './bespoke.ts'
 import {accent} from './tokens.ts'
 declare const FONT_DATA:string
 declare const EXTRA_FONTS:Record<string,string>
@@ -38,7 +38,8 @@ export function tileLayer(p:Project,cam:Camera){
   }
   return `<g opacity="${opacity/100}" pointer-events="none">${body}</g>`
 }
-export function drawZone(points:XY[],color:string,fill=zoneFill({})){
+export function drawZone(points:XY[],color:string,fill=zoneFill({}),scrawl?:string){
+  if(scrawl)return scrawlZone(points,color,fill,scrawl)
   return `<polygon points="${points.map(coord).join(' ')}" fill="${color}" fill-opacity="${fill}" stroke="${color}" stroke-width="2.5" stroke-linejoin="round" stroke-dasharray="7 6"/>`
 }
 const at=(pos:XY)=>`translate(${coord(pos)})`
@@ -290,7 +291,7 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
   if(!d.single){
     for(const z of p.zones.filter(z=>z.visible&&runsOn(z,v.serviceDay))){
       const mid=plus(mean(z.points),z.label)
-      zones+=`<g ${data('zone',z.id)}>${drawZone(z.points,z.color,zoneFill(z))}</g>`
+      zones+=`<g ${data('zone',z.id)}>${drawZone(z.points,z.color,zoneFill(z),theme.bespoke?.scrawl?z.id:undefined)}</g>`
       if(p.labels&&show('zones'))texts+=`<text ${data('zoneLabel',z.id)} transform="${at(mid)}" text-anchor="middle" ${typeface(z.font||!theme.bespoke?.regionFont?z:{...z,font:theme.bespoke.regionFont},theme,14,theme.bespoke?.regions?400:750).replace(theme.bespoke?.regions?/ letter-spacing="[^"]*"/:/$^/,'')} fill="${theme.bespoke?.regions?theme.bespoke.accent||theme.ink:theme.dark?mix(z.color,'#ffffff',.38):z.color}"${theme.bespoke?.regions?' letter-spacing=".55em"':''}>${esc(z.name)}</text>`
       // Between corners, a + handle adds a corner there: click it, or drag it to place the new corner.
       if(edit&&sel?.id===z.id)handles+=z.points.map((q,i)=>{
