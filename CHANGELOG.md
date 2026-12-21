@@ -17,6 +17,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - In a horizontal or vertical Route view, a branch's first stretch can now turn up to 135°, so it can angle back toward either end of the line it leaves.
 - Branch settings open with a small diagram of where the branch leaves its line, in place of the "On … from …" line.
 - On larger screens, the undo pill now appears at the foot of the map after each map edit, and the map's right-click menu leads with Undo and Redo, each naming its change.
+- Horizontal and vertical Route views take bends: double-click the line, or choose Add bend in its menu, then drag the diamond to jog the line; the bend's menu removes it. Saved as an optional `bends` list on a stretch's turn in `routeViews`; older projects open unchanged.
 - Doodle draws rivers between two hand-inked banks, highways as two pen lines and mountains as doodled peaks.
 - Doodle cross-hatches zones in their color inside a hand-drawn dashed outline.
 - Moderne's vehicle is a night train: a locomotive and two sleeper coaches with lit windows that bend round curves, in place of the gold bullet and its steam puffs.
@@ -64,6 +65,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- A project with a branch turned past 90° in Route view was rejected when reopened or imported; saved turns may now reach 135°.
 - Moving vehicles no longer speed up while a route is being adjusted; a redraw used to advance their clock.
 - On a touch screen, tapping a button or menu item no longer flashes gray before it acts: the browser's tap highlight is off and hover highlights apply only where a pointer can hover.
 - Route badge and marker text stays readable on light route colors: white while it keeps at least 3:1 contrast (the WCAG minimum for bold text), dark otherwise. Amber, green and cyan badges now take dark text on the map, in exports and in the interface.

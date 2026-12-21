@@ -122,6 +122,32 @@ test.describe('desktop',()=>{
     expect(errors).toEqual([])
   })
 
+  test('a double click adds a bend to a diagram; dragging it jogs the line; its menu removes it',async({page})=>{
+    const errors=watchErrors(page)
+    await openApp(page);await settled(page)
+    await openRouteView(page,false)
+    await page.locator('.layout .segmented label:has(input[value=horizontal])').click()
+    await page.waitForTimeout(900)
+    const [a,c]=[await stopAt(page,'Market St'),await stopAt(page,'Central')]
+    await page.mouse.dblclick((a.x+c.x)/2,(a.y+c.y)/2)
+    const handle=page.locator('#canvas [data-kind="dbend"]')
+    await expect(handle).toHaveCount(1)
+    const id=(await routeNamed(page,'Crosstown')).id
+    const bends=async()=>{const shape=(await storedProject(page))!.project.routeViews?.[id]?.shape||{};return Object.values(shape).flatMap((t:any)=>t.bends||[]) as {turn:number,len:number}[]}
+    await expect.poll(async()=>(await bends()).length).toBe(1)
+    const box=(await handle.boundingBox())!,h={x:box.x+box.width/2,y:box.y+box.height/2}
+    await page.mouse.move(h.x,h.y);await page.mouse.down()
+    for(let k=1;k<=8;k++)await page.mouse.move(h.x+k*2,h.y-k*7)
+    await page.mouse.up()
+    await expect.poll(async()=>(await bends())[0]?.turn).not.toBe(0)
+    const moved=(await handle.boundingBox())!
+    await page.mouse.click(moved.x+moved.width/2,moved.y+moved.height/2,{button:'right'})
+    await page.locator('#menu .item',{hasText:'Remove bend'}).click()
+    await expect(handle).toHaveCount(0)
+    await expect.poll(async()=>(await bends()).length).toBe(0)
+    expect(errors).toEqual([])
+  })
+
   test('a label added on a line follows it into Route view',async({page})=>{
     const errors=watchErrors(page)
     await openApp(page);await settled(page)

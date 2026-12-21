@@ -14,7 +14,9 @@ export type Draft={kind:'route',obj:Route,ready:boolean,undo:boolean,bend:boolea
 export type MenuContext={single:boolean,tool:Tool,draft?:Draft,others:MenuTarget[],touch?:boolean,
   // What Undo and Redo would change, named, when there is history to walk.
   history?:{undo?:string,redo?:string,mod:string},
-  shape?:{kind:'stop'|'arrow',name:string,turn:number,len:number,limit:number,saved:boolean},
+  shape?:{kind:'stop'|'arrow'|'bend',name:string,turn:number,len:number,min:number,max:number,saved:boolean},
+  // On a shaped diagram's line: whether a bend fits where the menu opened.
+  addBend?:boolean,
   // The branch under the pointer, on a route's line.
   branch?:{id:string}}
 
@@ -209,14 +211,17 @@ export function contextMenu(p:Project,d:Drawing,t:MenuTarget|undefined,c:MenuCon
     const s=c.shape
     if(s){
       // A stop's stretch, or an arrow, turns and grows from here; the arrow keys do the same.
-      const shape=[entry('ctx-shape','turn-left','Turn left',{hint:'←',data:'data-way="left"',disabled:s.turn<=-s.limit}),
-        entry('ctx-shape','turn-right','Turn right',{hint:'→',data:'data-way="right"',disabled:s.turn>=s.limit}),
+      // A bend's turns shift the line beyond it; Remove bend takes the place of Straighten here.
+      const shape=[entry('ctx-shape','turn-left','Turn left',{hint:'←',data:'data-way="left"',disabled:s.turn<=s.min}),
+        entry('ctx-shape','turn-right','Turn right',{hint:'→',data:'data-way="right"',disabled:s.turn>=s.max}),
         entry('ctx-shape','add','Longer',{hint:'↑',data:'data-way="longer"',disabled:s.len>=8}),
         entry('ctx-shape','minus','Shorter',{hint:'↓',data:'data-way="shorter"',disabled:s.len<=1}),
-        entry('ctx-straighten-here','straighten','Straighten here')]
-      return title(mark(s.kind==='stop'?'stop':'arrow'),s.name,s.kind==='stop'?'Stretch before this stop':'Arrow')+sections(shape,viewItems())
+        s.kind==='bend'?entry('ctx-remove-dbend','trash','Remove bend',{hint:del()}):entry('ctx-straighten-here','straighten','Straighten here')]
+      const detail={stop:'Stretch before this stop',bend:'Bend',arrow:'Arrow'}[s.kind]
+      return title(mark(s.kind==='arrow'?'arrow':s.kind==='bend'?'bend':'stop'),s.name,detail)+sections(shape,viewItems())
     }
-    return (r?title(routeBadge(p,r),r.name,'Route view'):'')+sections(historyItems(c),viewItems(),[entry('network','branch','Back to network')])
+    const bend=c.addBend===undefined?[]:[entry('ctx-add-dbend','bend','Add bend',{disabled:!c.addBend})]
+    return (r?title(routeBadge(p,r),r.name,'Route view'):'')+sections(bend,historyItems(c),viewItems(),[entry('network','branch','Back to network')])
   }
   if(t?.kind==='legend')return `<div class="ctxBody" role="none">${legendMenu()}</div>`
   const o=t&&resolve(p,t)

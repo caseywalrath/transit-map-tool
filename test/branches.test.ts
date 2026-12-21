@@ -4,7 +4,7 @@ import {blank,pt,newRoute,stopAt,isProject,removeStop,removeRoute,viewSettings,u
 import {legs,journeys,allStops,edges,branchName,capOf,branchOrder,servedStops} from '../src/branches.ts'
 import {layout} from '../src/geometry.ts'
 import {diagram,DIRS} from '../src/diagram.ts'
-import {shapeTarget,shapeAt,nudge,setShape,straightenFrom} from '../src/shaping.ts'
+import {shapeTarget,shapeAt,nudge,setShape,straightenFrom,bendAt,canBend,addBend,removeBend} from '../src/shaping.ts'
 import {placeSegmentLabels,treePath,dragAlong} from '../src/segmentLabels.ts'
 import {describeChange} from '../src/changeLabel.ts'
 
@@ -105,7 +105,7 @@ test('dragging a stop turns its stretch in 45° steps and saves it with the rout
   assert.equal(D.y,C.y,'the stretch now lies square to the line')
   assert.equal(Math.abs(D.x-C.x),3*unit)
   // An arm that turns off the spine may turn 135° either way, so it can angle back; length stays 1..8.
-  assert.equal(s.limit,3)
+  assert.equal(s.max,3)
   assert.deepEqual(nudge(v2,{...s,turn:3,len:8},'right'),{turn:3,len:8})
   assert.deepEqual(nudge(v2,{...s,turn:2,len:8},'longer'),{turn:2,len:8})
   assert.deepEqual(nudge(v2,{...s,turn:0,len:2},'left'),{turn:-1,len:2})
@@ -113,10 +113,48 @@ test('dragging a stop turns its stretch in 45° steps and saves it with the rout
   assert.deepEqual(shapeAt(d,v,s,pt(s.pivot.x+back.x*2*unit,s.pivot.y+back.y*2*unit)),{turn:3,len:2})
   // A stretch along the spine turns up to 90°.
   const spine=shapeTarget(d,v,{kind:'stop',id:ids.b})!
-  assert.equal(spine.limit,2)
+  assert.equal(spine.max,2)
   assert.deepEqual(nudge(v2,{...spine,turn:2},'right'),{turn:2,len:spine.len})
   straightenFrom(p,v2,d2,shapeTarget(d2,v2,{kind:'stop',id:ids.d})!)
   assert.equal(p.routeViews?.[r.id]?.shape,undefined)
+})
+test('a bend splits a stretch in place; dragging it makes a jog; removing it straightens the jog',()=>{
+  const {p,r,ids}=forked()
+  const v=routeView(p,r.id,'vertical'),d=layout(p,v)
+  const before=new Map([...d.stops].map(([id,q])=>[id,{x:q.x,y:q.y}]))
+  // D's stretch is four steps square off the spine; a bend two steps along it.
+  const C=d.stops.get(ids.c)!,D=d.stops.get(ids.d)!
+  const spot=bendAt(d,v,pt((C.x+D.x)/2,(C.y+D.y)/2))!
+  assert.equal(spot.stop,ids.d)
+  assert.ok(canBend(d,spot))
+  const was=structuredClone(p)
+  const id=addBend(p,v,d,spot)!
+  assert.equal(describeChange(was,p)?.label,'Added a bend to Main toward D')
+  const v2=viewSettings(p,v),d2=layout(p,v2)
+  for(const [k,q] of before)assert.deepEqual({x:d2.stops.get(k)!.x,y:d2.stops.get(k)!.y},q,'nothing moves')
+  assert.deepEqual(d2.plan!.bends.get(ids.d),[id])
+  // Turning the piece before the bend turns the piece after it back: D shifts, its direction stays.
+  const b=shapeTarget(d2,v2,{kind:'dbend',id})!
+  assert.equal(b.kind,'bend')
+  setShape(p,v2,b,{turn:b.turn+1,len:b.len})
+  const v3=viewSettings(p,v2),d3=layout(p,v3)
+  assert.equal(d3.plan!.stretches.get(ids.d)!.dir,d2.plan!.stretches.get(ids.d)!.dir)
+  assert.notDeepEqual({x:d3.stops.get(ids.d)!.x,y:d3.stops.get(ids.d)!.y},before.get(ids.d))
+  // A bend's corner is on the drawn line.
+  const corner=d3.plan!.pos.get(id)!
+  assert.ok([...d3.segments.values()].flat().some(seg=>Math.hypot(seg.a.x-corner.x*v3.sx,seg.a.y-corner.y*v3.sy)<.01))
+  assert.ok(isProject(JSON.parse(JSON.stringify(p))))
+  assert.ok(removeBend(p,v3,d3,id))
+  const d4=layout(p,viewSettings(p,v3))
+  assert.deepEqual({x:d4.stops.get(ids.d)!.x,y:d4.stops.get(ids.d)!.y},before.get(ids.d),'the jog straightens out')
+  assert.equal(d4.plan!.bends.size,0)
+})
+test('saved turns may reach 135° on a stretch and 90° on a bend',()=>{
+  const {p,r,ids}=forked()
+  p.routeViews={[r.id]:{shape:{[ids.d]:{turn:3,len:2,bends:[{turn:-2,len:1}]}}}}
+  assert.ok(isProject(p))
+  p.routeViews[r.id].shape![ids.d].bends=[{turn:3,len:1}]
+  assert.equal(isProject(p),false)
 })
 test('deleting a stop drops its saved turn',()=>{
   const {p,r,ids}=forked()

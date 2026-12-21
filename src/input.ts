@@ -6,7 +6,7 @@ import {poke} from './vehicles.ts'
 import {pt,scale,plus,minus,mean,length,clamp,anchorFor,type Note,type XY,type Inset} from './model.ts'
 import {snap} from './geometry.ts'
 import {dragAlong} from './segmentLabels.ts'
-import {shapeTarget,shapeAt,setShape,describe,nudge,type ShapeTarget} from './shaping.ts'
+import {shapeTarget,shapeAt,setShape,describe,nudge,bendAt,canBend,addBend,type ShapeTarget} from './shaping.ts'
 import {resizeInset,resizeInsetSource,zoomInset} from './insets.ts'
 import {tools} from './ui.ts'
 import {delay} from './whimsy.ts'
@@ -25,7 +25,7 @@ import {openLeg,addVertex,addZoneVertex,closeEditor,backToList,editStop,editNote
 import {insetSettings,legendSettings} from './panels.ts'
 import {selectable,toggleMulti,deleteSelection,collectGroup,selectArea,pick as pickItem,stopPicking} from './multiSelect.ts'
 import {viewDock,viewButton,viewPanel,showViewPanel} from './viewDock.ts'
-import {pickAt,openContext,keyboardMenu} from './context.ts'
+import {pickAt,openContext,keyboardMenu,dropDiagramBend} from './context.ts'
 import {editor,p,v,shape,tool,multi,picking,undo,camera,space,terrain,route,stop,chosenZone,single,type Target,drag,setCorner,setDeferredPoints,setSel,setSpace,setMenuAt,setPressTimer,setDrag,corner,d,sel,zoneDraft,nextBend,menuAt,pressTimer} from './state.ts'
 import {draw,render,mirrorCaret,resetPanel} from './hooks.ts'
 
@@ -62,7 +62,7 @@ let pinch=0,pinchMid=pt(0,0)
 let twoTap:{t:number,gap:number,mid:XY,moved:boolean}|undefined
 // The last moments of a pan, for the speed of a flick; and the last tap on empty map, for a double tap.
 let panTrail:{x:number,y:number,t:number}[]=[]
-let emptyTap:{x:number,y:number,t:number}|undefined
+let emptyTap:{x:number,y:number,t:number}|undefined,lineTap:{x:number,y:number,t:number}|undefined
 // On touch, a tap on open map while drawing a route proposes the next stop; a second tap on it places it.
 let candidate:XY|undefined
 const broad=new Set(['feature','zone'])
@@ -337,6 +337,16 @@ export function installInput(){
     if(prev.inset!==undefined){insetSettings(prev.inset,prev.source);return}
     const q=place(e)
     if(single()){
+      // In a shaped diagram, a double click or double tap on the line adds a bend there, selected,
+      // ready to drag. The click is caught here, as the first one redraws the map.
+      const now=performance.now(),last=lineTap
+      lineTap=t?.kind==='route'&&d.straight?{x:e.clientX,y:e.clientY,t:now}:undefined
+      if(lineTap&&last&&now-last.t<320&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<30){
+        lineTap=undefined
+        const spot=bendAt(d,v,q)
+        if(spot&&canBend(d,spot)){checkpoint();const id=addBend(p,v,d,spot);if(id){setSel({kind:'dbend',id});changed();return}}
+        else toast('A bend needs a stretch longer than one step')
+      }
       setSel(t);draw(t?.id);return
     }
     switch(tool){
@@ -493,6 +503,7 @@ export function installInput(){
       else if(multi.size>1&&!single())deleteSelection()
       else if(sel&&terrain(sel.id)&&corner>=0)dropVertex(terrain(sel.id)!) 
       else if(sel&&!single()){closeMenu();remove(sel.id)}
+      else if(sel?.kind==='dbend'&&single()){closeMenu();dropDiagramBend(sel.id)}
       return
     }
     // Arrow keys shape the diagram at the selected stop or arrow, as its menu does.

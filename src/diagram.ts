@@ -15,12 +15,26 @@ export const forwardOf=(v:Settings)=>v.layout==='vertical'?2:0
 // A stretch: from its parent (nearer the anchor) to this node, turn relative to the stretch before it.
 // A stretch that turns off a line carrying on through its parent (off) may turn up to 135°, so a branch
 // can angle back toward the start of the line it leaves; any other stretch up to 90°.
-export type Stretch={parent:string,base:number,dir:number,turn:number,len:number,saved:boolean,off:boolean}
+// A stretch with bends runs in pieces: the first leaves the parent at turn and len, each later one turns
+// from the piece before it; dir is the last piece's, which the stretches beyond start from.
+export type Piece={dir:number,len:number}
+export type Stretch={parent:string,base:number,dir:number,turn:number,len:number,saved:boolean,off:boolean,pieces:Piece[]}
+// A diagram bend's node id: its stretch's stop and its place among the stretch's bends, from 1.
+export const bendNode=(n:string,k:number)=>n+'~'+k
+export function parseBend(id:string){const i=id.lastIndexOf('~');return i<0?undefined:{stop:id.slice(0,i),k:Number(id.slice(i+1))}}
 export type ArrowPlan={key:string,route:Route,at:string,toward:string,dir:number,base:number,len:number,tip:string,saved:boolean}
 export type Plan={
   pos:Map<string,XY>,legStops:Map<string,string[]>,extra:Map<string,Stop>,labels:Map<string,LabelSpot>,
   connecting:DrawnLeg[],arrows:ArrowPlan[],spine:string[],anchor:string,stretches:Map<string,Stretch>,
-  unit:number,flipped:boolean,forward:number,chips:Map<string,XY>
+  unit:number,flipped:boolean,forward:number,chips:Map<string,XY>,
+  // Each bent stretch's bend nodes, from its parent end, keyed by the stretch's stop.
+  bends:Map<string,string[]>
+}
+// The bend nodes between two neighboring diagram stops, in order from a to b.
+export function bendsBetween(plan:Plan,a:string,b:string){
+  if(plan.stretches.get(b)?.parent===a)return plan.bends.get(b)||[]
+  if(plan.stretches.get(a)?.parent===b)return [...(plan.bends.get(a)||[])].reverse()
+  return []
 }
 const kept=(r:Route,s:Stop|undefined,v:Settings)=>!!s&&!s.bend&&serves(r,s)&&!v.hiddenStops?.includes(s.id)
 
@@ -70,7 +84,7 @@ export function diagram(p:Project,v:Settings,routes:Route[],all:Map<string,Stop>
     for(let i=1;i<list.length;i++)link(list[i-1],list[i],id.split('/')[0]===routes[0]?.id)
   }
   const nodes=[...adj.keys()]
-  const empty:Plan={pos:new Map(),legStops,extra,labels:new Map(),connecting:[],arrows:[],spine:[],anchor:'',stretches:new Map(),unit:unitOf(v),flipped:!!v.flipped,forward:forwardOf(v),chips:new Map()}
+  const empty:Plan={pos:new Map(),legStops,extra,labels:new Map(),connecting:[],arrows:[],spine:[],anchor:'',stretches:new Map(),unit:unitOf(v),flipped:!!v.flipped,forward:forwardOf(v),chips:new Map(),bends:new Map()}
   if(!nodes.length)return empty
   // A tree has one fewer edge than stops; more means routes split and rejoin.
   const seen=new Set<string>(),queue=[nodes[0]]
@@ -167,7 +181,9 @@ export function diagram(p:Project,v:Settings,routes:Route[],all:Map<string,Stop>
       const wide=v.layout==='vertical'&&onSpine.has(up)&&!onSpine.has(n)&&size.get(n)!>1&&!DIRS[mod8(base+turn)].y
       const len=saved?.len??(wide?4:2)+(bump.get(n)||0)
       taken.add(mod8(base+turn))
-      stretches.set(n,{parent:up,base,dir:mod8(base+turn),turn,len,saved:!!saved,off})
+      const pieces=[{dir:mod8(base+turn),len}]
+      for(const b of saved?.bends||[])pieces.push({dir:mod8(pieces.at(-1)!.dir+b.turn),len:b.len})
+      stretches.set(n,{parent:up,base,dir:pieces.at(-1)!.dir,turn,len,saved:!!saved,off,pieces})
     }
   }
   const place=()=>{
@@ -175,7 +191,11 @@ export function diagram(p:Project,v:Settings,routes:Route[],all:Map<string,Stop>
     for(const n of order){
       if(n===anchor)continue
       const s=stretches.get(n)!
-      pos.set(n,plus(pos.get(s.parent)!,scale(DIRS[s.dir],s.len)))
+      let at=pos.get(s.parent)!
+      s.pieces.forEach((piece,k)=>{
+        at=plus(at,scale(DIRS[piece.dir],piece.len))
+        pos.set(k<s.pieces.length-1?bendNode(n,k+1):n,at)
+      })
     }
     return pos
   }
@@ -198,6 +218,7 @@ export function diagram(p:Project,v:Settings,routes:Route[],all:Map<string,Stop>
     walk();grid=place()
   }
   const plan:Plan={...empty,spine,anchor,stretches}
+  for(const [n,s] of stretches)if(s.pieces.length>1)plan.bends.set(n,s.pieces.slice(1).map((_,k)=>bendNode(n,k+1)))
   const arrows=connectingArrows(p,v,routes,all,legStops,adj,stretches,grid,anchor,parent,real,geoSide,lateral)
   plan.connecting=arrows.legs;plan.arrows=arrows.arrows
   for(const [id,s] of arrows.extra)extra.set(id,s)
@@ -215,7 +236,10 @@ export function diagram(p:Project,v:Settings,routes:Route[],all:Map<string,Stop>
 }
 // Two stretches crossing each other, other than at a shared stop.
 function crossing(order:string[],stretches:Map<string,Stretch>,grid:Map<string,XY>,rootOf:(n:string)=>string|undefined){
-  const segs=order.filter(n=>stretches.has(n)).map(n=>({n,a:grid.get(stretches.get(n)!.parent)!,b:grid.get(n)!}))
+  const segs=order.filter(n=>stretches.has(n)).flatMap(n=>{
+    const s=stretches.get(n)!,pts=[s.parent,...s.pieces.slice(1).map((_,k)=>bendNode(n,k+1)),n].map(id=>grid.get(id)!)
+    return pts.slice(1).map((b,k)=>({n,a:pts[k],b}))
+  })
   const cross=(o:XY,a:XY,b:XY)=>(a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x)
   const same=(a:XY,b:XY)=>a.x===b.x&&a.y===b.y
   for(let i=0;i<segs.length;i++)for(let j=i+1;j<segs.length;j++){
@@ -242,7 +266,7 @@ function connectingArrows(p:Project,v:Settings,routes:Route[],all:Map<string,Sto
   const taken=new Map<string,Set<number>>()
   const take=(n:string,d:number)=>{if(!taken.has(n))taken.set(n,new Set());taken.get(n)!.add(mod8(d))}
   for(const n of adj.keys())for(const k of adj.get(n)!){
-    const s=stretches.get(k)?.parent===n?stretches.get(k)!.dir:stretches.get(n)?.parent===k?stretches.get(n)!.dir+4:undefined
+    const s=stretches.get(k)?.parent===n?stretches.get(k)!.pieces[0].dir:stretches.get(n)?.parent===k?stretches.get(n)!.dir+4:undefined
     if(s!==undefined)take(n,s)
   }
   // The real heading of the line at a node, to turn real directions into the diagram's.
@@ -338,7 +362,7 @@ function labelSpots(v:Settings,plan:Plan,adj:Map<string,Set<string>>,grid:Map<st
   const used=new Map<string,Set<number>>()
   const add=(n:string,q:XY)=>{const d=dirOf(q);if(d<0)return;if(!used.has(n))used.set(n,new Set());used.get(n)!.add(d)}
   const dirOf=(q:XY)=>{const l=length(q);if(l<1e-9)return -1;const a=Math.atan2(q.y,q.x);return mod8(Math.round(a/(Math.PI/4)))}
-  for(const [n,list] of adj)for(const k of list)add(n,minus(grid.get(k)!,grid.get(n)!))
+  for(const [n,list] of adj)for(const k of list)add(n,minus(grid.get(bendsBetween(plan,n,k)[0]||k)!,grid.get(n)!))
   for(const a of plan.arrows)add(a.at,minus(grid.get(a.tip)!,grid.get(a.at)!))
   const centre=grid.get(anchor)!
   for(const n of adj.keys()){

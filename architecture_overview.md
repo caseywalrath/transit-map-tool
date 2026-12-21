@@ -19,8 +19,8 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `src/colorPicker.ts` | Swatches, native color selection, RGB and hex input, and synchronization with the sidebar form |
 | `src/geometry.ts` | Grid, octilinear segments, laying out each route's legs (main line and branches) for the network and Route view, arrowheads at route ends, label placement and map projection |
 | `src/branches.ts` | A route as a tree: its legs, journeys, stops and edges, branch order and names, and end caps |
-| `src/diagram.ts` | Route view's horizontal and vertical diagrams: the spine, anchor and stretches walked out from it with saved turns, connecting-route lanes and arrows, and where labels and chips go |
-| `src/shaping.ts` | Shaping a horizontal or vertical Route view: turning and lengthening a stretch or an arrow by drag, menu or arrow keys, and Straighten here |
+| `src/diagram.ts` | Route view's horizontal and vertical diagrams: the spine, anchor and stretches walked out from it with saved turns and bends, connecting-route lanes and arrows, and where labels and chips go |
+| `src/shaping.ts` | Shaping a horizontal or vertical Route view: turning and lengthening a stretch, a bend or an arrow by drag, menu or arrow keys; adding and removing bends; and Straighten here |
 | `src/segmentLabels.ts` | Labels anchored to a stretch of route: the path through the route, the piece, orientation, side and fit, and dragging along the line |
 | `src/badges.ts` | Automatic route badge placement along the lines for the current view, and the start-of-line badge for each route in Route view |
 | `src/corridors.ts` | Collinear spans, shared lane ordering, variable line widths and transitions |
