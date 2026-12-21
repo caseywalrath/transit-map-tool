@@ -69,7 +69,7 @@ export function layout(p:Project,view:Settings){
       const found=all.get(id)!
       // A stop hidden in Route view stays on the drawn line as a plain point.
       const s=single&&v.hiddenStops?.includes(id)||leg.arrow&&index>0?{...found,bend:true}:found
-      if(straight&&s.bend&&!leg.arrow)return
+      if(straight&&s.bend&&!leg.arrow&&!plan?.junctions.has(id))return
       const raw=plan?plan.pos.get(id)!:s
       const q=project(raw)
       const stop={...s,...q}

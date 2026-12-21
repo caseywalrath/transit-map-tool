@@ -62,6 +62,7 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `src/actions.ts` | What each `data-act` button, switch and field does, and renaming the project in the header |
 | `src/files.ts` | SVG, PNG and JPEG output |
 | `src/routeEnds.ts` | Moving a route's end: trimming to an earlier stop, ending at another stop, a new end stop, and releasing stops that leave the route |
+| `src/junctions.ts` | Junctions: bends several routes share, finding a bend to join, joining, detaching and the junctions among Route view's routes |
 | `src/simplify.ts` | Network graph, stop scoring and whole-network stop simplification |
 | `src/schematic.ts` | Whole-network layouts: compact scaling, greedy 45° straightening with refinement, the octilinear grid-graph schematic, and warping |
 | `src/compress.ts` | Space compression: radial falloff, density bands, shortened bridge runs, closing empty grid rows and columns, and nearest-stop carrying |
@@ -78,6 +79,7 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `test/gtfs.test.ts` | GTFS import, stop merging, route trees and branches, pattern rows and splitting, headways and Flex zone tests |
 | `test/connections.test.ts` | Route view connections and their chips, project validation for insets and badges, inset resizing and zoom, source handles and filters, and microtransit schedules |
 | `test/tools.test.ts` | Editing tools: the 45° lock, straightening, loops, lane swaps and transfer validation |
+| `test/junctions.test.ts` | Joining and detaching bends and running routes together from a junction in Route view |
 | `test/routeEnds.test.ts` | Trimming, moving and detaching route ends, branch limits and stops leaving a route |
 | `test/whimsy.test.ts` | Names for new stops and routes, color-name changes, failure messages and vehicle pacing |
 | `test/e2e/` | Playwright browser tests and accessibility checks |

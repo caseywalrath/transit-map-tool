@@ -123,8 +123,13 @@ export function transferOptions(p:Project,s:Stop){
   return {linked:linked.map(id=>p.stops.find(k=>k.id===id)!).filter(Boolean),near}
 }
 function stopMenu(p:Project,s:Stop,top:string[]){
-  if(s.bend)return title(mark('bend'),'Route bend','Shapes the line between stops')+sections(top,
-    [entry('make-stop','stop','Convert to stop')],[entry('remove','trash','Delete bend',{hint:del(),danger:true})])
+  if(s.bend){
+    const users=p.routes.filter(r=>hasStop(r,s.id))
+    const junction=users.length>1
+    return title(mark('bend'),junction?'Junction':'Route bend',junction?plural(users.length,'route')+' turn here together':'Shapes the line between stops')+sections(top,
+      junction?users.slice(0,4).map(r=>entry('detach-bend','unlink','Detach '+r.name,{data:`data-rid="${r.id}"`,disabled:!canEdit(p,'transit')})):[],
+      [entry('make-stop','stop','Convert to stop')],[entry('remove','trash','Delete bend',{hint:del(),danger:true})])
+  }
   const routes=p.routes.filter(r=>hasStop(r,s.id))
   const ends=routes.filter(r=>r.stops[0]===s.id||r.stops.at(-1)===s.id).slice(0,3)
   const branchEnds=routes.flatMap(r=>(r.branches||[]).filter(b=>b.stops.at(-1)===s.id).map(b=>({r,b}))).slice(0,3)
