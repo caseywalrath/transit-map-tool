@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Segment labels</title>
+<meta name="claude:search" content="A design proposal for segment labels in a transit map editor: road names and headway notes pinned to the stretch of line between two stops. Shows a sample route diagram with numbered labels, small diagrams of the placement rule for each kind of segment, and how one label follows its segment between the network and route views.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fbfcff,#121a2a);--paper:light-dark(#ffffff,#192235);--ink:light-dark(#1c2438,#edf1fc);--ink2:light-dark(#38435a,#d3def4);
+--muted:light-dark(#606c84,#a6b3cb);--seg:light-dark(#6b7489,#9fabc4);--rule:light-dark(#e4e7ef,#334159);--band:light-dark(#f1f3f8,#1b2436);
+--violet:light-dark(#6745eb,#b69aff);--on-violet:light-dark(#fff,#161d36);
+--brt:#79b843;--r35:#7a3db0;--chip:#7a3db0}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "DM Sans","Segoe UI",sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font-size:14px}
+main{max-width:1240px;margin:0 auto;padding:28px 20px 56px}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 10px;font-weight:750;letter-spacing:-.01em}
+h2{font-size:24px;line-height:1.15;margin:0 0 6px;font-weight:700}
+.lede{font-size:17px;color:var(--ink2);max-width:68ch;margin:0 0 24px}
+p{max-width:70ch}
+.hero{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:28px;align-items:start;background:var(--paper);border-radius:20px;padding:22px;box-shadow:0 5px 16px #2333650d,0 0 0 1px #2430500d}
+@media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}}
+svg{display:block;width:100%;height:auto}
+.stop{font-weight:700;font-size:13px;fill:var(--ink)}
+.seg{font-style:italic;font-weight:500;font-size:12px;fill:var(--seg);stroke:var(--paper);stroke-width:3px;paint-order:stroke}
+.mark{font-weight:650;font-size:12px;fill:var(--seg);stroke:var(--paper);stroke-width:3px;paint-order:stroke}
+.tag{fill:var(--violet)}.tagt{fill:var(--on-violet);font-size:11px;font-weight:800}
+.node{fill:var(--paper);stroke:var(--ink);stroke-width:2.5}
+.tick{stroke:var(--seg);stroke-width:1.3;stroke-dasharray:4 3}
+.ghost{fill:none;stroke:var(--violet);stroke-width:1.3;stroke-dasharray:3 3}
+ol.keys{list-style:none;padding:0;margin:4px 0 0;display:grid;gap:14px;counter-reset:k}
+ol.keys li{display:grid;grid-template-columns:26px minmax(0,1fr);gap:10px;counter-increment:k}
+ol.keys li::before{content:counter(k);width:22px;height:22px;border-radius:50%;background:var(--violet);color:var(--on-violet);font-size:12px;font-weight:800;display:grid;place-items:center;margin-top:1px}
+ol.keys b{display:block}ol.keys span{color:var(--ink2);font-size:15px}
+.note{font-size:13px;color:var(--muted);margin:10px 0 0}
+section{margin-top:44px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;margin-top:18px}
+figure{margin:0;background:var(--paper);border-radius:14px;padding:14px;box-shadow:0 0 0 1px var(--rule)}
+figcaption{font-size:14px;color:var(--ink2);margin-top:8px}
+figcaption b{color:var(--ink)}
+.pair svg{max-width:440px;margin:0 auto}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;margin-top:18px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;margin-top:18px}
+@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+pre{background:var(--band);border-radius:12px;padding:16px;margin:0;font-size:14px;line-height:1.5}
+ul.steps{margin:0;padding-left:20px;display:grid;gap:8px}
+ul.steps li{max-width:62ch}
+</style>
+</head>
+<body>
+<main>
+<h1>Segment labels sit beside the line, between two stops</h1>
+<p class="lede">A segment label is a note pinned to a stretch of route rather than to a map position, so it follows the stretch into Route view's horizontal and vertical layouts. Road names are set in muted italic; headway notes use the same placement or a mark across the line.</p>
+
+<div class="hero">
+<svg viewBox="60 0 540 540" role="img" aria-label="Vertical route diagram with a road name beside the trunk, a headway mark across it, and road names and a headway note on two dotted branches">
+  <!-- trunk lanes -->
+  <line x1="234" y1="0" x2="234" y2="280" stroke="var(--brt)" stroke-width="8"/>
+  <line x1="246" y1="0" x2="246" y2="350" stroke="var(--brt)" stroke-width="8"/>
+  <!-- dotted branches -->
+  <path d="M246 350L300 404H430" fill="none" stroke="var(--brt)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="0 12"/>
+  <path d="M246 350V490H430" fill="none" stroke="var(--brt)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="0 12"/>
+  <!-- connecting stub with arrow end cap -->
+  <line x1="246" y1="350" x2="150" y2="350" stroke="var(--r35)" stroke-width="6"/>
+  <polygon points="152,341 134,350 152,359" fill="var(--r35)"/>
+  <text x="126" y="354" text-anchor="end" font-size="12" font-weight="700" fill="var(--r35)">Route 35</text>
+  <!-- headway mark -->
+  <line class="tick" x1="200" y1="235" x2="280" y2="235"/>
+  <text class="mark" x="288" y="239">7.5 min combined</text>
+  <!-- segment labels -->
+  <text class="seg" x="216" y="89" text-anchor="end">Federal Blvd</text>
+  <text class="seg" x="365" y="393" text-anchor="middle">Dartmouth Ave</text>
+  <text class="seg" x="365" y="424" text-anchor="middle">30 min each</text>
+  <text class="seg" x="338" y="512" text-anchor="middle">Hampden Ave</text>
+  <!-- stops -->
+  <rect class="node" x="226" y="42" width="28" height="16" rx="8"/>
+  <rect class="node" x="226" y="112" width="28" height="16" rx="8"/>
+  <rect class="node" x="226" y="182" width="28" height="16" rx="8"/>
+  <rect class="node" x="226" y="272" width="28" height="16" rx="8"/>
+  <circle class="node" cx="246" cy="350" r="7"/>
+  <circle class="node" cx="430" cy="404" r="8" stroke-width="3"/>
+  <circle class="node" cx="430" cy="490" r="8" stroke-width="3"/>
+  <text class="stop" x="262" y="54.5">Colfax &amp; Federal</text>
+  <text class="stop" x="262" y="124.5">Decatur-Federal Station</text>
+  <text class="stop" x="262" y="194.5">Alameda Ave</text>
+  <text class="stop" x="262" y="284.5">Evans Ave</text>
+  <text class="stop" x="262" y="354.5">Yale Ave</text>
+  <text class="stop" x="446" y="408.5">Englewood</text>
+  <text class="stop" x="446" y="494.5">Littleton</text>
+  <!-- callouts -->
+  <circle class="tag" cx="134" cy="85" r="9"/><text class="tagt" x="134" y="89" text-anchor="middle">1</text>
+  <circle class="tag" cx="186" cy="235" r="9"/><text class="tagt" x="186" y="239" text-anchor="middle">2</text>
+  <circle class="tag" cx="424" cy="389" r="9"/><text class="tagt" x="424" y="393" text-anchor="middle">3</text>
+  <circle class="tag" cx="424" cy="420" r="9"/><text class="tagt" x="424" y="424" text-anchor="middle">4</text>
+  <circle class="tag" cx="396" cy="508" r="9"/><text class="tagt" x="396" y="512" text-anchor="middle">5</text>
+</svg>
+<div>
+<ol class="keys">
+<li><div><b>Vertical stretch: upright, on the open side</b><span>Opposite the stop labels, centered between the two stops. Connection chips sit level with stops, so the midpoint stays clear of them.</span></div></li>
+<li><div><b>Mark: a point on the line</b><span>A dashed tick across every lane with its text at the end. For a change in headway, a fare boundary or a city limit.</span></div></li>
+<li><div><b>Horizontal stretch: centered above</b><span>On a bent stretch it goes on the longest straight piece, here the run after the 45° turn.</span></div></li>
+<li><div><b>A second label takes the other side</b><span>The road name stays above and the headway note goes below, so one stretch can carry both.</span></div></li>
+<li><div><b>Below when above is taken</b><span>The Englewood branch fills the space above, so Hampden Ave drops under its line.</span></div></li>
+</ol>
+<p class="note">Sample stops adapted from the reference slide. The dotted branches and the arrow on Route 35 are the proposed branch styles and end caps, drawn here for context.</p>
+</div>
+</div>
+
+<section>
+<h2>The segment's shape picks the placement</h2>
+<p>Each rule moves the label off the line and away from what is already there. The user can still switch it to the other side or slide it along the stretch.</p>
+<div class="grid">
+
+<figure>
+<svg viewBox="0 0 260 150" role="img" aria-label="Horizontal segment with stop labels above and the road name centered below">
+  <line x1="40" y1="84" x2="220" y2="84" stroke="var(--brt)" stroke-width="8"/>
+  <circle class="node" cx="40" cy="84" r="6"/><circle class="node" cx="220" cy="84" r="6"/>
+  <text class="stop" x="40" y="64" text-anchor="middle">Alameda</text>
+  <text class="stop" x="220" y="64" text-anchor="middle">Evans</text>
+  <text class="seg" x="130" y="108" text-anchor="middle">Federal Blvd</text>
+</svg>
+<figcaption><b>Horizontal.</b> Centered, on whichever side the stop labels leave free.</figcaption>
+</figure>
+
+<figure>
+<svg viewBox="0 0 260 150" role="img" aria-label="Vertical segment with stop labels on the right, a connection chip on the left at the top stop, and the road name upright on the left at the midpoint">
+  <line x1="130" y1="22" x2="130" y2="128" stroke="var(--brt)" stroke-width="8"/>
+  <circle class="node" cx="130" cy="22" r="6"/><circle class="node" cx="130" cy="128" r="6"/>
+  <text class="stop" x="146" y="26.5">Yale</text>
+  <text class="stop" x="146" y="132.5">Evans</text>
+  <rect x="88" y="14" width="26" height="16" rx="5" fill="var(--chip)"/>
+  <text x="101" y="26" text-anchor="middle" font-size="11" font-weight="800" fill="#fff">35</text>
+  <text class="seg" x="116" y="79" text-anchor="end">Federal Blvd</text>
+</svg>
+<figcaption><b>Vertical.</b> Upright, opposite the stop labels, at the midpoint so it misses the chips at each stop.</figcaption>
+</figure>
+
+<figure>
+<svg viewBox="0 0 260 150" role="img" aria-label="Diagonal segment with the road name rotated along it, reading upward to the right">
+  <line x1="70" y1="130" x2="180" y2="20" stroke="var(--brt)" stroke-width="8"/>
+  <circle class="node" cx="70" cy="130" r="6"/><circle class="node" cx="180" cy="20" r="6"/>
+  <text class="stop" x="84" y="134.5">Yale</text>
+  <text class="stop" x="194" y="24.5">Evans</text>
+  <text class="seg" x="115" y="65" text-anchor="middle" transform="rotate(-45 115 65)">Federal Blvd</text>
+</svg>
+<figcaption><b>Diagonal.</b> Along the line, turned so it never reads upside down.</figcaption>
+</figure>
+
+<figure>
+<svg viewBox="0 0 260 150" role="img" aria-label="Three-lane shared corridor with the road name set below the outermost lane">
+  <line x1="40" y1="68" x2="220" y2="68" stroke="var(--brt)" stroke-width="8"/>
+  <line x1="40" y1="78" x2="220" y2="78" stroke="var(--brt)" stroke-width="8"/>
+  <line x1="40" y1="88" x2="220" y2="88" stroke="var(--r35)" stroke-width="8"/>
+  <rect class="node" x="32" y="60" width="16" height="36" rx="8"/><rect class="node" x="212" y="60" width="16" height="36" rx="8"/>
+  <text class="stop" x="40" y="48" text-anchor="middle">Alameda</text>
+  <text class="stop" x="220" y="48" text-anchor="middle">Evans</text>
+  <text class="seg" x="130" y="112" text-anchor="middle">Federal Blvd</text>
+</svg>
+<figcaption><b>Shared track.</b> Measured from the outermost lane, so it never lands on another route.</figcaption>
+</figure>
+
+<figure>
+<svg viewBox="0 0 260 150" role="img" aria-label="Segment with a bend; the road name sits above the longest straight piece">
+  <path d="M30 50H90L130 90H230" fill="none" stroke="var(--brt)" stroke-width="8" stroke-linejoin="round"/>
+  <circle class="node" cx="30" cy="50" r="6"/><circle class="node" cx="230" cy="90" r="6"/>
+  <text class="stop" x="30" y="74" text-anchor="middle">Yale</text>
+  <text class="stop" x="230" y="114" text-anchor="middle">Littleton</text>
+  <text class="seg" x="180" y="78" text-anchor="middle">Hampden Ave</text>
+</svg>
+<figcaption><b>Bends.</b> On the longest straight piece between the two stops.</figcaption>
+</figure>
+
+<figure>
+<svg viewBox="0 0 260 150" role="img" aria-label="Two-lane vertical trunk crossed by a dashed tick with a headway note at its end">
+  <line x1="104" y1="10" x2="104" y2="140" stroke="var(--brt)" stroke-width="8"/>
+  <line x1="116" y1="10" x2="116" y2="140" stroke="var(--brt)" stroke-width="8"/>
+  <line class="tick" x1="82" y1="75" x2="140" y2="75"/>
+  <text class="mark" x="146" y="79">7.5 min combined</text>
+</svg>
+<figcaption><b>Mark.</b> A point label with a dashed tick across every lane.</figcaption>
+</figure>
+
+<figure>
+<svg viewBox="0 0 260 150" role="img" aria-label="A short segment whose label does not fit, shown faded inside a dashed editor outline">
+  <line x1="95" y1="84" x2="165" y2="84" stroke="var(--brt)" stroke-width="8"/>
+  <circle class="node" cx="95" cy="84" r="6"/><circle class="node" cx="165" cy="84" r="6"/>
+  <text class="stop" x="95" y="64" text-anchor="middle">8th</text>
+  <text class="stop" x="165" y="64" text-anchor="middle">9th</text>
+  <rect class="ghost" x="68" y="96" width="124" height="20" rx="4"/>
+  <text class="seg" x="130" y="110" text-anchor="middle" opacity=".55">Speer Boulevard</text>
+</svg>
+<figcaption><b>Too short.</b> Left out of the drawing and exports; the editor shows a dashed outline so it can be moved or shortened.</figcaption>
+</figure>
+</div>
+</section>
+
+<section>
+<h2>One label follows its segment into every view</h2>
+<p>The label stores the two stops it sits between, not a position. Network view places it on the real geometry; Route view places it on the same stretch after the stops are re-spaced.</p>
+<div class="pair">
+<figure>
+<svg viewBox="0 0 300 160" role="img" aria-label="Network view: the segment runs flat, then diagonally, then flat; the label is rotated along the diagonal, the longest piece">
+  <path d="M30 125H90L170 45H270" fill="none" stroke="var(--brt)" stroke-width="8" stroke-linejoin="round"/>
+  <circle class="node" cx="30" cy="125" r="6"/><circle class="node" cx="270" cy="45" r="6"/>
+  <text class="stop" x="30" y="148" text-anchor="middle">Yale</text>
+  <text class="stop" x="270" y="26" text-anchor="middle">Littleton</text>
+  <text class="seg" x="120" y="77" text-anchor="middle" transform="rotate(-45 120 77)">Hampden Ave</text>
+</svg>
+<figcaption><b>Network view.</b> The diagonal is the longest piece, so the label turns with it.</figcaption>
+</figure>
+<figure>
+<svg viewBox="0 0 300 160" role="img" aria-label="Route view horizontal: the same two stops on a straight line, the label centered below, connection chips under each stop">
+  <line x1="20" y1="70" x2="280" y2="70" stroke="var(--brt)" stroke-width="8"/>
+  <circle class="node" cx="60" cy="70" r="6"/><circle class="node" cx="240" cy="70" r="6"/>
+  <text class="stop" x="60" y="50" text-anchor="middle">Yale</text>
+  <text class="stop" x="240" y="50" text-anchor="middle">Littleton</text>
+  <rect x="47" y="86" width="26" height="16" rx="5" fill="var(--chip)"/>
+  <text x="60" y="98" text-anchor="middle" font-size="11" font-weight="800" fill="#fff">35</text>
+  <text class="seg" x="150" y="94" text-anchor="middle">Hampden Ave</text>
+</svg>
+<figcaption><b>Route view, horizontal.</b> Same anchor, now straight; it sits between the chips at each stop.</figcaption>
+</figure>
+</div>
+</section>
+
+<section>
+<h2>A note gains an optional anchor, so nothing new appears in the sidebar</h2>
+<div class="two">
+<pre><code>// Without `on`, a note stays where it was placed.
+type Note = XY &amp; Lettering &amp; {
+  id, text, size, color, symbol?, hidden?,
+  italic?: boolean,
+  on?: {
+    route: string,   // the route whose line it follows
+    from: string,    // stop ids; usually adjacent,
+    to: string,      //   any two on the route work
+    t?: number,      // 0–1 along the stretch, default 0.5
+    side?: 'auto' | 'left' | 'right',
+    mark?: boolean   // a tick across the lanes
+  }
+}</code></pre>
+<ul class="steps">
+<li><b>Add:</b> right-click the line between two stops and choose Add label here. It opens the usual label editor with italic on and the muted label color.</li>
+<li><b>Move:</b> dragging along the line changes <code>t</code>; dragging across it switches side. Dragging well away offers Detach, which turns it back into a free note.</li>
+<li><b>Edit:</b> label settings show "On BRT South, Colfax &amp; Federal to Decatur-Federal Station", with Side, Mark and Detach.</li>
+<li><b>When stops change:</b> deleting <code>from</code> or <code>to</code> moves the anchor to the neighboring stop. Stops hidden in Route view don't matter, because the label spans the stretch however it is spaced.</li>
+<li><b>Route view:</b> shows anchored notes for the routes on screen. Free notes stay network-only, as they are today.</li>
+</ul>
+</div>
+</section>
+</main>
+</body>
+</html>

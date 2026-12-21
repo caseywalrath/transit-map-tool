@@ -1,0 +1,350 @@
+# Plan: end caps, line styles, segment labels, branches and combined Route view
+
+Status: proposed, not started. Mockup for segment labels: [docs/mockups/segment-labels.html](../mockups/segment-labels.html).
+
+## Goal
+
+Let a user reproduce a schematic like a BRT corridor sheet in two ways:
+
+- **Network view**: lines that continue off the map, branches drawn in their own style, and road names and headway notes on the line.
+- **Route view**: two or more routes compressed into one diagram that branches and bends, with connecting routes shown either as chips or as short stubs.
+
+The reference is a corridor where BRT North and BRT South overlap through the middle and each splits in two at its outer end. In this plan that is **two routes, each with two branches**. The parts that only one branch serves are drawn dotted because each branch runs every 30 minutes.
+
+## Principles
+
+- **One route stays one route.** Branches belong to their route: one row in the route list, one code, one color, one legend entry. They show only in Route settings and on the map.
+- **No overlapping patterns.** A branch leaves its parent at a stop and never runs back over it, so a route is a tree. Lanes are never duplicated and lane merging isn't needed.
+- **Projects without the new fields draw exactly as before.** The trunk keeps the route's id everywhere in the drawing. Each phase must leave the existing tests and screenshots unchanged.
+- **Every new saved field is optional.** Each one gets validation in `src/model.ts`, defaults in `prepare()` in `src/features.ts`, a `CHANGELOG.md` note and an update to `docs/behavior/`.
+
+## Phases
+
+The phases are ordered so each ships something usable on its own. Phases 1 to 3 don't depend on branches. Phase 4 is the big one.
+
+| Phase | Ships | Saved shape | Main files |
+| --- | --- | --- | --- |
+| 1 | End caps | `Route.ends` | `model.ts`, `render.ts`, `bespoke.ts`, `badges.ts`, `editors.ts`, `ui.ts` |
+| 2 | Line style per route | `Route.pattern` | `geometry.ts`, `styles.ts`, `editors.ts`, `multiSelect.ts` |
+| 3 | Segment labels | `Note.on`, `Note.italic` | new `segmentLabels.ts`, `render.ts`, `input.ts`, `contextMenu.ts`, `editors.ts` |
+| 4 | Branches (network view) | `Route.branches` | new `branches.ts`, then every module that reads `r.stops` |
+| 5 | Combined Route view | none (session) | `geometry.ts`, `panels.ts`, `badges.ts`, `connections.ts`, `render.ts` |
+| 6 | Connecting-route stubs | none (session) | `geometry.ts`, `connections.ts`, `render.ts`, `panels.ts` |
+| 7 | Saved Route view setups (needs a decision) | `Project.routeViews` | `model.ts`, `panels.ts`, `projects.ts` |
+| Later | GTFS branches | none | `gtfs.ts` |
+
+---
+
+## Phase 1: End caps
+
+**User-visible.** Route settings gets **Start** and **End** selects, each offering *Terminus* (the default) or *Arrow*. An arrow says the line continues beyond the map. Any text beside the arrow is an ordinary label.
+
+**Data.**
+
+```ts
+type Cap = 'terminus' | 'arrow'
+Route.ends?: {start?: Cap, end?: Cap}   // missing means terminus
+```
+
+Phase 4 adds `end?: Cap` to each branch. A branch has no start, because it leaves its parent at a stop.
+
+**Drawing.**
+- If the route ends at a **bend**, the arrowhead sits on that point.
+- If the route ends at a **stop**, the line carries on past the stop in the direction of the last piece of line, then ends in an arrowhead. The extra length is `0.75 × grid`.
+  - The stop keeps its normal marker.
+  - The arrow is drawn on the route's own lane, so shared corridors work.
+- The arrowhead is a filled triangle in the line color, about 2.2 × the line width long and 2 × wide, drawn by a new `arrowCap()` in `render.ts`.
+  - Fixed styles that redraw lines in `bespoke.ts` get a matching cap: glow keeps its halo, gilt keeps its casing, pixel uses stair steps, blueprint uses an open chevron and Wien ends its car row in a pointed car.
+  - Any style without a cap of its own falls back to the plain triangle.
+- In Route view's horizontal and vertical layouts, an arrow end runs one half step past the last stop.
+  - The start badge (`endBadge` in `badges.ts`) already extends the first segment past the first stop. With an arrow at the start, the badge moves out beyond the arrow tip.
+- End-of-line codes (`badges.ts`) sit just beyond the arrow tip instead of on the stop.
+- Vehicles still turn back at the last stop. They don't drive out to the arrow.
+
+**Menus.** A route's right-click menu gets **Ends ▸**, with *Arrow at start* and *Arrow at end* as check items. The same pair goes in the route bar's More menu.
+
+**Tests.**
+- `test/geometry.test.ts`: where the arrow tip falls when the route ends at a stop and when it ends at a bend; that the tip is offset to the route's lane on shared track.
+- Validation of `ends`.
+- An e2e test that changes End to Arrow and finds the cap in the SVG.
+- Screenshot check across the fixed styles.
+
+---
+
+## Phase 2: Line style per route
+
+**User-visible.** Route settings gets **Line**: *Mode default*, *Solid*, *Dashed* or *Dotted*. This lets a single route draw dotted without changing its mode.
+
+**Data.** `Route.pattern?: ModeStyle['pattern']`. Missing means the mode's pattern.
+
+**Code.**
+- `layout()` builds `styles` from `modeStyle(p, r.mode)`. It becomes `{...modeStyle(...), pattern: r.pattern ?? mode.pattern}`.
+- Everything downstream already reads `d.styles.get(id).pattern` (`render.ts`, the legend). Styles that set their own dashes in `bespoke.ts` (Blueprint) keep their own dashes and ignore this.
+- The legend sample draws the route's own pattern.
+- Multi-select editing gets the same field.
+
+**Phase 4** gives each branch the same field. **Width per route** is out of scope until someone asks for it.
+
+---
+
+## Phase 3: Segment labels
+
+See [the mockup](../mockups/segment-labels.html).
+
+**User-visible.**
+- Right-click the line between two stops and choose **Add label here**. That opens the label editor, with italic on and the muted label color.
+- The label sits beside that stretch of line and follows it into Route view.
+- Dragging it along the line moves it along the stretch. Dragging across the line switches sides. Dragging well away from the line offers **Detach**, which turns it into a free label.
+- Label settings show "On BRT South, Colfax & Federal to Decatur-Federal", with **Side** (Auto, Left, Right), **Mark** and **Detach**.
+- **Mark** draws a dashed tick across every lane with the text at its end. It is meant for headway changes, fare boundaries and similar notes.
+
+**Data.**
+
+```ts
+Note.italic?: boolean
+Note.on?: {
+  route: string,           // route id
+  from: string, to: string, // stop ids on that route, trunk or any branch
+  t?: number,              // 0..1 along the stretch, default .5
+  side?: 'left' | 'right', // missing means automatic
+  mark?: boolean
+}
+```
+
+`x` and `y` stay on the note. They hold its last position in network view, so detaching it, or deleting its route, leaves it where it was drawn.
+
+**Placement**, in a new `src/segmentLabels.ts`. The input is the Drawing (`d.stops` and the route's lanes from `d.tracks` and `d.bands`), so the same code serves network view and every Route view layout.
+1. **Polyline.** Take the route's lane between `from` and `to`. On a branched route, that is the one path through the tree between the two stops.
+2. **Piece.** Choose the longest straight piece of that line. If `t` is set, use the piece containing that point instead.
+3. **Orientation.**
+   - Horizontal pieces get horizontal text, centered.
+   - Vertical pieces get upright text beside the line, with start or end alignment depending on the side.
+   - Diagonal pieces get text rotated along the line, flipped when needed so it never reads upside down.
+4. **Distance.** The offset is measured from the outermost lane of the band at that point, so the label never sits on another route.
+5. **Automatic side.** Score both sides against stop label boxes, connection chips and other segment labels, using the same box test as `autoLabels`. Take the side with the lower score. When two labels share one stretch, the second takes the other side.
+6. **Too long.** If the text is longer than the piece minus the stop clearances, it is left out of drawings and exports. In the editor it shows a dashed outline in `accent`.
+
+**Code.**
+- `render.ts` draws anchored notes through `segmentLabels.ts` in both views. Free notes stay network-only, as now.
+- `input.ts` handles dragging an anchored note: project the pointer onto the stretch to get `t`, and use the sign of the cross product for `side`.
+- `contextMenu.ts` adds **Add label here** to the route line menu. It uses `segmentAt` to find the two stops on either side.
+- `editors.ts` adds the "On …" row to the label editor.
+- **Upkeep.** Each of these goes in the same helper that removes stops from routes:
+  - If a stop is deleted, the anchor moves to the neighboring stop on the same side.
+  - If the route is deleted, the note detaches.
+  - If merging routes leaves `from` and `to` on different routes, the note detaches.
+
+**Tests.**
+- Placement for each orientation; a two-lane band; choosing the longest piece; flipping so text isn't upside down.
+- What happens to the anchor when stops or routes are deleted.
+- Validation.
+- e2e: add a label from the menu, check it appears in Route view, and drag it to the other side.
+
+---
+
+## Phase 4: Branches (network view)
+
+### User-visible
+
+- A stop's right-click menu, and its top bar, gets **Add branch** for every route that calls there. If more than one route calls there, it becomes a submenu named by route.
+  - It starts the line tool from that stop, drawing a new branch.
+  - Finishing with no stops cancels it.
+- **Extend** stays as it is and only lengthens the trunk, or a branch when started from that branch's end.
+  - At a route's last stop, the menu offers both Extend and Add branch.
+  - A branch from the last stop is how a route forks at its end, as BRT North does at 112th, where both arms are branches. A single branch from the last stop is also how a route changes style partway along.
+- Branches can start from other branches.
+- **Route settings** gets a **Branches** list: *Main line* first, then each branch, named "To Littleton" after its last stop unless the user renames it. Each branch opens a small editor with:
+  - Name
+  - Line (from phase 2)
+  - Frequency
+  - Days of service, limited to the route's own days
+  - End cap (from phase 1)
+  - Delete branch
+- **Map.**
+  - Clicking any part of the route selects the route.
+  - The selection outline covers the whole tree, and the branch under the pointer is highlighted.
+  - Extend handles appear at every branch end.
+- **Route list.** The mode line reads "Bus · 2 branches".
+- **Service day filter.** A branch that doesn't run on the chosen day is hidden, together with any branches that start from it.
+- **Loop routes** can't have branches in this phase. Add branch is disabled on them, with a tooltip saying so.
+
+### Data
+
+```ts
+type Branch = {
+  id: string,
+  from: string,           // the stop it leaves from, on its parent
+  parent?: string,        // branch id; missing means the main line
+  stops: string[],        // after `from`; bends allowed, at least one stop
+  name?: string,
+  pattern?: ModeStyle['pattern'],
+  frequency?: string,     // missing means the route's frequency
+  days?: string[],        // a subset of the route's days; missing means all of them
+  end?: Cap
+}
+Route.branches?: Branch[]
+```
+
+**Validation:**
+- `from` must be on the parent's line.
+- Every id in `stops` exists.
+- Each branch has at least one stop that isn't a bend.
+- No parent loops.
+- `days` must be a subset of the route's days.
+- `skipped` may name stops on any branch.
+
+### Core helpers (`src/branches.ts`)
+
+- **`legs(r)`** returns the pieces of line that don't overlap: the main line, then each branch as `[from, ...stops]`.
+  - The main line keeps `id = r.id`. Each branch leg's id is `r.id + '/' + b.id`.
+  - `legOf(id)` maps a leg id back to its route and branch.
+- **`journeys(r)`** returns one stop list from the start to each end of the tree. Vehicles, stop order, connections and Route view use these.
+  - The main line's own end counts as a journey end only if no branch leaves from its last stop.
+- **`allStops(r)`**, **`edges(r)`** and **`hasStop(r, id)`** replace the many `r.stops.includes(...)` and pairwise loops.
+
+### Layout and corridors
+
+- `layout()` loops over `legs(r)` instead of routes. As a result, `segments`, `tracks`, `runs`, `styles` and `colors` are keyed by leg id.
+  - `d.routes` stays a list of routes.
+  - A new `d.legs: Leg[]` (`Leg = Route & {leg: string, branch?: Branch}`) drives drawing.
+- **Lane continuity at a fork.** `corridors()` must treat a branch leg as continuing from its parent at `from`, in the same way it treats consecutive segments of one route. That way a branch leaves the side of the band its parent was on, without a jog. A test is needed for this.
+- `service`, `calls` and `counts` stay keyed by route id, because they describe service at stops.
+
+### Modules to audit
+
+About 200 references to `r.stops` or `path(r)`. Each needs one of three changes:
+
+| Module | Change |
+| --- | --- |
+| `geometry.ts` | Loop over legs (above). |
+| `corridors.ts` | Continuity at forks. |
+| `render.ts` | Draw legs. `data-route` stays the route id and a `data-branch` is added. The route-end positions used for the dimension line come from every leg end. |
+| `badges.ts` | Place badges along legs. Count coverage per route so a long branch gets a badge and a short one doesn't. |
+| `vehicles.ts` | One service per journey, using the branch's frequency and days. |
+| `connections.ts` | `hasStop`. |
+| `drawing.ts`, `bar.ts`, `state.ts` | Drawing state gains `activeBranch`. Extend and Add branch write to the main line or to a branch. Extend handles go at every leg end. |
+| `contextMenu.ts`, `context.ts` | Add branch; menus for branch ends. |
+| `editors.ts`, `ui.ts` | Branches list and branch editor; deleting a stop removes it from branches and drops branches left empty. |
+| `multiSelect.ts` | Merging routes refuses routes that have branches in this phase. Deleting and moving work on `allStops`. |
+| `simplify.ts`, `pipeline.ts`, `schematic.ts`, `compress.ts`, `straighten.ts` | Build graphs from `edges(r)`. Where the code assumes a route is a single path (straightening runs, schematic paths), work per leg. |
+| `flourish.ts`, `changeLabel.ts`, `whimsy.ts` | `allStops`, plus wording ("Added branch To Littleton"). |
+| `files.ts`, `insets.ts` | No change expected. Verify. |
+| `gtfs.ts` | No change in this phase. |
+
+### Tests
+
+- Unit tests for `legs` and `journeys`, including a branch from the last stop and a branch from a branch.
+- Corridor continuity at a fork.
+- Badges on branches.
+- Vehicles running on branches at their own frequency.
+- Validation and `prepare()`.
+- Stop deletion trimming branches.
+- e2e: add a branch from a stop menu, style it dotted, filter by day, undo and redo.
+- **Regression:** with no branches, the drawing's SVG matches what it was before this phase, for both demo projects.
+
+---
+
+## Phase 5: Combined Route view
+
+### User-visible
+
+- Under the Route view route picker, **Add route** adds more routes to the diagram, shown as removable chips. Choosing another route from the picker replaces the whole set, as now.
+- Choosing a route with branches shows its branches automatically.
+- **Drawn layout.** The chosen routes are drawn on their real geometry, as a single route is now.
+- **Horizontal and vertical layouts** become a branching diagram:
+  1. The diagram graph is made of each chosen route's journeys: its stops that are neither bends nor hidden, with an edge between consecutive stops.
+  2. If the graph contains a cycle (routes that split and rejoin), the view falls back to the drawn layout with a toast saying why.
+  3. The **spine** is the longest path. Ties go to the path that follows the first chosen route. Spine stops are spaced evenly along the axis, as now (70 vertical, 96 horizontal).
+  4. **At a fork,** the subtree whose real-world direction is closest to the spine carries straight on. This only happens at the spine's ends, because the spine is the longest path.
+     - The other subtrees turn 90° toward the side they lie on in the network: the sign of the cross product in network coordinates, mirrored by Flip direction.
+     - The first stop of a turned subtree sits one lateral step out. Its remaining stops run parallel to the spine in a new column, like the slide's Englewood and Littleton branches.
+  5. **Columns** on the same side stack outward so subtrees never overlap.
+     - Labels go on the outer side of each column.
+     - On the spine they stay where they are now: to the right of a vertical diagram, above a horizontal one.
+  6. Where chosen routes share stops, the stops land on the same diagram points, so `corridors()` lays them out as lanes in the usual way.
+- **Badges.** Each chosen route gets the start badge at its own first stop. When two first stops share a point, the badges stack.
+- **Stops list.** Grouped by spine, then by branch, with the same eye buttons.
+- **Connections.** `transfersAt` takes the whole set. Routes in the set aren't shown as connections.
+
+### Data
+
+None saved yet. `Settings.routeIds?: string[]` holds the extra routes. `routeId` stays the primary route.
+
+### Tests
+
+- Tree layout: spine choice, turning direction, stacking columns, flipping, falling back on a cycle.
+- Two routes sharing a stretch produce one band with two lanes.
+- e2e: build the BRT example and check the diagram for horizontal and vertical.
+
+---
+
+## Phase 6: Connecting-route stubs
+
+### User-visible
+
+- In Route view, **Connecting routes** gains a choice for each route between **Chip** (the default) and **Stub**. Tapping a chip in the stop list also switches that route between the two.
+- The existing on/off switch for connections stays as it is.
+- Quick actions: *All chips* and *All stubs*.
+- A stub draws the connecting route through the diagram's stops it serves:
+  - Where it runs along the diagram's own line between two adjacent diagram stops, it is drawn as an extra lane.
+  - Where it leaves, a short piece of line (0.6 × the step) shows the direction it goes.
+  - It ends with its own end cap: Arrow if the route continues, Terminus if its next stop is its last.
+  - Its badge sits at the tip.
+
+### Direction
+
+- **Drawn layout:** the real direction.
+- **Horizontal and vertical layouts:** rotate the real direction by the angle between the spine's real heading and the diagram axis, then snap to 45°.
+  - If the result points along the spine but the route isn't actually running alongside it, turn it 45° to the outer side.
+  - Stubs on the same side of a stop fan out 45° apart.
+
+### Data
+
+`Settings.stubs?: string[]`, for the session only.
+
+### Tests
+
+- Direction snapping and rotation.
+- The extra lane where routes run together.
+- The fallback when a stub points along the spine.
+- e2e: switch a route to Stub and check that the stub and its arrow are drawn.
+
+---
+
+## Phase 7: Saved Route view setups
+
+**Decision needed.** Route view settings are session-only today. Once users can combine routes and pick stubs, a finished diagram is real work that should be saved.
+
+**Proposal:**
+
+```ts
+Project.routeViews?: Record<string /* primary route id */, {
+  routes?: string[],
+  stubs?: string[],
+  layout?: Settings['layout'],
+  flipped?: boolean,
+  hiddenStops?: string[]
+}>
+```
+
+- The saved setup is restored when that route is opened in Route view.
+- Deleting a route removes it from every saved setup.
+- Phases 5 and 6 can ship without this.
+
+## Later: GTFS branches
+
+The importer currently keeps each route's most common stop sequence and drops other patterns. Once branches exist, a pattern that leaves the main sequence and doesn't come back, with enough trips, can be imported as a branch with its own frequency and days.
+
+## Open decisions
+
+1. Save Route view setups (phase 7): yes or no.
+2. Arrow at a stop: whether the line runs past the stop (proposed) or the user must end the route on a bend.
+3. Branches on loop routes: disabled in phase 4 (proposed).
+4. Merging routes that have branches: refused in phase 4 (proposed). Later it could merge one route in as a branch of the other.
+
+## Every phase
+
+- `pnpm typecheck`, `pnpm test`, `pnpm lint`, `pnpm build && pnpm test:e2e`.
+- Commit `dist/` and `Transit Map Builder.html`.
+- Update `docs/behavior/`: `drawing-appearance.md`, `shared-tracks.md`, `map-detail-imports.md`, `context-menus.md`, `sidebar.md`, `project-data.md`. Update the Structure table in `architecture_overview.md` for new modules.
+- Add a `CHANGELOG.md` note for each new saved field, and keep older projects opening unchanged.

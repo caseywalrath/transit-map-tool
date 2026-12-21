@@ -82,7 +82,7 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `tsconfig.json`, `tsconfig.test.json` | Type checking for the app, and for the tests with Node types |
 | `sw.js` | Service worker for offline use of the published site |
 | `.github/workflows/ci.yml` | Tests, type check, lint and build-output check on pull requests and pushes |
-| `docs/` | Behavior reference (`docs/behavior/`) and screenshots (`docs/images/`) |
+| `docs/` | Behavior reference (`docs/behavior/`), screenshots (`docs/images/`), design mockups (`docs/mockups/`) and feature plans (`docs/plans/`) |
 | `CONTRIBUTING.md` | Project conventions and workflow |
 | `CHANGELOG.md` | Notable changes by release |
 
