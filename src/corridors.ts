@@ -83,11 +83,13 @@ export function corridors(segments:Map<string,Segment[]>,weights:Map<string,numb
     // A branch joining an already occupied track needs the outermost lane.
     if(side)span.approach.set(id,(span.approach.get(id)||0)+side*span.ids.length)
   })
+  const bundles:Span[][]=[]
   for(const span of spans.values()){
     if(span.ids.length<2)continue
     if(span.sign)continue
     span.sign=1
     const queue=[span]
+    bundles.push(queue)
     const scores=new Map<string,number>()
     for(const curr of queue){
       for(const [id,side] of curr.approach)scores.set(id,(scores.get(id)||0)+curr.sign*side)
@@ -117,6 +119,20 @@ export function corridors(segments:Map<string,Segment[]>,weights:Map<string,numb
     }
   }
 
+  // One width through a bundle: every line in it is thinned as much as its most crowded stretch needs,
+  // so a line keeps its width as others join and leave instead of stepping at each merge.
+  for(const queue of bundles){
+    let ratio=1,gap=Infinity
+    for(const span of queue){
+      for(const id of span.ids)ratio=Math.min(ratio,span.widths.get(id)!/weights.get(id)!)
+      gap=Math.min(gap,span.gap)
+    }
+    for(const span of queue){
+      for(const id of span.ids)span.widths.set(id,weights.get(id)!*ratio)
+      span.gap=gap
+      span.total=span.ids.reduce((k,id)=>k+span.widths.get(id)!,0)+(span.ids.length-1)*gap
+    }
+  }
   for(const span of spans.values()){
     let left=-span.total/2
     for(const id of span.ids){
@@ -164,9 +180,52 @@ export function corridors(segments:Map<string,Segment[]>,weights:Map<string,numb
       }else add(start,width)
       add(end,width)
     }
-    tracks.set(id,path);runs.set(id,routeRuns)
+    tracks.set(id,path);runs.set(id,taper(routeRuns))
   }
   return {tracks,runs,bands}
+}
+
+// Where a line's width changes, on entering or leaving a bundle, it narrows or widens in steps over a
+// short stretch on its wider side, so the bundle's lanes keep their width and no edge jumps.
+const TAPER=22,STEPS=12
+function splitAt(points:XY[],t:number):[XY[],XY[]]{
+  let run=0
+  for(let i=1;i<points.length;i++){
+    const a=points[i-1],b=points[i],len=length(minus(b,a))
+    if(run+len>=t){const q=plus(a,scale(minus(b,a),(t-run)/(len||1)));return [[...points.slice(0,i),q],[q,...points.slice(i)]]}
+    run+=len
+  }
+  return [points,[points.at(-1)!]]
+}
+const lengthOf=(points:XY[])=>points.reduce((k,q,i)=>i?k+length(minus(q,points[i-1])):0,0)
+// The stretch split into equal pieces whose widths step from `from` toward `to`.
+function steps(points:XY[],from:number,to:number):Run[]{
+  const total=lengthOf(points),out:Run[]=[]
+  let rest=points
+  for(let j=0;j<STEPS;j++){
+    const [piece,after]=j<STEPS-1?splitAt(rest,total/STEPS):[rest,[]]
+    out.push({points:piece,width:from+(to-from)*(j+.5)/STEPS})
+    rest=after
+  }
+  return out
+}
+export function taper(runs:Run[]):Run[]{
+  if(runs.length<2)return runs
+  const out:Run[]=runs.map(r=>({...r,points:[...r.points]}))
+  for(let i=out.length-2;i>=0;i--){
+    const a=out[i],b=out[i+1]
+    if(Math.abs(a.width-b.width)<.05)continue
+    const wide=a.width>b.width?a:b,len=lengthOf(wide.points),t=Math.min(TAPER,len*.45)
+    if(t<.5)continue
+    if(wide===a){
+      const [head,tail]=splitAt(a.points,len-t)
+      out.splice(i,1,{points:head,width:a.width},...steps(tail,a.width,b.width))
+    }else{
+      const [head,tail]=splitAt(b.points,t)
+      out.splice(i+1,1,...steps(head,a.width,b.width),{points:tail,width:b.width})
+    }
+  }
+  return out
 }
 
 // Among routes that tie on approach side, a route that skips stations in the

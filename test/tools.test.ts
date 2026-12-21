@@ -71,3 +71,21 @@ test('transfers are validated and follow deleted stops',()=>{
   p.transfers=[[p.stops[0].id,'missing']]
   assert.equal(isProject(p),false)
 })
+test('a line keeps one width through a bundle and tapers where it leaves it',()=>{
+  // Four lines share the middle stretch, three the stretch before it; one line runs alone first.
+  const p=blank('Test'),add=(x:number,y:number)=>{const s=stopAt(pt(x,y),'S');p.stops.push(s);return s.id}
+  const w=add(0,240),a=add(240,240),b=add(480,240),c=add(720,240),e=add(960,240),n=add(240,0),s=add(480,480)
+  const route=(stops:string[])=>{const r=newRoute(p.routes.length);r.stops=stops;p.routes.push(r);return r}
+  const one=route([w,a,b,c,e]);route([n,a,b,c,e]);route([n,a,b,c]);route([s,b,c,e])
+  const runs=layout(p,settings).runs.get(one.id)!
+  const widths=runs.map(r=>r.width)
+  // Alone, then a taper down, then one width for the rest of the line.
+  assert.ok(widths[0]>widths.at(-1)!)
+  const bundle=widths.slice(1).filter(k=>Math.abs(k-widths.at(-1)!)<1e-9)
+  assert.ok(bundle.length>=1)
+  const after=widths.slice(widths.findIndex(k=>Math.abs(k-widths.at(-1)!)<1e-9))
+  assert.ok(after.every(k=>Math.abs(k-widths.at(-1)!)<1e-9),`one width through the bundle: ${after}`)
+  const steps=widths.slice(1,widths.length-after.length)
+  assert.ok(steps.length>3,'the change is spread over several steps')
+  for(let i=1;i<steps.length;i++)assert.ok(steps[i]<steps[i-1])
+})
