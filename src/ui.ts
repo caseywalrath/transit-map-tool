@@ -7,7 +7,7 @@ import {
   Circle,MousePointerClick,FileImage,GitFork,MapPin,CornerDownLeft,Grid2X2,Pipette,
   ZoomIn,ZoomOut,BringToFront,SendToBack,SlidersHorizontal,Link2,Unlink2,MoveHorizontal,
   Ruler,TriangleRight,ArrowUpDown,Footprints,LayoutList,BoxSelect,AlignCenterHorizontal,AlignCenterVertical,
-  AlignHorizontalDistributeCenter,Merge,Move,Dices,CornerUpLeft,CornerUpRight
+  AlignHorizontalDistributeCenter,Merge,Move,Dices,CornerUpLeft,CornerUpRight,Scissors
 } from 'lucide'
 import {esc,sign,stopSymbol} from './render.ts'
 import {slider,colorField} from './baseUI.ts'
@@ -29,7 +29,7 @@ const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,m
   'zoom-in':ZoomIn,'zoom-out':ZoomOut,'to-front':BringToFront,'to-back':SendToBack,sliders:SlidersHorizontal,
   link:Link2,unlink:Unlink2,extend:MoveHorizontal,straighten:Ruler,angles:TriangleRight,swap:ArrowUpDown,
   transfer:Footprints,legend:LayoutList,select:BoxSelect,'align-h':AlignCenterHorizontal,'align-v':AlignCenterVertical,
-  distribute:AlignHorizontalDistributeCenter,'turn-left':CornerUpLeft,'turn-right':CornerUpRight,merge:Merge,move:Move,dice:Dices}
+  distribute:AlignHorizontalDistributeCenter,'turn-left':CornerUpLeft,'turn-right':CornerUpRight,merge:Merge,move:Move,dice:Dices,cut:Scissors}
 export function icon(name:string,size=18){
   if(name==='saved')return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 19a7 7 0 1 1 7.8-10.1A5.1 5.1 0 1 1 17 19H7.5Z"/><path d="m8.5 12.7 2.3 2.3 4.5-4.6"/></svg>`
   // Route view: one line through two ring stops, framed in a panel, so it never reads as the More menu's three dots.

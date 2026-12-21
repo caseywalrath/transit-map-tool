@@ -6,6 +6,7 @@ import {lineColor} from './styles.ts'
 import {esc} from './render.ts'
 import {icon,badge,type Tool} from './ui.ts'
 import {glyph} from './baseUI.ts'
+import {type EndRef,trimStops,routeEnds,endStopId,shared} from './routeEnds.ts'
 
 export type MenuTarget={kind:string,id:string,i:number}
 export type Resolved={type:'route',obj:Route}|{type:'stop',obj:Stop}|{type:'zone',obj:Zone}|{type:'note',obj:Note}|{type:'feature',obj:Feature}
@@ -130,6 +131,7 @@ function stopMenu(p:Project,s:Stop,top:string[]){
   return title(mark('stop'),s.name,routes.length?plural(routes.length,'route'):'Not on a route')+sections(top,
     [...ends.map(r=>entry('from-stop','line','Extend '+r.name,{data:`data-rid="${r.id}"`})),
       ...branchEnds.map(({r,b})=>entry('from-stop','line','Extend '+branchName(p,b),{data:`data-rid="${r.id}" data-branch="${b.id}"`})),
+      ...stopEndItems(p,s,routes),
       ...branchItems(p,s,routes),
       entry('ctx-route-from','line','Draw Route from here',{disabled:!canEdit(p,'transit')})],
     [entry('ctx-stop-label',s.hidden?'eye':'hide',s.hidden?'Show label':'Hide label'),
@@ -137,6 +139,25 @@ function stopMenu(p:Project,s:Stop,top:string[]){
     routes.length?[entry('make-bend','bend','Convert to bend')]:[],
     routes.length?transfers(p,s):[],
     [entry('remove','trash','Delete stop',{hint:del(),danger:true})])
+}
+// End or start a route at a stop it runs through, and give a route that ends at a shared stop its own.
+function stopEndItems(p:Project,s:Stop,routes:Route[]){
+  const out:string[]=[]
+  const data=(e:EndRef)=>`data-rid="${e.route}" data-end="${e.end}"${e.branch?` data-branch="${e.branch}"`:''}`
+  for(const r of routes.slice(0,3))for(const e of routeEnds(r)){
+    const b=e.branch?r.branches?.find(k=>k.id===e.branch):undefined,name=b?branchName(p,b):r.name
+    const end=endStopId(p,e)
+    if(end===s.id){
+      if(shared(p,e))out.push(entry('detach-end','unlink','Detach '+name+' from this stop',{data:data(e)}))
+      continue
+    }
+    const line=b?b.stops:r.stops
+    if(!line.includes(s.id))continue
+    const {ids,limit}=trimStops(p,e),ok=ids.includes(s.id)
+    out.push(entry('end-here','cut',(e.end==='start'?'Start ':'End ')+name+' here',{data:data(e),disabled:!ok||!canEdit(p,'transit'),
+      hint:ok?'':limit==='branch'?'Branch beyond':'Too short'}))
+  }
+  return out
 }
 // Add branch for each route through the stop, named by route when there are several.
 export function branchItems(p:Project,s:Stop,routes:Route[]){

@@ -7,6 +7,7 @@ import {layout,type Drawing} from './geometry.ts'
 import type {Camera,Selection} from './render.ts'
 import type {Tool} from './ui.ts'
 import type {ShapeTarget} from './shaping.ts'
+import type {EndRef} from './routeEnds.ts'
 export type Editor={
   id?:string, inset?:number|null, source?:boolean, accent?:string, submit?:string, focus?:string,
   apply?:(data:FormData,field:HTMLInputElement)=>void, commit?:(data:FormData)=>void,
@@ -63,7 +64,7 @@ export const single=()=>v.view==='route'
 // The last route view, so the Route view tab returns to the same route and layout.
 export let lastRouteView:Settings|undefined
 export type Target=Selection & {i:number}
-type Drag={inset?:number,source?:boolean,start:XY,client:XY,center:XY,moving:boolean,pan:boolean,target?:Target,original?:XY,marquee?:boolean,group?:[XY,XY][],dismiss?:boolean,shaping?:ShapeTarget}
+type Drag={inset?:number,source?:boolean,start:XY,client:XY,center:XY,moving:boolean,pan:boolean,target?:Target,original?:XY,marquee?:boolean,group?:[XY,XY][],dismiss?:boolean,shaping?:ShapeTarget,end?:EndRef}
 export let drag:Drag|undefined
 export const setEditor=(x:Editor|undefined)=>editor=x
 export const setTyping=(x:HTMLElement|undefined)=>typing=x

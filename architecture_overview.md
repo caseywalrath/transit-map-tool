@@ -54,12 +54,14 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `src/editors.ts` | Sidebar item editors (route, stop, zone, label, basemap shape), opening and closing panels and their browser-history entry, and item actions such as delete, duplicate, straighten, lane swaps, transfers and vertices |
 | `src/panels.ts` | Map options, Style by mode, Layers, inset and legend panels, and switching between the network and Route view |
 | `src/multiSelect.ts` | Multi-selection: shift-click, picking by touch and area selection, the shared settings panel, arranging, merging and deleting, and the selection outline |
+| `src/endDrag.ts` | Dragging a route's end handle: what letting go would do, its preview and applying it |
 | `src/simplifyPanel.ts` | The Simplify network panel, its map preview, compression center handle, hold to compare and Apply |
 | `src/streetAdjust.ts` | Adjusting the street map under the network by dragging, pinching and scrolling |
 | `src/viewDock.ts` | The Grid panel at the map's lower right |
 | `src/input.ts` | Map pointer, touch, wheel and keyboard input: picking, dragging, panning, pinching, marquee selection, tool clicks, label sizing and inset frames |
 | `src/actions.ts` | What each `data-act` button, switch and field does, and renaming the project in the header |
 | `src/files.ts` | SVG, PNG and JPEG output |
+| `src/routeEnds.ts` | Moving a route's end: trimming to an earlier stop, ending at another stop, a new end stop, and releasing stops that leave the route |
 | `src/simplify.ts` | Network graph, stop scoring and whole-network stop simplification |
 | `src/schematic.ts` | Whole-network layouts: compact scaling, greedy 45° straightening with refinement, the octilinear grid-graph schematic, and warping |
 | `src/compress.ts` | Space compression: radial falloff, density bands, shortened bridge runs, closing empty grid rows and columns, and nearest-stop carrying |
@@ -76,6 +78,7 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `test/gtfs.test.ts` | GTFS import, stop merging, route trees and branches, pattern rows and splitting, headways and Flex zone tests |
 | `test/connections.test.ts` | Route view connections and their chips, project validation for insets and badges, inset resizing and zoom, source handles and filters, and microtransit schedules |
 | `test/tools.test.ts` | Editing tools: the 45° lock, straightening, loops, lane swaps and transfer validation |
+| `test/routeEnds.test.ts` | Trimming, moving and detaching route ends, branch limits and stops leaving a route |
 | `test/whimsy.test.ts` | Names for new stops and routes, color-name changes, failure messages and vehicle pacing |
 | `test/e2e/` | Playwright browser tests and accessibility checks |
 | `src/breakpoints.ts` | Screen-width breakpoints shared by TypeScript; they must match the media queries in `styles.css` |

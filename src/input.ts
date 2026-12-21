@@ -25,6 +25,7 @@ import {openLeg,addVertex,addZoneVertex,closeEditor,backToList,editStop,editNote
 import {insetSettings,legendSettings} from './panels.ts'
 import {selectable,toggleMulti,deleteSelection,collectGroup,selectArea,pick as pickItem,stopPicking} from './multiSelect.ts'
 import {viewDock,viewButton,viewPanel,showViewPanel} from './viewDock.ts'
+import {endRef,endCandidate,endPreview,applyEnd} from './endDrag.ts'
 import {pickAt,openContext,keyboardMenu,dropDiagramBend} from './context.ts'
 import {editor,p,v,shape,tool,multi,picking,undo,camera,space,terrain,route,stop,chosenZone,single,type Target,drag,setCorner,setDeferredPoints,setSel,setSpace,setMenuAt,setPressTimer,setDrag,corner,d,sel,zoneDraft,nextBend,menuAt,pressTimer} from './state.ts'
 import {draw,render,mirrorCaret,resetPanel} from './hooks.ts'
@@ -205,9 +206,12 @@ export function installInput(){
     // In a horizontal or vertical Route view a mouse drags any stop, or an arrow's badge, to shape the
     // diagram; a finger needs the item selected first, so that one finger still pans.
     const shaping=single()&&e.button===0&&!space&&target&&(e.pointerType==='mouse'||target.id===sel?.id)?shapeTarget(d,v,target):undefined
-    const pan=!marquee&&!shaping&&(e.button===1||space||single()||unselectedBend||tool==='pointer'&&(!original||!!editor?.submit)||tool==='line'&&!last)
+    // Dragging a selected route's end handle moves the end; a click still extends from it.
+    const endHandle=tool==='pointer'&&e.button===0&&!space&&!single()&&!editor?.submit&&target?.kind==='extend'&&canEdit(p,'transit')
+    const end=endHandle&&route(target.id)?endRef(route(target.id)!,target.i):undefined
+    const pan=!marquee&&!shaping&&!end&&(e.button===1||space||single()||unselectedBend||tool==='pointer'&&(!original||!!editor?.submit)||tool==='line'&&!last)
     const start=last?pt(last.x,last.y):original
-    setDrag({inset,source:!!frame&&frame.hasAttribute('data-source'),start:place(e),client,center:camera.center,moving:false,pan,target,original:start&&pt(start.x,start.y),marquee,group,shaping})
+    setDrag({inset,source:!!frame&&frame.hasAttribute('data-source'),start:place(e),client,center:camera.center,moving:false,pan,target,original:start&&pt(start.x,start.y),marquee,group,shaping,end})
     // Press and hold stands in for a right-click on touch screens.
     if(e.pointerType!=='mouse')setPressTimer(window.setTimeout(()=>{
       if(!drag||drag.moving||fingers.size!==1)return
@@ -266,6 +270,7 @@ export function installInput(){
       $('draft').innerHTML=`<rect x="${Math.min(a.x,q.x)}" y="${Math.min(a.y,q.y)}" width="${Math.abs(q.x-a.x)}" height="${Math.abs(q.y-a.y)}" fill="${accent}" fill-opacity=".08" stroke="${accent}" stroke-width="${1.5*u}" stroke-dasharray="${5*u} ${4*u}"/>`
       return
     }
+    if(drag.end){$('draft').innerHTML=endPreview(drag.end,endCandidate(drag.end,q));svg.dataset.tool='drag';return}
     if(drag.shaping){shapeDrag(drag.shaping,t!,q);return}
     if(drag.pan){
       camera.center=minus(drag.center,scale(delta,1/camera.scale));moved();svg.dataset.tool='drag'
@@ -300,7 +305,7 @@ export function installInput(){
       draw()
     }else preview(q,e.shiftKey,bendKey(e))
   })
-  svg.addEventListener('pointercancel',e=>{clearTimeout(pressTimer);fingers.delete(e.pointerId);setDrag(undefined)})
+  svg.addEventListener('pointercancel',e=>{clearTimeout(pressTimer);fingers.delete(e.pointerId);if(drag?.end)$('draft').innerHTML='';setDrag(undefined)})
   svg.addEventListener('pointerleave',e=>{if(!drag&&e.pointerType==='mouse')preview()})
   svg.addEventListener('pointerup',e=>fromMap(()=>{
     clearTimeout(pressTimer)
@@ -330,6 +335,7 @@ export function installInput(){
       if(prev.moving)selectArea(prev.start,place(e),e.ctrlKey||e.metaKey||picking)
       return
     }
+    if(prev.end&&prev.moving){$('draft').innerHTML='';applyEnd(prev.end,endCandidate(prev.end,place(e)));return}
     if(prev.moving&&prev.pan){candidate=undefined;return}
     if(prev.shaping){lastTurn='';if(prev.moving){changed(t?.id);return}}
     if(prev.moving&&(tool==='pointer'||tool==='bend'||tool==='line')){changed(t?.kind==='stop'?t.id:undefined);return}
@@ -469,6 +475,7 @@ export function installInput(){
     Object.assign(inset,next);changed()
   },{passive:false})
   window.addEventListener('keydown',e=>{
+    if(drag?.end&&e.key==='Escape'){e.preventDefault();setDrag(undefined);$('draft').innerHTML='';svg.dataset.tool=tool;return}
     if(menu.childElementCount&&e.key==='Escape'){e.preventDefault();dismissMenu();return}
     if(streetAdjust&&e.key==='Escape'&&!dialog.open){e.preventDefault();endStreetAdjust();return}
     if(!viewPanel.hidden&&e.key==='Escape'){

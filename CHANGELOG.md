@@ -26,6 +26,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Moderne's vehicle is a night train: a locomotive and two sleeper coaches with lit windows that bend round curves, in place of the gold bullet and its steam puffs.
 - Doodle looks hand drawn throughout: lines taper and sway like a pen, corners turn unevenly, stations are loops drawn by hand, parks and water are hatched in loose strokes, and stop names sit at a slight tilt.
 - Space between routes, under Customize style, adds a Small or Medium gap between routes that share a corridor. It is saved as an optional `laneGap` (1 or 2); older projects open unchanged.
+- Drag a selected route's end handle to move where the route ends: back along the line to trim it, onto another stop to end there, or onto open map to give it its own end stop (a shared terminus stays put for the other routes). A click on the handle still extends. A stop's menu adds End and Start [route] here, and Detach [route] from this stop. The saved project shape is unchanged.
 - Right-click a stop and choose Draw Route from here to start a new route at that stop.
 - Zones have a Fill opacity slider with five steps, from the faint default tint to a solid one. It is saved as an optional `opacity` on each zone (10, 20, 30, 45 or 60); older projects open unchanged.
 - On a phone, a pill above the peek bar names each change ("Moved Market St", "Recolored Crosstown") with Undo beside it, and after an undo offers Redo.
