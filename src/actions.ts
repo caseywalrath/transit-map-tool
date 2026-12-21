@@ -6,7 +6,7 @@ import {gridSizes,themeFor,chooseStyle} from './styles.ts'
 import {styleTransition,typeOut} from './ambient.ts'
 import {updateRouteView,type RouteView,type Route,runsOn,toggleCap,type ServiceDay,setService,pt,plus,sample,blank,codeFrom,type Settings} from './model.ts'
 import {showConnections} from './connections.ts'
-import {type Tool} from './ui.ts'
+import {type Tool,item} from './ui.ts'
 import {stopName,rerollRoute} from './whimsy.ts'
 import {phone} from './breakpoints.ts'
 import {$,svg,dialog,menu,inspector,navigatorPanel,drawn,val,toast} from './dom.ts'
@@ -17,11 +17,12 @@ import {streetAdjust,startStreetAdjust,endStreetAdjust,syncStreetFields} from '.
 import {modal,showHelp} from './modal.ts'
 import {exportDialog} from './exportDialog.ts'
 import {save,checkpoint,changed,historyChange,openProject,downloadProject,saveCopy,openList,filePrompt} from './projects.ts'
-import {closeMenu,projectMenu,hideTip} from './menus.ts'
+import {closeMenu,projectMenu,hideTip,popup} from './menus.ts'
 import {barMenu} from './bar.ts'
 import {cancel,finish,extend,addBranch,use,segmentAt,segmentList} from './drawing.ts'
 import {hasStop} from './branches.ts'
 import {arrowCandidates} from './diagram.ts'
+import {usualLengths} from './shaping.ts'
 import {editService,detachNote,editBranch,dropBranch,backToList,syncCodeLink,editStop,copyLabel,edit,remove,duplicate,swapPanel,editFeature,dropVertex,refresh,runStraighten,toggleSwap,toggleTransfer} from './editors.ts'
 import {changeView,selectedMode,setSelectedMode,modeSettings,styleSettings,styleGallery,customizeSettings,baseSettings,insetSettings,newFeature,changeGroup,legendHome,toggleLegend} from './panels.ts'
 import {picked,afterMulti,openMulti,arrange,mergeStops,deleteSelection,stopPicking} from './multiSelect.ts'
@@ -153,8 +154,23 @@ export function installActions(){
       case 'all-arrows':{const set=[v.routeId,...(v.routeIds||[])].map(k=>route(k)).filter((k):k is Route=>!!k);viewChange({arrows:arrowCandidates(p,v,set).map(k=>k.id)});break}
       case 'chip-arrow':toggleArrow(el.dataset.route!);break
       case 'detach-note':{const n=p.notes.find(k=>k.id===(inspector.dataset.id||''));if(n)detachNote(n);break}
-      case 'reset-shape':viewChange({shape:undefined,arrowShapes:undefined},true);break
-      case 'reset-scale':v.sx=v.sy=1;render();fitMap();break
+      // One Reset: distances keep turns and bends; the whole shape goes back to the usual layout.
+      case 'reset-menu':{
+        const shaped=!!v.shape&&Object.keys(v.shape).length>0||!!v.arrowShapes&&Object.keys(v.arrowShapes).length>0
+        const spaced=v.sx!==1||v.sy!==1||!!usualLengths(v,d)
+        popup(`<div role="menu" aria-label="Reset">${item('reset-distances','extend','Reset distances',spaced?'':'disabled')}${item('reset-shape','reset','Reset shape',shaped?'':'disabled')}</div>`,el,'Reset')
+        break
+      }
+      case 'reset-shape':closeMenu();viewChange({shape:undefined,arrowShapes:undefined},true);break
+      case 'reset-distances':{
+        closeMenu()
+        const lengths=usualLengths(v,d)
+        // The map stays where it is: the view keeps its centre as the spacing changes.
+        camera.center=pt(camera.center.x/v.sx,camera.center.y/v.sy);v.sx=v.sy=1
+        if(lengths)viewChange(lengths);else draw()
+        resetPanel()
+        break
+      }
       case 'show-stop':setSel({kind:'stop',id});draw(id);flyTo(d.stops.get(id)!,Math.max(base,camera.scale),360);setDrawer(false);break
       case 'route-edit':case 'zone-edit':case 'route-more':case 'zone-more':
         if(act==='route-edit'&&multi.size>1){multi.clear()}

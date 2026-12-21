@@ -18,7 +18,8 @@ export const forwardOf=(v:Settings)=>v.layout==='vertical'?2:0
 // A stretch with bends runs in pieces: the first leaves the parent at turn and len, each later one turns
 // from the piece before it; dir is the last piece's, which the stretches beyond start from.
 export type Piece={dir:number,len:number}
-export type Stretch={parent:string,base:number,dir:number,turn:number,len:number,saved:boolean,off:boolean,pieces:Piece[]}
+// natural is the length the stretch has when not lengthened: two steps, or four for an arm set wide.
+export type Stretch={parent:string,base:number,dir:number,turn:number,len:number,saved:boolean,off:boolean,pieces:Piece[],natural:number}
 // A diagram bend's node id: its stretch's stop and its place among the stretch's bends, from 1.
 export const bendNode=(n:string,k:number)=>n+'~'+k
 export function parseBend(id:string){const i=id.lastIndexOf('~');return i<0?undefined:{stop:id.slice(0,i),k:Number(id.slice(i+1))}}
@@ -179,11 +180,11 @@ export function diagram(p:Project,v:Settings,routes:Route[],all:Map<string,Stop>
       // A vertical diagram's labels read sideways, so an arm that leaves the spine sideways and runs
       // on beside it starts twice as far out.
       const wide=v.layout==='vertical'&&onSpine.has(up)&&!onSpine.has(n)&&size.get(n)!>1&&!DIRS[mod8(base+turn)].y
-      const len=saved?.len??(wide?4:2)+(bump.get(n)||0)
+      const natural=wide?4:2,len=saved?.len??natural+(bump.get(n)||0)
       taken.add(mod8(base+turn))
       const pieces=[{dir:mod8(base+turn),len}]
       for(const b of saved?.bends||[])pieces.push({dir:mod8(pieces.at(-1)!.dir+b.turn),len:b.len})
-      stretches.set(n,{parent:up,base,dir:pieces.at(-1)!.dir,turn,len,saved:!!saved,off,pieces})
+      stretches.set(n,{parent:up,base,dir:pieces.at(-1)!.dir,turn,len,saved:!!saved,off,pieces,natural})
     }
   }
   const place=()=>{

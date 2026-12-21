@@ -18,6 +18,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Branch settings open with a small diagram of where the branch leaves its line, in place of the "On … from …" line.
 - On larger screens, the undo pill now appears at the foot of the map after each map edit, and the map's right-click menu leads with Undo and Redo, each naming its change.
 - Horizontal and vertical Route views take bends: double-click the line, or choose Add bend in its menu, then drag the diamond to jog the line; the bend's menu removes it. Saved as an optional `bends` list on a stretch's turn in `routeViews`; older projects open unchanged.
+- Route view's Reset scale and Reset shape become one Reset control. Reset distances returns stop spacing (Width, Height and every stretch's length) to the usual while keeping turns and bends, and no longer moves the map; Reset shape clears the whole shape.
 - Doodle draws rivers between two hand-inked banks, highways as two pen lines and mountains as doodled peaks.
 - Doodle cross-hatches zones in their color inside a hand-drawn dashed outline.
 - Moderne's vehicle is a night train: a locomotive and two sleeper coaches with lit windows that bend round curves, in place of the gold bullet and its steam puffs.

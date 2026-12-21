@@ -4,7 +4,7 @@ import {blank,pt,newRoute,stopAt,isProject,removeStop,removeRoute,viewSettings,u
 import {legs,journeys,allStops,edges,branchName,capOf,branchOrder,servedStops} from '../src/branches.ts'
 import {layout} from '../src/geometry.ts'
 import {diagram,DIRS} from '../src/diagram.ts'
-import {shapeTarget,shapeAt,nudge,setShape,straightenFrom,bendAt,canBend,addBend,removeBend} from '../src/shaping.ts'
+import {shapeTarget,shapeAt,nudge,setShape,straightenFrom,bendAt,canBend,addBend,removeBend,usualLengths} from '../src/shaping.ts'
 import {placeSegmentLabels,treePath,dragAlong} from '../src/segmentLabels.ts'
 import {describeChange} from '../src/changeLabel.ts'
 
@@ -155,6 +155,17 @@ test('saved turns may reach 135° on a stretch and 90° on a bend',()=>{
   assert.ok(isProject(p))
   p.routeViews[r.id].shape![ids.d].bends=[{turn:3,len:1}]
   assert.equal(isProject(p),false)
+})
+test('Reset distances returns lengths to usual and keeps every turn and bend',()=>{
+  const {p,r,ids}=forked()
+  p.routeViews={[r.id]:{shape:{[ids.d]:{turn:2,len:5,bends:[{turn:-1,len:3}]},[ids.b]:{turn:1,len:6}}}}
+  const v=routeView(p,r.id,'vertical'),d=layout(p,v)
+  const reset=usualLengths(v,d)!
+  assert.deepEqual(reset.shape,{[ids.d]:{turn:2,len:1,bends:[{turn:-1,len:1}]},[ids.b]:{turn:1,len:2}})
+  const before=structuredClone(p)
+  updateRouteView(p,v,reset)
+  assert.equal(describeChange(before,p)?.label,'Reset distances on Main')
+  assert.equal(usualLengths(viewSettings(p,v),layout(p,viewSettings(p,v))),undefined,'nothing left to reset')
 })
 test('deleting a stop drops its saved turn',()=>{
   const {p,r,ids}=forked()

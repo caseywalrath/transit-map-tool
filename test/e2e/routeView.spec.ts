@@ -148,6 +148,33 @@ test.describe('desktop',()=>{
     expect(errors).toEqual([])
   })
 
+  test('Reset distances keeps turns and the view; Reset shape clears them',async({page})=>{
+    const errors=watchErrors(page)
+    await openApp(page);await settled(page)
+    await openRouteView(page,false)
+    await page.locator('.layout .segmented label:has(input[value=vertical])').click()
+    await page.waitForTimeout(900)
+    const s=await stopAt(page,'Maple St')
+    await page.mouse.move(s.x,s.y);await page.mouse.down()
+    for(let k=1;k<=10;k++)await page.mouse.move(s.x+k*16,s.y-k*7)
+    await page.mouse.up()
+    const id=(await routeNamed(page,'Crosstown')).id
+    const turn=()=>storedProject(page).then(x=>x!.project.routeViews?.[id]?.shape?.[s.id])
+    await expect.poll(async()=>(await turn())?.len).toBeGreaterThan(2)
+    const saved=(await turn()).turn
+    await page.locator('#sx').fill('150')
+    await page.locator('[data-act="reset-menu"]').click()
+    await page.locator('#menu [data-act="reset-distances"]').click()
+    await expect.poll(async()=>(await turn())?.len).toBe(2)
+    expect((await turn()).turn).toBe(saved)
+    await expect(page.locator('#sxOut')).toHaveText('100%')
+    await page.locator('[data-act="reset-menu"]').click()
+    await expect(page.locator('#menu [data-act="reset-distances"]')).toBeDisabled()
+    await page.locator('#menu [data-act="reset-shape"]').click()
+    await expect.poll(async()=>await turn()).toBeUndefined()
+    expect(errors).toEqual([])
+  })
+
   test('a label added on a line follows it into Route view',async({page})=>{
     const errors=watchErrors(page)
     await openApp(page);await settled(page)

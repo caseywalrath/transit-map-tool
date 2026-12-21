@@ -136,6 +136,37 @@ export function removeBend(p:Project,v:Settings,d:Drawing,id:string){
   savePieces(p,v,b.stop,list)
   return true
 }
+// Lengths summing to total (at least one step each), in proportion to the lengths given.
+function spread(lens:number[],total:number){
+  const sum=lens.reduce((a,b)=>a+b,0),goal=Math.max(total,lens.length)
+  const out=lens.map(l=>Math.max(1,Math.floor(l/sum*goal)))
+  const order=lens.map((l,i)=>i).sort((i,j)=>(lens[j]/sum*goal%1)-(lens[i]/sum*goal%1))
+  for(let k=0;out.reduce((a,b)=>a+b,0)<goal;k++)out[order[k%order.length]]++
+  for(let k=0;out.reduce((a,b)=>a+b,0)>goal;k++){const i=order[order.length-1-k%order.length];if(out[i]>1)out[i]--}
+  return out
+}
+// Reset distances: every stretch and arrow returns to its usual length, its turns and bends kept;
+// a bent stretch shares its usual length among its pieces, in proportion. Returns the new shape, or
+// nothing when every length is already usual.
+export function usualLengths(v:Settings,d:Drawing){
+  const plan=d.plan
+  if(!plan)return
+  let changed=false
+  const shape:Record<string,Turn>={},arrowShapes:Record<string,Turn>={}
+  for(const [n,t] of Object.entries(v.shape||{})){
+    const list=[{turn:t.turn,len:t.len},...(t.bends||[])]
+    const lens=spread(list.map(k=>k.len),plan.stretches.get(n)?.natural??2)
+    if(lens.some((l,i)=>l!==list[i].len))changed=true
+    const entry:Turn={turn:t.turn,len:lens[0]}
+    if(t.bends?.length)entry.bends=t.bends.map((b,i)=>({turn:b.turn,len:lens[i+1]}))
+    shape[n]=entry
+  }
+  for(const [k,t] of Object.entries(v.arrowShapes||{})){
+    if(t.len!==2)changed=true
+    arrowShapes[k]={turn:t.turn,len:2}
+  }
+  return changed?{shape:v.shape&&shape,arrowShapes:v.arrowShapes&&arrowShapes}:undefined
+}
 // Straighten here: the stretch and everything beyond it return to their usual shape.
 export function straightenFrom(p:Project,v:Settings,d:Drawing,s:ShapeTarget){
   if(s.kind==='arrow'){setShape(p,v,s,undefined);return}
