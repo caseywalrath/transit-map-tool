@@ -134,7 +134,7 @@ export function layout(p:Project,view:Settings){
     const before=at>0?stops.get(parent!.stops[at-1])||all.get(parent!.stops[at-1]):undefined
     if(before)leads.set(l.id,project(plan?plan.pos.get(parent!.stops[at-1])||before:before))
   }
-  const {tracks,runs,bands}=corridors(segments,weights,calls,new Set(p.laneSwaps||[]),laneGaps[p.laneGap??0],leads)
+  const {tracks,runs,bands}=corridors(segments,weights,calls,new Set(p.laneSwaps||[]),laneGaps[p.laneGap??0],leads,themeFor(p).radius)
   if(!single){
     const attached=new Set(p.routes.flatMap(r=>allStops(r)))
     for(const s of p.stops)if(!attached.has(s.id)&&!s.bend)stops.set(s.id,s)

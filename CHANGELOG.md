@@ -49,8 +49,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- Shared track looks more even. Lines are thinned to no less than 75% of their width, so a busy corridor widens instead. A line no longer tapers along a straight stretch or into a bend: each straight leg keeps one width, and the change goes under the station mark where the line joins or leaves other lines, along the short diagonal where it moves into its lane, or around the curve of a corner. The saved project shape is unchanged.
 - On the network map, corners of different routes that nearly meet are drawn as one point, so the routes share track instead of running slightly apart. Saved bend positions are unchanged.
-- Lines sharing track keep one width through the whole shared stretch instead of thinning and widening at each merge, and taper smoothly where they join or leave it, so merges no longer show notches or gaps between lanes.
+- Lines sharing track keep one width through the whole shared stretch instead of thinning and widening at each merge, so merges no longer show notches or gaps between lanes.
 - Simplify network: Even out empty gaps holds the compression center still and closes space in towards it, so a long line out one side no longer pulls the whole map towards the outskirts, and it measures busy areas against the busiest quarter of the map so long sparse lines no longer leave the core untouched. Longest run is now a percentage of the map's longer side. The panel drops its explanatory notes and step numbers.
 - The Add stop icon is a plain ring, without the center dot.
 - The Bend tool has a new icon: a straight line lifted into a corner, in place of the curve with handles, so it reads at toolbar size.

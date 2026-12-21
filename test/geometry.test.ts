@@ -4,6 +4,7 @@ import {blank,pt,sample,corridorDemo,isProject,newRoute,codeFrom,stopAt,removeRo
 import {feature,prepare,canEdit,insertFeature,presets,type Kind} from '../src/features.ts'
 import {lineColor,gridSizes,gridName,themeFor,themes,chooseStyle,modeStyle,additionalColors,parseHex,parseRGB,rgbValues,inSeason} from '../src/styles.ts'
 import {elbow,snap,layout,nearest,world,unworld} from '../src/geometry.ts'
+import {FLOOR} from '../src/corridors.ts'
 const settings={view:'network' as const,routeId:'',layout:'drawn' as const,sx:1,sy:1}
 test('grid, projection, octilinear path and reverse elbow',()=>{
   assert.deepEqual(snap(pt(47,-43),24),pt(48,-48))
@@ -67,7 +68,7 @@ test('a loop has two visits to the terminal in route view',()=>{
   assert.equal(result.stops.size,r.stops.length)
   assert.equal(result.stops.get(r.stops[0])?.x,0)
 })
-test('shared corridors cap their total width through a turn with reverse-running service',()=>{
+test('shared corridors cap their total width through a turn, widening rather than thinning lines past a floor',()=>{
   for(const n of [2,3,4,5,8,12]){
     const p=blank('Spine')
     p.stops=[pt(0,0),pt(120,0),pt(120,-100)].map((q,i)=>stopAt(q,'S'+i))
@@ -80,7 +81,9 @@ test('shared corridors cap their total width through a turn with reverse-running
     const d=layout(p,settings)
     const tracks=p.routes.map((r,i)=>i%2?d.tracks.get(r.id)!.toReversed():d.tracks.get(r.id)!)
     const width=d.runs.get(p.routes[0].id)![0].width
-    assert.ok(tracks.at(-1)![0].y-tracks[0][0].y+width<=22)
+    // Within 22 while lines can thin; past that, lines stay at the floor and the corridor widens.
+    assert.ok(width>=themeFor(p).width*FLOOR-.001)
+    assert.ok(tracks.at(-1)![0].y-tracks[0][0].y+width<=Math.max(22,n*width+(n-1)*.5)+.001)
     for(const [i,[start,turn,end]] of tracks.entries()){
       assert.ok(Math.abs(start.y-(end.x-120))<.001)
       assert.equal(start.y,turn.y)
@@ -111,7 +114,7 @@ test('shared lane order follows approaching branches regardless of creation orde
   assert.deepEqual(d.bands.get('504000,312000')!.ids,order)
   assert.equal(d.counts.get(market.id),2)
   assert.ok(d.passes.has(market.id))
-  assert.ok(d.runs.get(order[0])!.some(run=>run.width<5))
+  assert.ok(d.runs.get(order[0])!.some(run=>run.width<themeFor(p).width-.01))
   p.routes.forEach(r=>r.visible=r.code==='C')
   const one=layout(p,settings)
   assert.equal(one.runs.get(order[2])!.length,1)
@@ -273,7 +276,8 @@ test('mixed-width lanes stay separated, centered and proportional through a turn
   assert.ok(Math.abs(lanes[0].w/lanes[1].w-.75)<.001)
   lanes.sort((a,b)=>a.y-b.y)
   const min=lanes[0].y-lanes[0].w/2,max=lanes[3].y+lanes[3].w/2
-  assert.ok(max-min<=22&&Math.abs(min+max)<.001)
+  assert.ok(max-min<=Math.max(22,lanes.reduce((k,l)=>k+l.w,0)+3*.5)+.001&&Math.abs(min+max)<.001)
+  for(const r of p.routes)assert.ok(d.runs.get(r.id)![0].width>=themeFor(p).width*modeStyle(p,r.mode).width/100*FLOOR-.001,r.mode)
   for(let i=1;i<lanes.length;i++)assert.ok(lanes[i].y-lanes[i-1].y>(lanes[i].w+lanes[i-1].w)/2)
 })
 test('extended palettes reflect the current preset, theme, and custom swatches',()=>{
@@ -536,15 +540,18 @@ test('badge text keeps at least 3:1 contrast on every palette color, preferring 
 
 test('lane gaps widen shared corridors up to a ceiling, then thin the lanes', () => {
   const view={view:'network' as const,routeId:'',layout:'drawn' as const,sx:1,sy:1}
+  const demo=corridorDemo()
   const widest=(laneGap?:number)=>{
-    const p=corridorDemo();p.laneGap=laneGap
+    const p=structuredClone(demo);p.laneGap=laneGap
     const bands=[...layout(p,view).bands.values()]
     return bands.reduce((a,b)=>b.ids.length>a.ids.length?b:a)
   }
   const none=widest(),small=widest(1),medium=widest(2)
   assert.ok(none.gap<=.5)
   assert.ok(small.gap>none.gap&&medium.gap>small.gap)
-  assert.ok(medium.total<=30.001)
+  // The ceiling holds unless it would thin lines past the floor.
+  const full=(id:string)=>themeFor(demo).width*modeStyle(demo,demo.routes.find(r=>r.id===id)!.mode).width/100
+  assert.ok(medium.total<=30.001||[...medium.widths].every(([id,w])=>w>=full(id)*FLOOR-.001))
   assert.ok(small.total>=none.total)
   // Lanes keep their order and never overlap.
   for(const band of [none,small,medium]){
