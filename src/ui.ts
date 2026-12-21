@@ -210,15 +210,15 @@ function stylePreview(key:string,t:ReturnType<typeof themeFor>){
     <g transform="translate(122 23) scale(.75)">${interchange||`<circle r="10.5" fill="${fillOf(t)}" stroke="${t.ink}" stroke-width="3.4"/>`}</g>
     <text x="13" y="30" font-size="${14*(t.bespoke?.textScale||1)}" font-family="${fonts[t.font]}" font-weight="${t.weight}" fill="${t.ink}"${caps}${tracking}>Park St</text></svg>`
 }
-// The style gallery: presets, then fixed styles. The style in use is named on the Map style row, so it is left out.
+// The style gallery: presets, then fixed styles, with the style in use marked.
 export function stylePicker(p:Project){
   const now=p.style||'harbor'
   return [false,true].map(bespoke=>{
-    const keys=Object.keys(themes).filter(key=>key!==now&&!!themes[key].bespoke===bespoke)
+    const keys=Object.keys(themes).filter(key=>!!themes[key].bespoke===bespoke)
     if(!keys.length)return ''
     return `${bespoke?'<div class="fieldlabel styleGroup">Fixed styles</div>':''}<div class="styles">${keys.map(key=>{
       const t=themeFor(p,key)
-      return `<button type="button" data-act="style" data-style="${key}" aria-pressed="false">${stylePreview(key,t)}
+      return `<button type="button" data-act="style" data-style="${key}" aria-pressed="${key===now}">${stylePreview(key,t)}
       <span>${t.name}${!t.bespoke&&p.savedMods?.[key]?' · Custom':''}${inSeason(t)?'<em class="season">In season</em>':''}${icon('check',17)}</span></button>`
     }).join('')}</div>`
   }).join('')+'<p class="hint">Custom route colors are preserved. Fixed styles show them in the nearest color from their own palette.</p>'
