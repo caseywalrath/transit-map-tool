@@ -3,7 +3,7 @@ import {mean,minus,pt,plus,scale,length,unit,type XY,type Project} from './model
 import {fonts,mix,themeFor,fillOf,type MapTheme} from './styles.ts'
 import {coord} from './geometry.ts'
 import {esc} from './render.ts'
-import {peakField,mountainRanges,components,landmarkSpots,landmarks} from './bespoke.ts'
+import {peakField,mountainRanges,components,landmarkSpots,landmarks,hatchLines,seedOf} from './bespoke.ts'
 
 export function featurePath(f:Feature,midpoints?:XY[]){
   const a=f.points,n=a.length,closed=presets[f.kind].area&&n>2
@@ -121,22 +121,10 @@ function ornaments(f:Feature,t:MapTheme,base=f.color){
   return marks.map(i=>group(f.points[i],'M-15 -3q5 -4 10 0t10 0t10 0M-10 4q5 -4 10 0t10 0')).join('')
 }
 
-// Loose parallel strokes across a shape's bounds, seeded by the feature, each bowing a little.
+// Loose strokes across a shape, in the feature's color darkened toward the ink.
 function scrawlFill(f:Feature,color:string,ink:string):[string,string]{
-  const xs=f.points.map(q=>q.x),ys=f.points.map(q=>q.y),pad=40
-  const x0=Math.min(...xs)-pad,x1=Math.max(...xs)+pad,y0=Math.min(...ys)-pad,y1=Math.max(...ys)+pad
-  const cx=(x0+x1)/2,cy=(y0+y1)/2,reach=Math.hypot(x1-x0,y1-y0)/2
-  const park=f.kind==='Park',a=(park?-52:28)*Math.PI/180,dir=pt(Math.cos(a),Math.sin(a)),n=pt(-dir.y,dir.x)
-  let seed=7;for(const c of f.id)seed=(seed*31+c.charCodeAt(0))%9973
-  const rnd=(k:number)=>{const x=Math.sin((seed+k)*127.1+311.7)*43758.5453;return x-Math.floor(x)}
-  let d='',k=0
-  for(let o=-reach;o<reach&&k<600;k++){
-    const base=pt(cx+n.x*o,cy+n.y*o),a1=plus(base,scale(dir,-reach)),b1=plus(base,scale(dir,reach))
-    const mid=plus(scale(plus(a1,b1),.5),scale(n,(rnd(k)-.5)*2.6))
-    d+=`M${coord(a1)}Q${coord(mid)} ${coord(b1)}`
-    o+=6+rnd(k+1000)*2.4
-  }
-  return [color,`<path d="${d}" fill="none" stroke="${mix(color,ink,park?.42:.38)}" stroke-opacity=".6" stroke-width="1.1"/>`]
+  const park=f.kind==='Park'
+  return [color,`<path d="${hatchLines(f.points,park?-52:28,seedOf(f.id))}" fill="none" stroke="${mix(color,ink,park?.42:.38)}" stroke-opacity=".6" stroke-width="1.1"/>`]
 }
 
 export function drawFeature(f:Feature,t:MapTheme,edit=false,selected=false){

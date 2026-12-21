@@ -81,6 +81,34 @@ export function handLine(points:XY[],radius:number,amp:number,seed:number,stops:
   }
   return out
 }
+// Loose parallel strokes across the bounds of a shape, at an angle in degrees, each bowing a little.
+// Clip them to the shape. Seeded, so they stay put on every redraw.
+export function hatchLines(points:XY[],angle:number,seed:number,step=6){
+  const xs=points.map(q=>q.x),ys=points.map(q=>q.y),pad=40
+  const x0=Math.min(...xs)-pad,x1=Math.max(...xs)+pad,y0=Math.min(...ys)-pad,y1=Math.max(...ys)+pad
+  const cx=(x0+x1)/2,cy=(y0+y1)/2,reach=Math.hypot(x1-x0,y1-y0)/2
+  const a=angle*Math.PI/180,dir=pt(Math.cos(a),Math.sin(a)),n=pt(-dir.y,dir.x)
+  let d='',k=0
+  for(let o=-reach;o<reach&&k<600;k++){
+    const base=pt(cx+n.x*o,cy+n.y*o),a1=plus(base,scale(dir,-reach)),b1=plus(base,scale(dir,reach))
+    const mid=plus(scale(plus(a1,b1),.5),scale(n,(hash(seed+k)-.5)*2.6))
+    d+=`M${coord(a1)}Q${coord(mid)} ${coord(b1)}`
+    o+=step+hash(seed+k+1000)*step*.4
+  }
+  return d
+}
+// A Doodle zone: a pale wash and two crossing sets of hatching that slip a little off the shape,
+// inside a dashed outline drawn by hand, gone over twice.
+export function scrawlZone(points:XY[],color:string,fill:number,id:string){
+  const seed=seedOf(id),ring=[...points,points[0]],clip=`zone-scrawl-${id}`
+  const shape='M'+points.map(coord).join('L')+'Z'
+  const lines=(a:number,s:number)=>`<path d="${hatchLines(points,a,s,10)}" fill="none" stroke="${color}" stroke-opacity="${fixed(Math.min(.75,.25+fill))}" stroke-width="1.1" stroke-linecap="round"/>`
+  const edge=(s:number,w:number,o:number)=>`<path d="${polyline(handLine(ring,0,1.6,s))}" fill="none" stroke="${color}" stroke-width="${w}" stroke-opacity="${o}" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="9 5"/>`
+  return `<clipPath id="${clip}"><path d="${shape}" transform="translate(2 1.5)"/></clipPath>`+
+    `<path d="${shape}" transform="translate(2 1.5)" fill="${color}" fill-opacity="${fixed(fill*.6)}"/>`+
+    `<g clip-path="url(#${clip})">${lines(35,seed)}${lines(-58,seed+300)}</g>`+
+    `<path d="${shape}" fill="${color}" fill-opacity="0" stroke="none"/>`+edge(seed,2.4,1)+edge(seed+50,1,.45)
+}
 // A filled stroke that presses harder through the middle and lifts at the ends, with a slight
 // unevenness of pressure along the way.
 export function penStroke(q:XY[],width:number,seed:number){
