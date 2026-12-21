@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {blank,pt,plus,sample,corridorDemo,isProject,newRoute,stopAt,type Project} from '../src/model.ts'
 import {prepare} from '../src/features.ts'
 import {layout,badgeWidth} from '../src/geometry.ts'
-import {placeBadges,endBadge,type BadgeView} from '../src/badges.ts'
+import {placeBadges,endBadges,type BadgeView} from '../src/badges.ts'
 import {themes} from '../src/styles.ts'
 const settings={view:'network' as const,routeId:'',layout:'drawn' as const,sx:1,sy:1}
 const place=(p:Project,view:BadgeView)=>placeBadges(p,settings,layout(p,settings),view)
@@ -75,11 +75,11 @@ const routeView=(p:Project,id:string,layout:'drawn'|'horizontal'|'vertical',flip
 test('Route view shows one badge, before the first stop in reading order',()=>{
   const p=sample(),r=p.routes[0]
   for(const flipped of [false,true]){
-    const h=routeView(p,r.id,'horizontal',flipped),dh=layout(p,h),b=endBadge(p,h,dh)!
+    const h=routeView(p,r.id,'horizontal',flipped),dh=layout(p,h),b=endBadges(p,h,dh)[0]!
     const xs=[...dh.stops.values()].filter(s=>!s.bend).map(s=>s.x)
     assert.ok(b.pos.x<Math.min(...xs)&&Math.abs(b.pos.y-b.from.y)<1e-6,'left of the first stop, on the line')
     assert.equal(placeBadges(p,h,dh,{scale:1}).length,0)
-    const vv=routeView(p,r.id,'vertical',flipped),dv=layout(p,vv),c=endBadge(p,vv,dv)!
+    const vv=routeView(p,r.id,'vertical',flipped),dv=layout(p,vv),c=endBadges(p,vv,dv)[0]!
     const ys=[...dv.stops.values()].filter(s=>!s.bend).map(s=>s.y)
     assert.ok(c.pos.y<Math.min(...ys)&&Math.abs(c.pos.x-c.from.x)<1e-6,'above the first stop, on the line')
   }
@@ -90,7 +90,7 @@ test('Route view flips the badge with the diagram, and the drawn layout keeps it
   const first=(d:typeof plain)=>[...d.stops.values()].filter(s=>!s.bend).reduce((a,b)=>b.x<a.x?b:a)
   assert.notEqual(first(plain).id,first(flipped).id)
   for(const route of p.routes){
-    const v=routeView(p,route.id,'drawn'),d=layout(p,v),b=endBadge(p,v,d)!
+    const v=routeView(p,route.id,'drawn'),d=layout(p,v),b=endBadges(p,v,d)[0]!
     const start=d.stops.get(route.stops[0])!
     assert.ok(Math.abs(b.from.x-start.x)<1e-6&&Math.abs(b.from.y-start.y)<1e-6)
     const label=plus(start,start.label)
@@ -99,10 +99,10 @@ test('Route view flips the badge with the diagram, and the drawn layout keeps it
 })
 test('Route view badge follows the switches and a loop keeps it at its first stop',()=>{
   const p=sample(),r=p.routes[0],v=routeView(p,r.id,'drawn')
-  r.hideCode=true;assert.equal(endBadge(p,v,layout(p,v)),undefined);r.hideCode=false
-  p.codes=false;assert.equal(endBadge(p,v,layout(p,v)),undefined);p.codes=true
+  r.hideCode=true;assert.equal(endBadges(p,v,layout(p,v))[0],undefined);r.hideCode=false
+  p.codes=false;assert.equal(endBadges(p,v,layout(p,v))[0],undefined);p.codes=true
   r.loop=true
-  const d=layout(p,v),b=endBadge(p,v,d)!,s=d.stops.get(r.stops[0])!
+  const d=layout(p,v),b=endBadges(p,v,d)[0]!,s=d.stops.get(r.stops[0])!
   assert.ok(Math.abs(b.from.x-s.x)<1e-6&&Math.abs(b.from.y-s.y)<1e-6)
 })
 test('Route view artwork draws the end badge in every style without repeated attributes',async()=>{

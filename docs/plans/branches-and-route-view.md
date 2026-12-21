@@ -1,6 +1,6 @@
 # Plan: end caps, line styles, segment labels, branches and combined Route view
 
-Status: proposed, not started. Mockups: [segment labels](../mockups/segment-labels.html) and [branches, end caps and the combined Route view](../mockups/branches-route-view.html), which includes turning stretches and arrows by dragging in Route view.
+Status: implemented (all seven phases). Mockups: [segment labels](../mockups/segment-labels.html) and [branches, end caps and the combined Route view](../mockups/branches-route-view.html), which includes turning stretches and arrows by dragging in Route view.
 
 ## Goal
 

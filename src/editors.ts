@@ -3,13 +3,15 @@
 // transfers and layer order).
 import {canEdit,minimum,type Feature,type Group} from './features.ts'
 import {featureForm} from './baseUI.ts'
-import {type Font,type Landmark,lineColor,themeFor,landmarkInk,labelInk} from './styles.ts'
+import {type Font,type Landmark,lineColor,themeFor,landmarkInk,labelInk,dashArray,modeStyle} from './styles.ts'
+import {isLoop,branchOrder,branchName,hasStop,allStops} from './branches.ts'
 import {colors,installColorPicker} from './colorPicker.ts'
 import {straighten} from './straighten.ts'
-import {type Lettering,swapKey,dropTransfers,runsOn,setServiceDay,type ServiceDay,serves,pt,plus,minus,uid,mean,length,newRoute,removeStop,removeRoute,textColor,codeFrom,type Route,type Note,type Zone,type XY,type Stop,zoneFills} from './model.ts'
+import {type Lettering,type Pattern,type Branch,serviceDays,dropEmptyBranches,patterns,swapKey,dropTransfers,runsOn,setServiceDay,type ServiceDay,serves,pt,plus,minus,uid,mean,length,newRoute,removeStop,removeRoute,textColor,codeFrom,type Route,type Note,type Anchor,type Zone,type XY,type Stop,zoneFills} from './model.ts'
 import {nearest,snap} from './geometry.ts'
 import {esc} from './render.ts'
-import {symbols,typeForm,item,badge,field,nameField,routeForm,zoneForm,inspectorForm,routeSample,codeLink,codeHint} from './ui.ts'
+import {placeSegmentLabels} from './segmentLabels.ts'
+import {linePicker,capFields,icon,symbols,typeForm,item,badge,field,nameField,routeForm,zoneForm,inspectorForm,routeSample,codeLink,codeHint} from './ui.ts'
 import {routeName,recolorName,remodeName} from './whimsy.ts'
 import {lanePartners,transferOptions} from './contextMenu.ts'
 import {narrow,phone} from './breakpoints.ts'
@@ -95,7 +97,7 @@ export function editRoute(exists?:Route){
   const r=exists||newRoute(n)
   if(!exists)r.name=routeName(p,lineColor(p,r))
   const display={...r,color:lineColor(p,r)}
-  const body=(exists?'':routeSample(p,display))+routeForm(display,themeFor(p))+(exists?routeTools(r)+serviceList(r):'')
+  const body=(exists?'':routeSample(p,display))+routeForm(display,themeFor(p))+(exists?branchList(r)+routeTools(r)+serviceList(r):'')
   inspect(exists?'Route settings':'New route',body,{
     id:exists?.id,
     apply:(fd,t)=>{
@@ -110,6 +112,10 @@ export function editRoute(exists?:Route){
       if(t.name==='mode')name=remodeName(name,r.mode,mode)
       if(name!==val(fd,'name'))inspector.querySelector<HTMLInputElement>('input[name=name]')!.value=name
       Object.assign(r,{name,code,mode,frequency:val(fd,'frequency'),hideCode:!fd.has('show')})
+      applyLine(r,fd)
+      const ends={start:fd.get('capStart')==='arrow'?'arrow' as const:undefined,end:fd.get('capEnd')==='arrow'?'arrow' as const:undefined}
+      if(ends.start||ends.end)r.ends=JSON.parse(JSON.stringify(ends));else delete r.ends
+      if(t.name==='pattern')t.closest('.segmented')?.querySelectorAll('label').forEach(l=>l.classList.toggle('on',l.contains(t)))
       // Showing a route's badges also turns badges on for the map, or they would stay hidden.
       if(t.name==='show'&&!r.hideCode)p.codes=true
       if(t.name==='days'){
@@ -129,6 +135,49 @@ export function editRoute(exists?:Route){
     setPending(r);setActive(r.id)
     inspector.insertAdjacentHTML('beforeend','<div class="panelFoot"><button type="button" class="button outline" data-act="back">Cancel</button></div>')
   }
+}
+// The Line control: empty follows the mode (or, on a branch, the route).
+function applyLine(o:{pattern?:Pattern},fd:FormData){
+  const pattern=val(fd,'pattern') as Pattern
+  if(patterns.includes(pattern))o.pattern=pattern;else delete o.pattern
+}
+// The route's branches: the main line, then each branch, which opens its own editor.
+function branchList(r:Route){
+  if(!r.branches?.length)return isLoop(r)?'':`<hr><div class="quick">${item('add-branch-hint','branch','Add a branch from a stop’s menu','disabled')}</div>`
+  const color=lineColor(p,r)
+  const row=(name:string,detail:string,pattern:Pattern|undefined,extra='')=>`<button type="button" class="item branchRow" ${extra}><svg width="30" height="12" aria-hidden="true"><path d="M3 6H27" stroke="${color}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${dashArray(pattern??modeStyle(p,r.mode).pattern,4)}"/></svg><span class="itemText">${esc(name)}<small>${esc(detail)}</small></span>${extra?icon('right',15):''}</button>`
+  return `<hr><label>Branches</label><div class="branchList">${row('Main line',r.frequency?'Every '+r.frequency+' min':'',r.pattern,'disabled')}${branchOrder(r).map(b=>row(branchName(p,b),[b.frequency||r.frequency?'Every '+(b.frequency||r.frequency)+' min':'',b.end==='arrow'?'Arrow':''].filter(Boolean).join(' · '),b.pattern??r.pattern,`data-act="edit-branch" data-branch="${b.id}"`)).join('')}</div>`
+}
+export function editBranch(r:Route,b:Branch){
+  const color=lineColor(p,r),days=serviceDays.filter(day=>runsOn(r,day))
+  const runs=(day:ServiceDay)=>runsOn({...r,days:b.days??r.days},day)
+  const body=`<p class="hint">On ${esc(r.name)}, from ${esc(stop(b.from)?.name||'a stop')}</p>
+    <label>Name<input name="bname" value="${esc(b.name||'')}" placeholder="${esc(branchName(p,{...b,name:undefined}))}" maxlength="60" autocomplete="off"></label>
+    ${linePicker('pattern',b.pattern,color,'Route default')}
+    <label>Frequency (min)<input name="bfreq" type="number" min="1" max="1440" value="${esc(b.frequency||'')}" placeholder="${esc(r.frequency)}"></label>
+    ${days.length>1?`<label>Days of service</label><div class="days">${days.map(day=>`<label><input type="checkbox" name="bdays" value="${day}" ${runs(day)?'checked':''}><span>${day}</span></label>`).join('')}</div>`:''}
+    ${capFields(undefined,b.end,false)}
+    <hr>${item('drop-branch','trash','Delete branch',`data-branch="${b.id}" data-danger="true"`)}`
+  inspect('Branch settings',body,{id:r.id,back:()=>editRoute(r),reopen:()=>editBranch(r,b),apply:(fd,t)=>{
+    const name=val(fd,'bname');if(name)b.name=name;else delete b.name
+    applyLine(b,fd)
+    const freq=val(fd,'bfreq');if(freq&&freq!==r.frequency)b.frequency=freq;else delete b.frequency
+    if(fd.get('capEnd')==='arrow')b.end='arrow';else delete b.end
+    if(t.name==='bdays'){
+      const temp={...r,days:[...(b.days??r.days)]}
+      setServiceDay(temp,t.value as ServiceDay,t.checked)
+      const list=r.days.filter(d=>temp.days.includes(d))
+      if(!list.length){t.checked=true;toast('A branch runs on at least one day');return}
+      if(list.length===r.days.length)delete b.days;else b.days=list
+    }
+    if(t.name==='pattern')t.closest('.segmented')?.querySelectorAll('label').forEach(l=>l.classList.toggle('on',l.contains(t)))
+  }})
+}
+export function dropBranch(r:Route,id:string){
+  checkpoint()
+  r.branches=r.branches?.filter(b=>b.id!==id)
+  dropEmptyBranches(p,r)
+  editRoute(r);changed()
 }
 export function syncCodeLink(r:Route){
   const link=inspector.querySelector('.codeLink'),hint=inspector.querySelector('#codeHint')
@@ -157,12 +206,12 @@ function editZone(z:Zone){
   })
 }
 function serviceRow(r:Route,s:Stop,showRoute:boolean){
-  const on=r.stops.includes(s.id)&&serves(r,s)
+  const on=hasStop(r,s.id)&&serves(r,s)
   return `<label class="service">${showRoute?badge({...r,color:lineColor(p,r)}):''}<span>${esc(showRoute?r.name:s.name)}</span>
   <input type="checkbox" data-service="${r.id}" data-stop="${s.id}" ${on?'checked':''}><b>Stops</b><b>Passes</b></label>`
 }
 function serviceList(r:Route){
-  const stops=[...new Set(r.stops)].map(id=>stop(id)!).filter(s=>!s.bend)
+  const stops=allStops(r).map(id=>stop(id)!).filter(s=>!s.bend)
   if(!stops.length)return ''
   return `<details class="serviceList"><summary>Stop service</summary>${stops.map(s=>serviceRow(r,s,false)).join('')}</details>`
 }
@@ -173,26 +222,35 @@ export function editStop(s:Stop){
   }
   const links=p.routes.filter(r=>r.stops[0]===s.id||r.stops.at(-1)===s.id)
   const actions=links.length>1?'<hr>'+links.map(k=>item('from-stop','line','Extend '+k.name,`data-rid="${k.id}"`)).join(''):''
-  const nearby=p.routes.filter(r=>r.stops.includes(s.id)||d.segments.get(r.id)?.some(seg=>length(minus(nearest(s,seg.a,seg.b),s))<.01))
+  const nearby=p.routes.filter(r=>hasStop(r,s.id)||d.segments.get(r.id)?.some(seg=>length(minus(nearest(s,seg.a,seg.b),s))<.01))
   const service=nearby.length?'<label>Route service</label>'+nearby.map(r=>serviceRow(r,s,true)).join(''):''
   inspect('Stop settings',nameField('Stop name',s.name)+service+`<hr><label class="checkline"><input type="checkbox" name="show" ${s.hidden?'':'checked'}>Show stop label</label>
   ${typeForm(s,(d.counts.get(s.id)||0)>1?15:14)}
   ${actions}
-  ${p.routes.some(r=>r.stops.includes(s.id))?stopTransfers(s):''}`,{id:s.id,apply:fd=>{
+  ${p.routes.some(r=>hasStop(r,s.id))?stopTransfers(s):''}`,{id:s.id,apply:fd=>{
     if(s.hidden&&fd.has('show'))p.labels=true
     s.name=val(fd,'name');s.hidden=!fd.has('show');applyType(s,fd)
   }})
 }
-export function editNote(pos:XY,n?:Note,landmark=false){
-  const note:Note=n||{id:uid(),x:pos.x,y:pos.y,text:landmark?'Landmark':'Label',color:landmark?landmarkInk:labelInk,size:landmark?15:18,symbol:landmark?'Landmark':undefined}
+// A label anchored to a stretch of route starts italic and small, in the label color.
+export function editNote(pos:XY,n?:Note,landmark=false,on?:Anchor){
+  const note:Note=n||(on?{id:uid(),x:pos.x,y:pos.y,text:'Label',color:labelInk,size:13,italic:true,on}:
+    {id:uid(),x:pos.x,y:pos.y,text:landmark?'Landmark':'Label',color:landmark?landmarkInk:labelInk,size:landmark?15:18,symbol:landmark?'Landmark':undefined})
   if(!n){checkpoint();p.notes.push(note);cancel();changed()}
   const signs=note.symbol?symbols(note.symbol):''
   const visible=note.symbol?`<label class="checkline"><input type="checkbox" name="show" ${note.hidden?'':'checked'}>Show name</label>`:''
-  const body=signs+field(note.symbol?'Name':'Text','name',note.text,120)+visible+typeForm(note,note.size)+colors('Color',note.color,themeFor(p))
+  const italic=note.symbol?'':`<label class="checkline"><input type="checkbox" name="italic" ${note.italic?'checked':''}>Italic</label>`
+  const body=signs+field(note.symbol?'Name':'Text','name',note.text,120)+visible+anchorForm(note)+typeForm(note,note.size)+italic+colors('Color',note.color,themeFor(p))
   inspect(note.symbol?'Landmark settings':'Label settings',body,{
     id:note.id,focus:n?undefined:'name',
     apply:fd=>{
       note.text=val(fd,'name');note.color=val(fd,'color');applyType(note,fd)
+      if(!note.symbol)note.italic=fd.has('italic')||undefined
+      if(note.on){
+        const side=val(fd,'side')
+        note.on.side=side==='left'||side==='right'?side:undefined
+        note.on.mark=fd.has('mark')||undefined
+      }
       if(note.symbol){
         const symbol=val(fd,'symbol') as Landmark
         if(note.text===note.symbol&&symbol!==note.symbol){
@@ -204,6 +262,26 @@ export function editNote(pos:XY,n?:Note,landmark=false){
     },
 
   })
+}
+// "On Crosstown, Museum to Central", with the side, the mark and Detach.
+function anchorForm(n:Note){
+  const on=n.on
+  if(!on)return ''
+  const name=(id:string)=>stop(id)?.name||'a stop'
+  const side=on.side||'auto'
+  const choice=(value:string,label:string)=>`<label class="${side===value?'on':''}"><input type="radio" name="side" value="${value}" ${side===value?'checked':''}>${label}</label>`
+  return `<p class="hint onLine">On ${esc(route(on.route)?.name||'a route')}, ${esc(name(on.from))} to ${esc(name(on.to))}</p>
+    <span class="fieldlabel" id="sideLabel">Side</span><div class="segmented" role="radiogroup" aria-labelledby="sideLabel">${choice('auto','Auto')}${choice('left','Left')}${choice('right','Right')}</div>
+    <label class="checkline"><input type="checkbox" name="mark" ${on.mark?'checked':''}>Mark across the line</label>
+    <div class="quick">${item('detach-note','unlink','Detach')}</div>`
+}
+// A detached label stays where it was drawn on the network map.
+export function detachNote(n:Note){
+  if(!n.on)return
+  checkpoint()
+  if(!single()){const at=placeSegmentLabels(p,v,d).find(l=>l.note===n);if(at)Object.assign(n,{x:at.pos.x,y:at.pos.y})}
+  delete n.on
+  changed();editNote(n,n)
 }
 export function copyLabel(id:string){
   const s=d.stops.get(id),z=chosenZone(id),source=s||z

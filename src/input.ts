@@ -1,9 +1,12 @@
 // Pointer, touch, wheel and keyboard input on the map: picking what is under the pointer, dragging,
 // panning, pinching, marquee selection, clicks for each tool, the label size handle and inset frames.
+import {branchOrder} from './branches.ts'
 import {presets,canEdit,type Feature} from './features.ts'
 import {poke} from './vehicles.ts'
 import {pt,scale,plus,minus,mean,length,clamp,anchorFor,type Note,type XY,type Inset} from './model.ts'
 import {snap} from './geometry.ts'
+import {dragAlong} from './segmentLabels.ts'
+import {shapeTarget,shapeAt,setShape,describe,nudge,type ShapeTarget} from './shaping.ts'
 import {resizeInset,resizeInsetSource,zoomInset} from './insets.ts'
 import {tools} from './ui.ts'
 import {delay} from './whimsy.ts'
@@ -23,7 +26,7 @@ import {insetSettings,legendSettings} from './panels.ts'
 import {selectable,toggleMulti,deleteSelection,collectGroup,selectArea,pick as pickItem,stopPicking} from './multiSelect.ts'
 import {viewDock,viewButton,viewPanel,showViewPanel} from './viewDock.ts'
 import {pickAt,openContext,keyboardMenu} from './context.ts'
-import {editor,p,shape,tool,multi,picking,undo,camera,space,terrain,route,stop,chosenZone,single,type Target,drag,setCorner,setDeferredPoints,setSel,setSpace,setMenuAt,setPressTimer,setDrag,corner,d,sel,zoneDraft,nextBend,menuAt,pressTimer} from './state.ts'
+import {editor,p,v,shape,tool,multi,picking,undo,camera,space,terrain,route,stop,chosenZone,single,type Target,drag,setCorner,setDeferredPoints,setSel,setSpace,setMenuAt,setPressTimer,setDrag,corner,d,sel,zoneDraft,nextBend,menuAt,pressTimer} from './state.ts'
 import {draw,render,mirrorCaret,resetPanel} from './hooks.ts'
 
 function labelObject(id:string){
@@ -104,6 +107,30 @@ function moveAlong(f:Feature,q:XY){
   f.label.y=clamp((delta.y*axis.x-delta.x*axis.y)/(length(axis)||1),-100,100)
   setRange('position',f.position);setRange('offset',f.label.y)
 }
+// One step of a shaping drag. The part of the diagram nearer the anchor stays put on screen, even when
+// the diagram's origin moves, so the pointer keeps its place.
+let lastTurn=''
+function shapeDrag(s:ShapeTarget,t:Target,q:XY){
+  const turn=shapeAt(d,v,s,q)
+  if(!turn||turn.turn===s.turn&&turn.len===s.len)return
+  setShape(p,v,s,turn);draw(t.id)
+  const next=shapeTarget(d,v,t)
+  if(next){
+    const shift=minus(next.pivot,s.pivot)
+    if(shift.x||shift.y){camera.center=plus(camera.center,shift);moved()}
+    Object.assign(s,next)
+  }
+  const text=describe(turn)
+  if(text!==lastTurn){lastTurn=text;toast(text);navigator.vibrate?.(8)}
+}
+// A label on a stretch of line slides along it and switches sides as the pointer crosses the line.
+// A mouse drag well away from the line detaches it; a finger never does.
+function dragAnchored(n:Note,q:XY,loc:XY,mouse:boolean){
+  const hit=dragAlong(p,d,n,q)
+  if(!hit)return
+  if(mouse&&hit.dist*camera.scale>90){delete n.on;Object.assign(n,loc);toast('Detached the label from its line');return}
+  n.on!.t=hit.t;n.on!.side=hit.side
+}
 function fingerGap(){const [a,b]=[...fingers.values()];return length(minus(a,b))}
 
 // On a narrow screen the sidebar, a menu or the view panel covers part of the map, and a tap
@@ -175,9 +202,12 @@ export function installInput(){
     const unselectedBend=tool==='bend'&&target?.kind==='stop'&&!!stop(target.id)?.bend&&!selected
     // While drawing a route, the stop just placed can be dragged into place; any other drag pans the map.
     const last=tool==='line'&&e.button===0&&!space&&target?.kind==='stop'&&target.id===endStop()?.id?stop(target.id):undefined
-    const pan=!marquee&&(e.button===1||space||single()||unselectedBend||tool==='pointer'&&(!original||!!editor?.submit)||tool==='line'&&!last)
+    // In a horizontal or vertical Route view a mouse drags any stop, or an arrow's badge, to shape the
+    // diagram; a finger needs the item selected first, so that one finger still pans.
+    const shaping=single()&&e.button===0&&!space&&target&&(e.pointerType==='mouse'||target.id===sel?.id)?shapeTarget(d,v,target):undefined
+    const pan=!marquee&&!shaping&&(e.button===1||space||single()||unselectedBend||tool==='pointer'&&(!original||!!editor?.submit)||tool==='line'&&!last)
     const start=last?pt(last.x,last.y):original
-    setDrag({inset,source:!!frame&&frame.hasAttribute('data-source'),start:place(e),client,center:camera.center,moving:false,pan,target,original:start&&pt(start.x,start.y),marquee,group})
+    setDrag({inset,source:!!frame&&frame.hasAttribute('data-source'),start:place(e),client,center:camera.center,moving:false,pan,target,original:start&&pt(start.x,start.y),marquee,group,shaping})
     // Press and hold stands in for a right-click on touch screens.
     if(e.pointerType!=='mouse')setPressTimer(window.setTimeout(()=>{
       if(!drag||drag.moving||fingers.size!==1)return
@@ -207,7 +237,9 @@ export function installInput(){
     const t=drag.target
     clearTimeout(pressTimer)
     if(!drag.moving){
-      if(drag.group)checkpoint()
+      if(drag.group||drag.shaping)checkpoint()
+      if(drag.shaping)setSel(t)
+      else if(drag.group){/* checkpointed above */}
       else if(!drag.pan&&tool==='pointer'&&t&&drag.original){
         if(editor?.id&&editor.id!==t.id)closeEditor()
         checkpoint();setSel(t)
@@ -216,7 +248,7 @@ export function installInput(){
         if(t.kind==='corner')setCorner(t.i)
         else setCorner(-1)
       }
-      if(!drag.pan&&tool==='bend'){
+      if(!drag.pan&&!drag.shaping&&tool==='bend'){
         if(t?.kind==='stop'&&stop(t.id)?.bend){
           checkpoint();setSel(t)
         }else{
@@ -226,7 +258,7 @@ export function installInput(){
           draw()
         }
       }
-      if(!drag.pan&&tool==='line'&&drag.original)checkpoint()
+      if(!drag.pan&&!drag.shaping&&tool==='line'&&drag.original)checkpoint()
       drag.moving=true
     }
     if(drag.marquee){
@@ -234,6 +266,7 @@ export function installInput(){
       $('draft').innerHTML=`<rect x="${Math.min(a.x,q.x)}" y="${Math.min(a.y,q.y)}" width="${Math.abs(q.x-a.x)}" height="${Math.abs(q.y-a.y)}" fill="${accent}" fill-opacity=".08" stroke="${accent}" stroke-width="${1.5*u}" stroke-dasharray="${5*u} ${4*u}"/>`
       return
     }
+    if(drag.shaping){shapeDrag(drag.shaping,t!,q);return}
     if(drag.pan){
       camera.center=minus(drag.center,scale(delta,1/camera.scale));moved();svg.dataset.tool='drag'
       const now=performance.now()
@@ -262,6 +295,7 @@ export function installInput(){
         s.anchor??=anchorFor(drag.original)
         s.auto=false;s.label=loc
       }
+      else if(t.kind==='note'&&p.notes.find(n=>n.id===t.id)?.on)dragAnchored(p.notes.find(n=>n.id===t.id)!,q,loc,e.pointerType==='mouse')
       else Object.assign(dragPoint(t)!,loc)
       draw()
     }else preview(q,e.shiftKey,bendKey(e))
@@ -297,6 +331,7 @@ export function installInput(){
       return
     }
     if(prev.moving&&prev.pan){candidate=undefined;return}
+    if(prev.shaping){lastTurn='';if(prev.moving){changed(t?.id);return}}
     if(prev.moving&&(tool==='pointer'||tool==='bend'||tool==='line')){changed(t?.kind==='stop'?t.id:undefined);return}
     if(space||e.button===1)return
     if(prev.inset!==undefined){insetSettings(prev.inset,prev.source);return}
@@ -321,7 +356,7 @@ export function installInput(){
         }else lastLabelClick=undefined
         const member=(e.shiftKey||picking)&&t?selectable(t):undefined
         if(member){if(picking)hushed(()=>pickItem(member));else toggleMulti(member);break}
-        if(t?.kind==='extend'){const k=route(t.id);if(k)extend(k,t.i===0);break}
+        if(t?.kind==='extend'){const k=route(t.id);if(k)t.i>=2?extend(k,false,branchOrder(k)[t.i-2]?.id||''):extend(k,t.i===0);break}
         if(t?.kind==='zoneMid'){checkpoint();addZoneVertex(t,q);changed()}
         else if(t?.kind==='corner'||t?.kind==='midpoint'){
           if(t.kind==='midpoint'){checkpoint();addVertex(t,q);changed()}
@@ -454,6 +489,10 @@ export function installInput(){
       else if(sel&&!single()){closeMenu();remove(sel.id)}
       return
     }
+    // Arrow keys shape the diagram at the selected stop or arrow, as its menu does.
+    const way=({arrowleft:'left',arrowright:'right',arrowup:'longer',arrowdown:'shorter'} as const)[key as 'arrowleft']
+    const shaping=way&&single()&&sel?shapeTarget(d,v,sel):undefined
+    if(way&&shaping){e.preventDefault();checkpoint();setShape(p,v,shaping,nudge(v,shaping,way));changed(sel!.id);return}
     if(key==='0')fitMap(true)
     if(key==='+'||key==='=')zoomBy(1.4)
     if(key==='-')zoomBy(1/1.4)

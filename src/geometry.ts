@@ -1,6 +1,8 @@
-import {corridors,pointKey,type Segment} from './corridors.ts'
+import {corridors,pointKey,type Segment,type Run} from './corridors.ts'
+import {isLoop,allStops,visibleLegs,capOf} from './branches.ts'
+import {diagram,drawnArrows} from './diagram.ts'
 import {lineColor,modeStyle,themeFor} from './styles.ts'
-import {runsOn,serves,pt,plus,minus,scale,unit,length,clamp,anchorFor,type XY,type Route,type Stop,type Project,type Settings,laneGaps} from './model.ts'
+import {runsOn,serves,pt,plus,minus,scale,unit,length,clamp,anchorFor,viewSettings,type XY,type Route,type Branch,type Stop,type Project,type Settings,laneGaps} from './model.ts'
 export const coord=(p:XY)=>p.x+','+p.y
 export function snap(p:XY,g:number){return g?pt(Math.round(p.x/g)*g,Math.round(p.y/g)*g):p}
 export function elbow(a:XY,b:XY,reverse=false){
@@ -25,53 +27,73 @@ export function nearest(p:XY,a:XY,b:XY){
   const t=clamp((v.x*d.x+v.y*d.y)/(d.x*d.x+d.y*d.y||1),0,1)
   return plus(a,scale(d,t))
 }
-// A loop runs from its last stop back to the first. The closing edge inserts at the end.
-export const isLoop=(r:Route)=>!!r.loop&&r.stops.length>2&&r.stops[0]!==r.stops.at(-1)
-export const path=(r:Route)=>isLoop(r)?[...r.stops,r.stops[0]]:r.stops
-export function layout(p:Project,v:Settings){
-  const single=v.view==='route',straight=single&&v.layout!=='drawn'
-  let routes=p.routes.filter(r=>single?r.id===v.routeId:r.visible&&runsOn(r,v.serviceDay))
+export {isLoop,path} from './branches.ts'
+// The line drawn for one leg of a route (its main line or a branch, see branches.ts), or for a connecting
+// route drawn into Route view. id is the leg id; route is the route it belongs to.
+export type DrawnLeg={id:string,r:Route,branch?:Branch,stops:string[],arrow?:boolean,connecting?:boolean}
+// An arrowhead at the end of a leg: the line runs from the end of its track to the tip.
+export type ArrowCap={id:string,from:XY,tip:XY,dir:XY,width:number}
+// How a stop's label sits in a horizontal or vertical diagram.
+export type LabelSpot={delta:XY,anchor:'start'|'middle'|'end',rotate:number}
+export const ARROW_HEAD=2.2
+export function layout(p:Project,view:Settings){
+  const v=viewSettings(p,view)
+  const single=v.view==='route'
+  const routes=single?[v.routeId,...(v.routeIds||[])].map(id=>p.routes.find(r=>r.id===id)).filter((r):r is Route=>!!r):
+    p.routes.filter(r=>r.visible&&runsOn(r,v.serviceDay))
   const all=new Map(p.stops.map(s=>[s.id,s]))
-  // A circular line visits its first station twice in a linear diagram.
-  if(straight)routes=routes.map(r=>{
-    const used=new Set<string>()
-    const ids=path(r).filter(id=>serves(r,all.get(id)!)&&!v.hiddenStops?.includes(id)).map((id,i)=>{
-      if(!used.has(id)){used.add(id);return id}
-      const visit=id+'-visit-'+i
-      all.set(visit,{...all.get(id)!,id:visit})
-      return visit
-    })
-    return {...r,stops:ids}
-  })
+  let straight=single&&v.layout!=='drawn',fallback:string|undefined
+  const made=straight?diagram(p,v,routes,all):undefined
+  const plan=made&&'fallback' in made?undefined:made
+  if(made&&'fallback' in made){fallback=made.fallback;straight=false}
+  if(plan)for(const [id,s] of plan.extra)all.set(id,s)
+  const legs:DrawnLeg[]=[]
+  for(const r of routes)for(const l of visibleLegs(r,v.serviceDay)){
+    const stops=plan?plan.legStops.get(l.id):l.stops
+    if(stops)legs.push({id:l.id,r,branch:l.branch,stops})
+  }
+  const extras=plan||(single?drawnArrows(p,v,routes,all):undefined)
+  if(extras){legs.push(...extras.connecting);for(const [id,s] of extras.extra)all.set(id,s)}
   const stops=new Map<string,Stop>(),counts=new Map<string,number>()
   const segments=new Map<string,Segment[]>(),groups=new Map<string,Segment[]>()
   const service=new Map<string,Set<string>>(),passes=new Set<string>(),calls=new Map<string,Set<string>>()
   const project=(pos:XY)=>single?pt(pos.x*v.sx,pos.y*v.sy):pt(pos.x,pos.y)
   const dot=(a:XY,b:XY)=>a.x*b.x+a.y*b.y
-  for(const r of routes){
-    const edges:Segment[]=[]
-    const visited=new Set<string>()
-    let prev:XY|undefined,n=0
-    ;(straight?r.stops:path(r)).forEach((id,index)=>{
+  const visited=new Map<string,Set<string>>()
+  for(const leg of legs){
+    const r=leg.r,edges:Segment[]=[]
+    const seen=visited.get(r.id)||new Set<string>()
+    visited.set(r.id,seen)
+    let prev:XY|undefined
+    leg.stops.forEach((id,index)=>{
       const found=all.get(id)!
       // A stop hidden in Route view stays on the drawn line as a plain point.
-      const s=single&&v.hiddenStops?.includes(id)?{...found,bend:true}:found
-      if(straight&&s.bend)return
-      const position=straight&&v.flipped?r.stops.length-1-n:n
-      const raw=straight?(v.layout==='vertical'?pt(0,position*70):pt(position*96,0)):s
+      const s=single&&v.hiddenStops?.includes(id)||leg.arrow&&index>0?{...found,bend:true}:found
+      if(straight&&s.bend&&!leg.arrow)return
+      const raw=plan?plan.pos.get(id)!:s
       const q=project(raw)
       const stop={...s,...q}
-      if(!s.bend&&!serves(r,s))passes.add(id)
-      if(!s.bend&&serves(r,s))calls.set(r.id,(calls.get(r.id)||new Set()).add(pointKey(q)))
-      stops.set(id,stop)
-      if(!visited.has(id)&&serves(r,s)){
+      const tip=leg.arrow&&index>0
+      if(!tip&&!s.bend&&!serves(r,s))passes.add(id)
+      if(!tip&&!s.bend&&serves(r,s))calls.set(leg.id,(calls.get(leg.id)||new Set()).add(pointKey(q)))
+      if(!tip&&(!leg.connecting||!stops.has(id)))stops.set(id,stop)
+      if(tip){/* An arrow's tip is not a stop. */}
+      else if(leg.connecting){if(!counts.has(id))counts.set(id,0)}
+      else if(!seen.has(id)&&serves(r,s)){
         counts.set(id,(counts.get(id)||0)+1)
         if(!service.has(id))service.set(id,new Set())
-        service.get(id)!.add(r.id)
-      }else if(!counts.has(id))counts.set(id,0)
-      visited.add(id)
+        service.get(id)!.add(r.id).add(leg.id)
+      }else{
+        if(!counts.has(id))counts.set(id,0)
+        if(serves(r,s))service.get(id)?.add(leg.id)
+      }
+      if(!leg.connecting&&!tip)seen.add(id)
+      if(leg.connecting&&!tip&&serves(r,s)){
+        if(!service.has(id))service.set(id,new Set())
+        service.get(id)!.add(leg.id)
+      }
       if(prev){
-        const pts=[prev,...(straight?[]:elbow(prev,s)),raw].map(project)
+        const pts=[prev,...(straight||tip?[]:elbow(prev,s)),raw].map(project)
         for(let j=1;j<pts.length;j++){
           const a=pts[j-1],b=pts[j]
           if(length(minus(a,b))<.01)continue
@@ -79,20 +101,29 @@ export function layout(p:Project,v:Settings){
           const key=[axis.x,axis.y,axis.x*a.y-axis.y*a.x].map(n=>Math.round(n*10000)).join(':')
           const peers=groups.get(key)||[]
           const lo=Math.min(dot(a,axis),dot(b,axis)),hi=Math.max(dot(a,axis),dot(b,axis))
-          const seg={r,index,a,b,axis,lo,hi,peers}
+          const seg={r,leg:leg.id,branch:leg.branch,index,a,b,axis,lo,hi,peers}
           peers.push(seg);groups.set(key,peers);edges.push(seg)
         }
       }
-      prev=raw;n++
+      prev=raw
     })
-    segments.set(r.id,edges)
+    segments.set(leg.id,edges)
   }
-  const styles=new Map(routes.map(r=>[r.id,modeStyle(p,r.mode)]))
+  const styles=new Map(legs.map(l=>{const m=modeStyle(p,l.r.mode);return [l.id,{...m,pattern:l.branch?.pattern??l.r.pattern??m.pattern}]}))
   const baseWidth=themeFor(p).width
-  const weights=new Map(routes.map(r=>[r.id,baseWidth*styles.get(r.id)!.width/100]))
-  const {tracks,runs,bands}=corridors(segments,weights,calls,new Set(p.laneSwaps||[]),laneGaps[p.laneGap??0])
+  const weights=new Map(legs.map(l=>[l.id,baseWidth*styles.get(l.id)!.width/100]))
+  // A branch carries on from the side of the band its parent was on.
+  const leads=new Map<string,XY>()
+  for(const l of legs){
+    if(!l.branch)continue
+    const parent=legs.find(k=>k.r===l.r&&(k.branch?.id===l.branch!.parent||!k.branch&&!l.branch!.parent))
+    const at=parent?.stops.indexOf(l.stops[0])??-1
+    const before=at>0?stops.get(parent!.stops[at-1])||all.get(parent!.stops[at-1]):undefined
+    if(before)leads.set(l.id,project(plan?plan.pos.get(parent!.stops[at-1])||before:before))
+  }
+  const {tracks,runs,bands}=corridors(segments,weights,calls,new Set(p.laneSwaps||[]),laneGaps[p.laneGap??0],leads)
   if(!single){
-    const attached=new Set(p.routes.flatMap(r=>r.stops))
+    const attached=new Set(p.routes.flatMap(r=>allStops(r)))
     for(const s of p.stops)if(!attached.has(s.id)&&!s.bend)stops.set(s.id,s)
   }
   for(const [id,s] of stops){
@@ -100,8 +131,34 @@ export function layout(p:Project,v:Settings){
     if(band&&band.ids.some(rid=>!service.get(id)?.has(rid)))passes.add(id)
   }
   if(!straight&&p.labels)autoLabels(stops,tracks,[])
-  const colors=new Map(routes.map(r=>[r.id,lineColor(p,r)]))
-  return {routes,colors,styles,stops,counts,tracks,runs,bands,service,segments,single,straight,passes}
+  const colors=new Map(legs.map(l=>[l.id,lineColor(p,l.r)]))
+  const caps=arrowCaps(p,v,legs,tracks,runs,all,straight)
+  return {routes,legs,colors,styles,stops,counts,tracks,runs,bands,service,segments,single,straight,passes,caps,plan,fallback,view:v,
+    labelSpots:plan?.labels||new Map<string,LabelSpot>()}
+}
+// Where each arrowhead goes: past the end stop by a little, or on the end point when the line ends on a bend.
+function arrowCaps(p:Project,v:Settings,legs:DrawnLeg[],tracks:Map<string,XY[]>,runs:Map<string,Run[]>,all:Map<string,Stop>,straight:boolean){
+  const out:ArrowCap[]=[]
+  for(const l of legs){
+    const track=tracks.get(l.id)||[],list=runs.get(l.id)||[]
+    if(track.length<2||l.connecting&&!l.arrow||isLoop(l.r)&&!l.branch)continue
+    const children=(l.r.branches||[]).filter(b=>(b.parent||'')===(l.branch?.id||''))
+    const ends:('start'|'end')[]=[]
+    if(l.arrow)ends.push('end')
+    else{
+      if(!l.branch&&capOf(l.r,'start')==='arrow')ends.push('start')
+      if(capOf(l.r,'end',l.branch)==='arrow'&&!children.some(b=>b.from===l.stops.at(-1)))ends.push('end')
+    }
+    for(const end of ends){
+      const from=end==='end'?track.at(-1)!:track[0],next=end==='end'?track.at(-2)!:track[1]
+      const width=(end==='end'?list.at(-1):list[0])?.width||4
+      const dir=unit(minus(from,next)),head=width*ARROW_HEAD
+      const last=all.get(end==='end'?l.stops.at(-1)!:l.stops[0])
+      const reach=l.arrow?0:straight?(v.layout==='vertical'?35*v.sy:48*v.sx):last?.bend?0:Math.max(.75*p.grid,head+12)
+      out.push({id:l.id,from,tip:plus(from,scale(dir,reach||head*.5)),dir,width})
+    }
+  }
+  return out
 }
 type Rect={x:number,y:number,w:number,h:number}
 export const badgeWidth=(r:Route)=>Math.max(26,12+r.code.length*9)

@@ -2,10 +2,11 @@
 // the selection, history and the open editor panel. Other modules read these as live bindings and
 // change them only through the setters at the end, as an imported binding cannot be assigned.
 import {prepare,type Feature} from './features.ts'
-import {isProject,sample,pt,type Project,type Settings,type Route,type Zone,type XY} from './model.ts'
+import {isProject,sample,pt,type Branch,type Project,type Settings,type Route,type Zone,type XY} from './model.ts'
 import {layout,type Drawing} from './geometry.ts'
 import type {Camera,Selection} from './render.ts'
 import type {Tool} from './ui.ts'
+import type {ShapeTarget} from './shaping.ts'
 export type Editor={
   id?:string, inset?:number|null, source?:boolean, accent?:string, submit?:string, focus?:string,
   apply?:(data:FormData,field:HTMLInputElement)=>void, commit?:(data:FormData)=>void,
@@ -35,6 +36,9 @@ export const defaultView=():Settings=>({view:'network',routeId:'',layout:'drawn'
 export let v=defaultView(),d:Drawing=layout(p,v)
 export let tool:Tool='pointer',sel:Selection|undefined,active='',front=false,zoneDraft:Zone|undefined
 export let bendRoute='',nextBend=false,batching=false
+// The branch the line tool draws: an existing branch being extended, or one started by Add branch that
+// joins its route with the first stop placed.
+export let activeBranch='',branchDraft:Branch|undefined
 // Several selected items, by object id. One item uses sel instead.
 export let multi=new Set<string>()
 // Picking several items by touch, where there is no Shift key: each tap adds or removes one.
@@ -57,7 +61,7 @@ export const single=()=>v.view==='route'
 // The last route view, so the Route view tab returns to the same route and layout.
 export let lastRouteView:Settings|undefined
 export type Target=Selection & {i:number}
-type Drag={inset?:number,source?:boolean,start:XY,client:XY,center:XY,moving:boolean,pan:boolean,target?:Target,original?:XY,marquee?:boolean,group?:[XY,XY][],dismiss?:boolean}
+type Drag={inset?:number,source?:boolean,start:XY,client:XY,center:XY,moving:boolean,pan:boolean,target?:Target,original?:XY,marquee?:boolean,group?:[XY,XY][],dismiss?:boolean,shaping?:ShapeTarget}
 export let drag:Drag|undefined
 export const setEditor=(x:Editor|undefined)=>editor=x
 export const setTyping=(x:HTMLElement|undefined)=>typing=x
@@ -91,3 +95,5 @@ export const setPressTimer=(x:number)=>pressTimer=x
 export const setLastRouteView=(x:Settings|undefined)=>lastRouteView=x
 export const setSaveTimer=(x:number)=>saveTimer=x
 export const setDrag=(x:Drag|undefined)=>drag=x
+export const setActiveBranch=(x:string)=>activeBranch=x
+export const setBranchDraft=(x:Branch|undefined)=>branchDraft=x

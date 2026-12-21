@@ -4,8 +4,9 @@ import {Plane,Hospital,GraduationCap,Landmark,Trees,Trophy,Ship,SquareParking,Sh
 import {lineColor,themeFor,fonts,mix,dashArray,modeStyle,fillOf,type Landmark as SymbolName,type MapTheme as Theme} from './styles.ts'
 import {normal,laneOffset,pointKey,type Band} from './corridors.ts'
 import {runsOn,type Lettering,type Note,type Stop,type XY,type Project,type Settings,type Route,pt,plus,minus,mean,scale,length,unit,textColor,clamp,anchorFor,zoneFill} from './model.ts'
-import {type Drawing,badgeWidth,rounded,coord,world} from './geometry.ts'
-import {placeBadges,endBadge,type BadgeView,type Rect} from './badges.ts'
+import {type Drawing,badgeWidth,rounded,coord,world,ARROW_HEAD} from './geometry.ts'
+import {placeSegmentLabels} from './segmentLabels.ts'
+import {placeBadges,endBadges,type BadgeView,type Rect} from './badges.ts'
 import {routeInk,shapedStop,shapedInterchange,seedOf,scribbleCapsule,scrawlZone,squareEnds,badgeShape,dimensionLine,decoFrame,cityMark,chipPad,inside,type CarContext} from './bespoke.ts'
 import {accent} from './tokens.ts'
 declare const FONT_DATA:string
@@ -66,7 +67,7 @@ function routeBadge(t:Theme,r:Route,p:Project,color:string,w:number,h=26,size=15
 export function drawNote(n:Note,style:Theme){
   const size=n.size
   const marker=n.symbol?`<g color="${textColor(n.color)}"><circle r="${size*1.15}" fill="${n.color}" stroke="white" stroke-width="2"/>${sign(n.symbol,size*1.38)}</g>`:''
-  const label=n.hidden?'':`<text y="${n.symbol?size*2.22:0}" text-anchor="middle" ${typeface(n,style,size,700)} fill="${style.dark?mix(n.color,'#ffffff',.6):n.color}" stroke="${style.paper}" stroke-width="2.8" paint-order="stroke">${esc(n.text)}</text>`
+  const label=n.hidden?'':`<text y="${n.symbol?size*2.22:0}" text-anchor="middle" ${typeface(n,style,size,700)}${n.italic?' font-style="italic"':''} fill="${style.dark?mix(n.color,'#ffffff',.6):n.color}" stroke="${style.paper}" stroke-width="2.8" paint-order="stroke">${esc(n.text)}</text>`
   return `<g ${data('note',n.id)} transform="${at(n)}">${marker}${label}</g>`
 }
 function rotation(band?:Band){
@@ -103,7 +104,11 @@ function connectionChips(p:Project,v:Settings,d:Drawing,theme:Theme){
     if(!list)continue
     stops.add(s.id)
     let x=s.x,y=s.y+24,step=19,align:'start'|'middle'|'end'='middle',per=4
-    if(d.straight&&v.layout==='vertical'){x=s.x-17;align='end';per=3;y=s.y-(Math.ceil(list.length/per)-1)*step/2}
+    const spot=d.straight?d.plan?.chips.get(s.id):undefined
+    if(spot&&spot.x){x=s.x+spot.x;align=spot.x<0?'end':'start';per=3;y=s.y+spot.y-(spot.y?0:(Math.ceil(list.length/per)-1)*step/2);if(spot.y<0)step=-19}
+    else if(spot&&spot.y<0){y=s.y+spot.y;step=-19}
+    else if(spot&&spot.y>0)y=s.y+spot.y
+    else if(d.straight&&d.view.layout==='vertical'){x=s.x-17;align='end';per=3;y=s.y-(Math.ceil(list.length/per)-1)*step/2}
     else if(!d.straight&&p.labels&&!s.hidden){
       const label=plus(s,s.label),up=s.label.y<0
       x=label.x;align=s.anchor||anchorFor(s.label);step=up?-19:19
@@ -278,15 +283,25 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
   const taken:Rect[]=[]
   const chips=d.single&&show('transit')&&showConnections(v)?connectionChips(p,v,d,theme):undefined
   if(chips){service+=chips.svg;taken.push(...chips.boxes)}
-  const start=show('transit')?endBadge(p,v,d,taken):undefined
-  if(start){
+  for(const start of show('transit')?endBadges(p,v,d,taken):[]){
     const {r,pos,from,size}=start,color=colors.get(r.id)!,run=d.runs.get(r.id)![0]
     paths+=`<g class="endStub" stroke-linecap="round" stroke-linejoin="round" fill="none">${routeInk(theme,[from,pos],color,run.width,dashArray(d.styles.get(r.id)!.pattern,run.width),p.routes.indexOf(r))}</g>`
     codes+=`<g class="routeBadge endBadge" pointer-events="none" transform="${at(pos)} scale(${size})">${routeBadge(theme,r,p,color,badgeWidth(r),26,15,theme.paper)}</g>`
   }
+  // Labels on a stretch of line follow it into every view. One too long for its stretch is left out,
+  // and outlined while editing.
+  if(show('labels'))for(const l of placeSegmentLabels(p,v,d,taken)){
+    if(!l.fits&&!edit)continue
+    const n=l.note,fill=theme.dark?mix(n.color,'#ffffff',.6):n.color
+    const mark=l.mark?`<path pointer-events="none" d="M${coord(l.mark[0])}L${coord(l.mark[1])}" stroke="${fill}" stroke-width="1.6" stroke-dasharray="3 2.5" fill="none"/>`:''
+    const w=n.text.length*n.size*.55+4,h=n.size+2,left=l.anchor==='middle'?-w/2:l.anchor==='end'?-w:0
+    const outline=l.fits?'':`<rect x="${left-3}" y="${-h/2-3}" width="${w+6}" height="${h+6}" rx="3" fill="none" stroke="${accent}" stroke-width="1.5" stroke-dasharray="4 3"/>`
+    texts+=`${mark}<g ${data('note',n.id)} class="segmentLabel" transform="${at(l.pos)}${l.angle?` rotate(${l.angle.toFixed(2)})`:''}"><text text-anchor="${l.anchor}" dy=".35em" ${typeface(n,theme,n.size,600)}${n.italic?' font-style="italic"':''} fill="${fill}" stroke="${theme.paper}" stroke-width="2.8" paint-order="stroke">${esc(n.text)}</text>${outline}</g>`
+  }
   const peers=new Set<string>()
-  if(edit&&sel&&colors.has(sel.id))for(const band of d.bands.values()){
-    if(band.ids.includes(sel.id))for(const id of band.ids)if(id!==sel.id)peers.add(id)
+  if(edit&&sel&&colors.has(sel.id)){
+    const mine=(id:string)=>id===sel.id||id.startsWith(sel.id+'/')
+    for(const band of d.bands.values())if(band.ids.some(mine))for(const id of band.ids)if(!mine(id))peers.add(id)
   }
   if(!d.single){
     for(const z of p.zones.filter(z=>z.visible&&runsOn(z,v.serviceDay))){
@@ -299,22 +314,38 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
         return length(minus(next,q))<30?'':`<g ${data('zoneMid',z.id,i+1)} transform="${at(mean([q,next]))}"><circle r="10" fill="transparent"/><circle r="5" fill="white" stroke="${z.color}" stroke-width="1.6"/><path d="M-3 0H3M0 -3V3" stroke="${z.color}" stroke-width="1.5"/></g>`
       }).join('')+z.points.map((q,i)=>`<circle ${data('vertex',z.id,i)} transform="${at(q)}" r="6" fill="white" stroke="${z.color}" stroke-width="3"/>`).join('')
     }
-    for(const n of p.notes)texts+=drawNote(n,theme)
+    for(const n of p.notes)if(!n.on)texts+=drawNote(n,theme)
   }
-  if(show('transit'))for(const r of d.routes){
-    const color=colors.get(r.id)!
-    const selected=sel?.id===r.id
+  if(show('transit'))for(const leg of d.legs){
+    const r=leg.r,color=colors.get(leg.id)!
+    const selected=sel?.id===r.id&&!leg.connecting
     // Car spaces stop short of each station the route serves; interchanges keep a wider berth.
     // Hand-drawn lines settle near the stations so their marks stay on the line.
-    const context:CarContext={terrain,stops:r.stops.flatMap(id=>{const q=d.stops.get(id);return q&&!q.bend?[{at:q as XY,clear:(d.counts.get(id)||0)>1?15:12}]:[]})}
+    const context:CarContext={terrain,stops:leg.stops.flatMap(id=>{const q=d.stops.get(id);return q&&!q.bend?[{at:q as XY,clear:(d.counts.get(id)||0)>1?15:12}]:[]})}
     let ink=''
-    for(const run of d.runs.get(r.id)!){
+    const style=d.styles.get(leg.id)!
+    for(const run of d.runs.get(leg.id)||[]){
       const line=rounded(run.points,theme.radius)
-      if(edit)hits+=`<path data-hit="${r.id}" ${selected&&!d.single?'class="moveRoute"':''} fill="none" d="${line}" stroke="${selected?color:'transparent'}" stroke-opacity=".20" stroke-width="19"/>`
-      const dash=dashArray(d.styles.get(r.id)!.pattern,run.width)
-      ink+=routeInk(theme,run.points,color,run.width,dash,p.routes.indexOf(r),context)
+      if(edit&&!leg.connecting)hits+=`<path data-hit="${r.id}" ${leg.branch?`data-branch="${leg.branch.id}"`:''} ${selected&&!d.single?'class="moveRoute"':''} fill="none" d="${line}" stroke="${selected?color:'transparent'}" stroke-opacity=".20" stroke-width="19"/>`
+      const dash=dashArray(style.pattern,run.width)
+      const drawn=routeInk(theme,run.points,color,run.width,dash,p.routes.indexOf(r),context)
+      // Vehicles follow the main line's track; branches and connecting routes draw the same ink without it.
+      ink+=leg.branch||leg.connecting?drawn.replaceAll('class="track"','class="legTrack"'):drawn
     }
-    paths+=`<g ${data('route',r.id)} ${edit&&selected&&!d.single?'class="moveRoute"':''} ${peers.has(r.id)?'opacity=".42"':''} stroke-linecap="round" stroke-linejoin="round" fill="none">${ink}</g>`
+    for(const c of d.caps)if(c.id===leg.id){
+      ink+=arrowCap(theme,c,color,dashArray(style.pattern,c.width),p.routes.indexOf(r))
+      if(edit&&!leg.connecting)hits+=`<path data-hit="${r.id}" ${leg.branch?`data-branch="${leg.branch.id}"`:''} fill="none" d="M${coord(c.from)}L${coord(c.tip)}" stroke="transparent" stroke-width="19"/>`
+    }
+    const kind=leg.connecting?'data-kind="connection" data-id="'+r.id+'"':data('route',r.id)
+    paths+=`<g ${kind} ${leg.branch?`data-branch="${leg.branch.id}"`:''} ${edit&&selected&&!d.single?'class="moveRoute"':''} ${peers.has(leg.id)?'opacity=".42"':''} stroke-linecap="round" stroke-linejoin="round" fill="none">${ink}</g>`
+  }
+  // A connecting route drawn as an arrow carries its badge at the tip.
+  if(show('transit')&&d.single)for(const leg of d.legs){
+    if(!leg.arrow)continue
+    const c=d.caps.find(k=>k.id===leg.id)
+    if(!c)continue
+    const w=badgeWidth(leg.r)*.8,reach=Math.abs(c.dir.x)*w/2+Math.abs(c.dir.y)*12+8
+    codes+=`<g class="routeBadge arrowBadge" ${edit?`data-kind="arrow" data-id="${esc(leg.id)}"`:'pointer-events="none"'} transform="${at(plus(c.tip,scale(unit(c.dir),reach)))} scale(.8)">${edit?'<rect x="-24" y="-18" width="48" height="36" fill="transparent"/>':''}${routeBadge(theme,leg.r,p,colors.get(leg.id)!,badgeWidth(leg.r),26,15,theme.paper)}</g>`
   }
   if(show('transit')){
     const size=(p.badgeScale??100)/100
@@ -334,7 +365,7 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
   }
   if(show('transit'))for(const s of d.stops.values()){
     if(s.bend){
-      if(edit&&!d.single&&(bends||sel?.id===s.id||d.routes.some(r=>r.id===sel?.id&&r.stops.includes(s.id))))
+      if(edit&&!d.single&&(bends||sel?.id===s.id||d.legs.some(l=>l.r.id===sel?.id&&l.stops.includes(s.id))))
         handles+=`<g ${data('stop',s.id)} transform="${at(s)}"><circle r="12" fill="transparent"/><rect x="-5.5" y="-5.5" width="11" height="11" rx="2" transform="rotate(45)" fill="white" stroke="${accent}" stroke-width="2.5"/></g>`
       continue
     }
@@ -348,9 +379,9 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
       <g ${flash===s.id?'class="pop"':''}>${station(d,s,theme,multi,band,served,color)}</g>
     </g>`
     if(!p.labels||s.hidden||count===0)continue
-    const h=d.straight&&v.layout==='horizontal'
-    const delta=d.straight?(h?pt(0,-17):pt(18,0)):s.label
-    const anchor=d.straight?'start':s.anchor||anchorFor(delta)
+    const spot=d.straight?d.labelSpots.get(s.id)||(d.view.layout==='horizontal'?{delta:pt(0,-17),anchor:'start' as const,rotate:-42}:{delta:pt(18,0),anchor:'start' as const,rotate:0}):undefined
+    const delta=spot?spot.delta:s.label
+    const anchor=spot?spot.anchor:s.anchor||anchorFor(delta)
     if(hidden('labels',s)||hidden('labels',plus(s,delta)))continue
     // Corbusier labels hang from leader lines; Rohan labels open with an illuminated capital.
     if(theme.bespoke?.leaders&&!d.straight&&length(delta)>16)labels+=leader(s,delta,theme)
@@ -358,12 +389,12 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
     // A scrawled style tilts each name a little and lets it ride off the baseline, seeded by the stop.
     const seed=theme.bespoke?.scrawl?seedOf(s.id):0
     const tilt=seed?` rotate(${((seed%97)/97*3-1.5).toFixed(2)})`:''
-    const place=`transform="${at(plus(s,delta))}${h?' rotate(-42)':''}${tilt}"`
+    const place=`transform="${at(plus(s,delta))}${spot?.rotate?` rotate(${spot.rotate})`:''}${tilt}"`
     labels+=`<text class="label" ${data('label',s.id)} ${place} dy="${seed?(.34+((seed%53)/53-.5)*.12).toFixed(3):'.34'}em" text-anchor="${anchor}" fill="${multi&&theme.bespoke?.accent||theme.ink}" ${typeface(s,theme,multi?15:14,multi?780:theme.weight)} stroke="${theme.paper}" stroke-opacity=".86" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${name}</text>`
     if(!d.single&&p.codes&&d.passes.has(s.id)&&!hidden('badges',s)&&!hidden('badges',plus(s,delta)))service+=serviceCodes(s,d,served,plus(s,delta),anchor)
   }
   const key=!d.single&&p.legend?.on?legend(p,d,theme,linked.size>0,v):''
-  const ends=d.routes.flatMap(r=>{const at=r.stops.map(id=>d.stops.get(id)).filter(s=>s&&!s.bend);return at.length>1?[at[0]!,at.at(-1)!]:[]})
+  const ends=d.legs.filter(l=>!l.connecting).flatMap(r=>{const at=r.stops.map(id=>d.stops.get(id)).filter(s=>s&&!s.bend);return at.length>1?[at[0]!,at.at(-1)!]:[]})
   const dimension=!d.single&&show('transit')&&theme.bespoke?.furniture?.includes('dimension')?dimensionLine(theme,ends,p.grid,Math.min(...[...d.stops.values()].filter(s=>!s.bend&&d.counts.get(s.id)).map(s=>s.y-(p.labels?18:0)))):''
   return {
     base:layer('zones',zones)+layer('transit',hits+paths+stops)+layer('labels',texts),
@@ -398,7 +429,7 @@ export function legend(p:Project,d:Drawing,style:Theme,transfers:boolean,v:Setti
     const color=d.colors.get(r.id)!,m=modeStyle(p,r.mode),width=Math.min(style.width*m.width/100,9)
     const w=Math.min(badgeWidth(r)*.74,34)
     row(`<g transform="translate(${w/2} 0)">${routeBadge({...style,badge:Math.min(style.badge,6)},r,p,color,w,19,11.5)}</g>`+
-      `<path d="M${w+7} 0H52" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-dasharray="${dashArray(m.pattern,width)}"/>`,r.name)
+      `<path d="M${w+7} 0H52" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-dasharray="${dashArray(r.pattern??m.pattern,width)}"/>`,r.name)
   }
   if(grouped)for(const mode of modes){heading(mode);routes.filter(r=>r.mode===mode).forEach(routeRow)}
   else{if(routes.length)heading('Routes');routes.forEach(routeRow)}
@@ -507,3 +538,20 @@ export function insetArt(p:Project,v:Settings,d:Drawing,base:string,editing=fals
     </g>`
   }).join('')+sourceHandles
 }
+
+// An arrowhead says the line continues beyond the map: the line runs on from the end of its track, then
+// ends in a filled triangle in the line color. Fixed styles keep their own treatment of the line.
+export function arrowCap(t:Theme,c:{from:XY,tip:XY,dir:XY,width:number},color:string,dash:string,index:number){
+  const head=c.width*ARROW_HEAD,half=c.width,n=pt(-c.dir.y,c.dir.x)
+  const base=minus(c.tip,scale(c.dir,head))
+  const line=length(minus(base,c.from))>.5&&dot(minus(base,c.from),c.dir)>0?routeInk(t,[c.from,plus(base,scale(c.dir,head*.3))],color,c.width,dash,index).replaceAll('class="track"',''):''
+  const tri=(h:number,w:number)=>{const b=minus(c.tip,scale(c.dir,h));return `M${coord(c.tip)}L${coord(plus(b,scale(n,w)))}L${coord(minus(b,scale(n,w)))}Z`}
+  const line2=t.bespoke?.line
+  if(line2==='mono')return line+`<path class="arrowCap" d="M${coord(plus(base,scale(n,half*1.2)))}L${coord(c.tip)}L${coord(minus(base,scale(n,half*1.2)))}" stroke="${color}" stroke-width="${Math.max(1.6,c.width*.45)}" stroke-linejoin="miter" fill="none"/>`
+  if(line2==='gold')return line+`<path class="arrowCap" d="${tri(head+3,half+2.5)}" fill="${t.bespoke!.gold||t.ink}"/><path d="${tri(head,half)}" fill="${color}"/>`
+  if(line2==='glow')return line+`<path d="${tri(head*1.5,half*1.6)}" fill="${color}" fill-opacity=".25"/><path class="arrowCap" d="${tri(head,half)}" fill="${color}"/>`
+  if(line2==='pixel')return line+`<path class="arrowCap" d="${tri(head,half)}" fill="${color}" shape-rendering="crispEdges"/>`
+  if(line2==='cars')return line+`<path class="arrowCap" d="${tri(head*1.1,half*1.1)}" fill="${color}" stroke="${t.ink}" stroke-width="1.2" stroke-linejoin="round"/>`
+  return line+`<path class="arrowCap" d="${tri(head,half)}" fill="${color}" stroke="none"/>`
+}
+const dot=(a:XY,b:XY)=>a.x*b.x+a.y*b.y

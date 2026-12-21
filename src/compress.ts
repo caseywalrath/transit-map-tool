@@ -1,3 +1,4 @@
+import {allStops} from './branches.ts'
 import {type Project,type XY,pt,plus,minus,scale,length} from './model.ts'
 import {path} from './geometry.ts'
 import {network} from './simplify.ts'
@@ -20,7 +21,7 @@ export function others(p:Project){
 const everything=(p:Project):XY[]=>[...p.stops,...others(p)]
 // Stops that read as stations: on a route and not a shape point.
 export function stations(p:Project){
-  const used=new Set(p.routes.flatMap(r=>r.stops))
+  const used=new Set(p.routes.flatMap(r=>allStops(r)))
   return p.stops.filter(s=>!s.bend&&used.has(s.id))
 }
 // Straight-line distances between neighboring stations along each route, skipping shape points.

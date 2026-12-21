@@ -5,7 +5,7 @@ import {basePanel} from './baseUI.ts'
 import {moving} from './vehicles.ts'
 import {type ModeStyle,themes,themeFor} from './styles.ts'
 import {phone} from './breakpoints.ts'
-import {bounds,runsOn,pt,insetStyles,insetVisibility,laneGapNames} from './model.ts'
+import {viewSettings,bounds,runsOn,pt,insetStyles,insetVisibility,laneGapNames} from './model.ts'
 import {esc} from './render.ts'
 import {modePanel,modePreview,styleCards,stylePicker,customizeFields,icon,item,toggle} from './ui.ts'
 import {$,svg,inspector,toast,val} from './dom.ts'
@@ -25,7 +25,9 @@ export function changeView(id?:string){
   if(!r){toast(v.serviceDay?'No routes scheduled for this day.':'Add a route first');return}
   cancel();setActive(r.id)
   const last=single()?undefined:lastRouteView&&{layout:lastRouteView.layout,sx:lastRouteView.sx,sy:lastRouteView.sy,flipped:lastRouteView.flipped,connections:lastRouteView.connections}
-  setV({...v,...last,view:'route',routeId:r.id,hiddenStops:r.id===v.routeId?v.hiddenStops:undefined})
+  // On a phone, a route with no saved setup opens as a vertical diagram, which suits a portrait screen.
+  const fresh=!p.routeViews?.[r.id]&&!single()&&phone()?{layout:'vertical' as const}:{}
+  setV(viewSettings(p,{...v,...last,...fresh,view:'route',routeId:r.id}))
   render();fitMap()
 }
 export function setting(act:string,ic:string,name:string,enabled:boolean){

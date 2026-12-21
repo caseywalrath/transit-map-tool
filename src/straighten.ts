@@ -1,3 +1,4 @@
+import {allStops} from './branches.ts'
 import {pt,plus,minus,length,type XY,type Project,type Route,type Stop} from './model.ts'
 import {elbow,nearest} from './geometry.ts'
 
@@ -27,7 +28,7 @@ function align(a:XY,b:XY,grid:number):XY|undefined{
 // of stops moved or bends removed.
 export function straighten(p:Project,r:Route,grid:number){
   const all=new Map(p.stops.map(s=>[s.id,s]))
-  const shared=new Set(p.routes.filter(k=>k!==r).flatMap(k=>k.stops))
+  const shared=new Set([...p.routes.filter(k=>k!==r).flatMap(k=>allStops(k)),...(r.branches||[]).map(b=>b.from)])
   const ids=r.stops.filter((id,i)=>r.stops.indexOf(id)===i)
   let changes=0
   const start=Math.max(0,ids.findIndex(id=>shared.has(id)))

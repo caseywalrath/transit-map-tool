@@ -16,7 +16,8 @@ import {phone,coarse,reducedMotion} from './breakpoints.ts'
 import {accent} from './tokens.ts'
 import {getPref,setPref} from './storage.ts'
 import {$,svg,inspector,navigatorPanel,toast} from './dom.ts'
-import {editor,p,shape,pending,corner,showVertices,v,d,tool,sel,active,front,zoneDraft,nextBend,multi,camera,space,terrain,route,single,setD} from './state.ts'
+import {editor,p,shape,pending,corner,showVertices,v,d,tool,sel,active,front,zoneDraft,nextBend,multi,camera,space,terrain,route,single,setD,setV} from './state.ts'
+import {viewSettings} from './model.ts'
 import {barCover,extent,setExtent,syncFit,fitMap,resize,restTimer,camTransform} from './camera.ts'
 import {simplifying,centreHandle,installSimplify} from './simplifyPanel.ts'
 import {streetAdjust,setStreetAdjust,installStreetAdjust} from './streetAdjust.ts'
@@ -37,7 +38,7 @@ document.head.appendChild(document.createElement("style")).textContent=fontFaces
 function resetPanel(){
   if(editor)return
   const scroll=navigatorPanel.querySelector('.scroll')?.scrollTop||0
-  navigatorPanel.innerHTML=side(p,v,sel?.id||(tool==='line'?active:''))
+  navigatorPanel.innerHTML=side(p,v,sel?.id||(tool==='line'?active:''),d.fallback)
   navigatorPanel.querySelector('.scroll')!.scrollTop=scroll
 }
 let handlesFor=''
@@ -84,6 +85,7 @@ function clearRoom(w:number,h:number){
   return {room:{x:0,y:top,w,h:Math.max(160,above-top)},frame:{x:0,y:top,w,h:Math.max(160,foot-top)}}
 }
 function draw(flash?:string){
+  setV(viewSettings(p,v))
   setD(layout(p,v))
   const spots=[...d.stops.values()]
   setExtent(spots.length&&!single()?{x:Math.min(...spots.map(q=>q.x)),y:Math.min(...spots.map(q=>q.y)),w:0,h:0}:undefined)

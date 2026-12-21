@@ -4,14 +4,15 @@ import {minimum,insertFeature} from './features.ts'
 import {drawFeature,vertices} from './scenery.ts'
 import {modeStyle,dashArray,lineColor,themeFor} from './styles.ts'
 import {rayPoint} from './straighten.ts'
-import {runsOn,pt,minus,uid,length,stopAt,palette,type Route,type XY,type Stop} from './model.ts'
+import {runsOn,pt,minus,uid,length,stopAt,palette,type Route,type Branch,type XY,type Stop} from './model.ts'
+import {isLoop,hasStop,allStops} from './branches.ts'
 import {rounded,nearest,snap,elbow,coord} from './geometry.ts'
 import {drawZone,type Selection} from './render.ts'
 import type {Tool} from './ui.ts'
 import {stopName} from './whimsy.ts'
 import {accent} from './tokens.ts'
 import {$,svg,toast} from './dom.ts'
-import {type Target,editor,p,shape,pending,v,d,tool,front,zoneDraft,bendRoute,nextBend,multi,camera,drag,route,stop,single,
+import {type Target,activeBranch,branchDraft,setActiveBranch,setBranchDraft,editor,p,shape,pending,v,d,tool,front,zoneDraft,bendRoute,nextBend,multi,camera,drag,route,stop,single,
   setShape,setPending,setCorner,setShowVertices,setDeferredPoints,setTool,setSel,setActive,setFront,setZoneDraft,setBendRoute,setNextBend,setBatching,setPicking} from './state.ts'
 import {setDrawer} from './sheet.ts'
 import {closeMenu} from './menus.ts'
@@ -26,9 +27,33 @@ export function gridPoint(q:XY){return snap(q,p.snap?p.grid:0)}
 function nearStop(q:XY){
   return [...d.stops.values()].filter(s=>!s.bend).find(s=>length(minus(s,q))*camera.scale<reach(13)||length(minus(s,gridPoint(q)))<.01)
 }
+// The stop list the line tool adds to: the main line, or the branch being drawn.
+export function drawnBranch(r=route()){
+  if(!r)return
+  return branchDraft&&branchDraft.id===activeBranch?branchDraft:r.branches?.find(b=>b.id===activeBranch)
+}
 export function endStop(){
   const r=route()
-  return r?stop(front?r.stops[0]:r.stops.at(-1)!):undefined
+  if(!r)return
+  const b=drawnBranch(r)
+  if(b)return stop(b.stops.at(-1)||b.from)
+  return stop(front?r.stops[0]:r.stops.at(-1)!)
+}
+// Starts drawing a new branch of r from one of its stops; it joins the route with its first stop.
+export function addBranch(r:Route,from:string,parent?:string){
+  if(!editable('transit'))return
+  if(isLoop(r)){toast('A loop route can’t have branches');return}
+  if(!runsOn(r,v.serviceDay))v.serviceDay=undefined
+  cancel();setActive(r.id);setFront(false);setTool('line')
+  const b:Branch={id:uid().slice(0,8),from,stops:[]}
+  if(parent)b.parent=parent
+  setBranchDraft(b);setActiveBranch(b.id)
+  toast('Drawing a branch. Place its stops, then press Done.')
+  render()
+}
+// Where a segment's stops live: the main line's list, or its branch's, which starts after the fork stop.
+export function segmentList(seg:{r:Route,branch?:Branch,index:number}){
+  return seg.branch?{list:seg.branch.stops,at:seg.index-1}:{list:seg.r.stops,at:seg.index}
 }
 export function preview(q?:XY,flip=false,alt=false){
   const g=$('draft')
@@ -64,6 +89,7 @@ export function cancel(){
   setShape(undefined);setCorner(-1);setShowVertices(true);setPending(undefined);setDeferredPoints([])
   setStreetAdjust(undefined)
   setZoneDraft(undefined);setSel(undefined);setNextBend(false);setBendRoute('');setTool('pointer');setFront(false);closeMenu();multi.clear()
+  setActiveBranch('');setBranchDraft(undefined)
   setDrawer(false)
 }
 export function finish(){
@@ -78,10 +104,10 @@ export function finish(){
   }
   cancel();render()
 }
-export function extend(r:Route,start=false){
+export function extend(r:Route,start=false,branch=''){
   if(!editable('transit'))return
   if(!runsOn(r,v.serviceDay))v.serviceDay=undefined
-  cancel();setActive(r.id);setFront(start);setTool('line')
+  cancel();setActive(r.id);setFront(start&&!branch);setTool('line');setActiveBranch(branch)
   if(!r.visible){checkpoint();r.visible=true;changed()}
   else render()
 }
@@ -101,37 +127,39 @@ export function use(t:Tool){
   if(t==='zone')setZoneDraft({id:uid(),color:palette[(4+p.zones.length)%palette.length],name:'Zone '+(p.zones.length+1),type:'Microtransit',points:[],visible:true,label:pt()})
   setTool(t);render()
 }
+type Match={r:Route,branch?:Branch,leg:string,index:number,pos:XY}
 export function segmentAt(q:XY,id?:string){
-  let best=Infinity,match:{r:Route,index:number,pos:XY}|undefined
-  for(const [rid,edges] of d.segments){
-    if(id&&id!==rid)continue
+  let best=Infinity,match:Match|undefined
+  for(const edges of d.segments.values()){
     for(const s of edges){
+      if(id&&id!==s.r.id||!p.routes.includes(s.r))continue
       const pos=nearest(q,s.a,s.b),dist=length(minus(pos,q))
-      if(dist<best&&(id||dist*camera.scale<reach(13))){best=dist;match={r:s.r,index:s.index,pos}}
+      if(dist<best&&(id||dist*camera.scale<reach(13))){best=dist;match={r:s.r,branch:s.branch,leg:s.leg,index:s.index,pos}}
     }
   }
   return match
 }
 // Every route whose line runs through a point, so a stop placed on a shared
 // corridor is served by each route there rather than only the nearest one.
-function segmentsThrough(q:XY,at:XY,first:{r:Route,index:number,pos:XY}){
+function segmentsThrough(q:XY,at:XY,first:Match){
   const list=[first]
-  for(const [rid,edges] of d.segments){
-    if(rid===first.r.id)continue
-    let best=Infinity,match:{r:Route,index:number,pos:XY}|undefined
+  for(const edges of d.segments.values()){
+    if(!edges.length||edges[0].r===first.r||!p.routes.includes(edges[0].r))continue
+    let best=Infinity,match:Match|undefined
     for(const s of edges){
       const pos=nearest(at,s.a,s.b),dist=Math.min(length(minus(pos,at)),length(minus(nearest(q,s.a,s.b),q)))
-      if(dist<best){best=dist;match={r:s.r,index:s.index,pos}}
+      if(dist<best){best=dist;match={r:s.r,branch:s.branch,leg:s.leg,index:s.index,pos}}
     }
-    if(match&&best<1)list.push(match)
+    if(match&&best<1&&!list.some(m=>m.r===match!.r))list.push(match)
   }
   return list
 }
-function insertOnRoutes(s:Stop,q:XY,first:{r:Route,index:number,pos:XY}){
+function insertOnRoutes(s:Stop,q:XY,first:Match){
   for(const seg of segmentsThrough(q,s,first)){
-    if(seg.r.stops.includes(s.id))continue
-    if(seg.r.stops.some(k=>length(minus(stop(k)!,s))<.01))continue
-    seg.r.stops.splice(seg.index,0,s.id)
+    if(hasStop(seg.r,s.id))continue
+    if(allStops(seg.r).some(k=>length(minus(stop(k)!,s))<.01))continue
+    const {list,at}=segmentList(seg)
+    list.splice(at,0,s.id)
   }
 }
 export function placeStop(q:XY,target:Selection|undefined,bend:boolean,reverse:boolean){
@@ -139,8 +167,11 @@ export function placeStop(q:XY,target:Selection|undefined,bend:boolean,reverse:b
   if(tool==='stop'&&old){editStop(stop(old.id)!);return}
   const r=route()
   const segment=tool==='stop'?segmentAt(q,target?.kind==='route'?target.id:undefined):undefined
+  const branch=tool==='line'&&r?drawnBranch(r):undefined
+  // A branch never runs back over its route.
+  if(branch&&old&&(hasStop(r!,old.id)||old.id===branch.from)){toast('A branch can’t return to its route');return}
   // Clicking the far end of the route closes it into a loop.
-  if(tool==='line'&&r&&old&&!pending&&r.stops.length>2&&!r.loop&&old.id===(front?r.stops.at(-1):r.stops[0])){
+  if(tool==='line'&&r&&!branch&&old&&!pending&&r.stops.length>2&&!r.loop&&!r.branches?.length&&old.id===(front?r.stops.at(-1):r.stops[0])){
     checkpoint();r.loop=true;cancel();setSel({kind:'route',id:r.id});toast('Loop closed');changed();return
   }
   const anchor=tool==='line'&&r&&p.angles?endStop():undefined
@@ -153,11 +184,13 @@ export function placeStop(q:XY,target:Selection|undefined,bend:boolean,reverse:b
     setNextBend(false)
     checkpoint()
     if(pending){p.routes.push(pending);setPending(undefined);closeEditor()}
+    if(branch&&branch===branchDraft){(r.branches??=[]).push(branch);setBranchDraft(undefined)}
+    const add=(id:string)=>branch?branch.stops.push(id):front?r.stops.unshift(id):r.stops.push(id)
     if(a&&reverse){
-      const b=elbow(a,s,!front)[0]
-      if(b){const via=stopAt(b,'Bend');via.bend=true;p.stops.push(via);front?r.stops.unshift(via.id):r.stops.push(via.id)}
+      const b=elbow(a,s,!front||!!branch)[0]
+      if(b){const via=stopAt(b,'Bend');via.bend=true;p.stops.push(via);add(via.id)}
     }
-    front?r.stops.unshift(s.id):r.stops.push(s.id)
+    add(s.id)
   }else{
     checkpoint()
     if(segment)insertOnRoutes(s,segment.pos,segment)
@@ -169,13 +202,14 @@ export function insertBend(q:XY,t?:Target,dest?:XY){
   const seg=segmentAt(q,bendRoute||(t?.kind==='route'?t.id:undefined))
   if(!seg||length(minus(seg.pos,q))*camera.scale>Math.max(reach(17),14*camera.scale))return
   const pos=gridPoint(dest||seg.pos)
-  if(!dest&&[seg.index-1,seg.index%seg.r.stops.length].some(i=>length(minus(stop(seg.r.stops[i])!,pos))<.01)){
+  const {list,at}=segmentList(seg),line=seg.branch?[seg.branch.from,...list]:list
+  if(!dest&&[seg.index-1,seg.index%line.length].some(i=>length(minus(stop(line[i])!,pos))<.01)){
     toast('Choose a point between stops or drag the line');return
   }
   checkpoint()
   const s=stopAt(pos,'Bend')
   s.bend=true
-  p.stops.push(s);seg.r.stops.splice(seg.index,0,s.id)
+  p.stops.push(s);list.splice(at,0,s.id)
   setSel({kind:'stop',id:s.id})
   return s
 }
@@ -184,7 +218,7 @@ export function addStopOnRoute(q:XY,id:string){
   const seg=segmentAt(q,id)
   if(!seg)return
   const pos=gridPoint(seg.pos)
-  if(seg.r.stops.some(k=>length(minus(stop(k)!,pos))<.01)){toast('Choose a point between stops');return}
+  if(allStops(seg.r).some(k=>length(minus(stop(k)!,pos))<.01)){toast('Choose a point between stops');return}
   const old=p.stops.find(s=>!s.bend&&length(minus(s,pos))<.01)
   checkpoint()
   const s=old||stopAt(pos,stopName(p))

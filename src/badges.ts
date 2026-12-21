@@ -65,7 +65,7 @@ class Grid<T extends {box:Rect}>{
 
 // Stops and their labels are never covered; zone labels, notes, the legend, inset frames and
 // crossing lines are avoided while there is room, and only covered when a route has nowhere else.
-function obstacles(p:Project,v:Settings,d:Drawing,extra:Rect[]){
+export function obstacles(p:Project,v:Settings,d:Drawing,extra:Rect[]){
   const hard=new Grid<{box:Rect}>(),soft=new Grid<{box:Rect}>()
   for(const box of extra)hard.add({box})
   const shown=(g:'transit'|'labels'|'zones')=>d.single||!p.hidden?.includes(g)
@@ -76,11 +76,13 @@ function obstacles(p:Project,v:Settings,d:Drawing,extra:Rect[]){
     hard.add({box:{x:s.x-r,y:s.y-r,w:r*2,h:r*2}})
     if(!p.labels||s.hidden||!shown('labels'))continue
     const size=s.size||(count>1?15:14),w=s.name.length*size*.56+6,h=size+6
-    const horizontal=d.straight&&v.layout==='horizontal'
-    const delta=d.straight?(horizontal?pt(0,-17):pt(18,0)):s.label
+    const horizontal=d.straight&&d.view.layout==='horizontal'
+    const spot=d.straight?d.labelSpots.get(s.id):undefined
+    const delta=spot?spot.delta:d.straight?(horizontal?pt(0,-17):pt(18,0)):s.label
     const at=plus(s,delta)
-    if(horizontal){hard.add({box:{x:at.x-4,y:at.y-w*.7,w:w*.76,h:w*.7+6}});continue}
-    const anchor=d.straight?'start':s.anchor||anchorFor(delta)
+    if(horizontal&&(!spot||spot.rotate)){if(spot&&spot.delta.y>0){hard.add({box:{x:at.x-w*.76+4,y:at.y-6,w:w*.76,h:w*.7+6}});continue}
+      hard.add({box:{x:at.x-4,y:at.y-w*.7,w:w*.76,h:w*.7+6}});continue}
+    const anchor=spot?spot.anchor:d.straight?'start':s.anchor||anchorFor(delta)
     hard.add({box:{x:at.x-(anchor==='middle'?w/2:anchor==='end'?w:0),y:at.y-h/2,w,h}})
   }
   if(d.single)return {hard,soft}
@@ -110,16 +112,33 @@ function obstacles(p:Project,v:Settings,d:Drawing,extra:Rect[]){
 // segment past the first terminus, turning in 45° steps when that stop's label or the line is in the way.
 export const END_SCALE=1.25
 export type EndBadge={r:Route,pos:XY,from:XY,size:number,box:Rect}
-export function endBadge(p:Project,v:Settings,d:Drawing,extra:Rect[]=[]):EndBadge|undefined{
-  const r=d.routes[0]
+// Route view gives each of its routes one badge at an end: the first route's start, and for any
+// other route the end that leaves the rest of the diagram.
+export function endBadges(p:Project,v:Settings,d:Drawing,extra:Rect[]=[]):EndBadge[]{
+  const out:EndBadge[]=[]
+  for(const r of d.routes){
+    const b=endBadge(p,v,d,r,r!==d.routes[0],[...extra,...out.map(o=>o.box)])
+    if(b)out.push(b)
+  }
+  return out
+}
+function endBadge(p:Project,v:Settings,d:Drawing,r:Route,other:boolean,extra:Rect[]):EndBadge|undefined{
   if(!d.single||!p.codes||!r||r.hideCode||!r.code)return
   const track=d.tracks.get(r.id)||[]
   if(track.length<2)return
   let end=track[0],next=track[1]
-  if(d.straight){
-    const last=track.at(-1)!,first=v.layout==='vertical'?(q:XY)=>q.y:(q:XY)=>q.x
-    if(first(last)<first(end)){end=last;next=track.at(-2)!}
+  const flip=()=>{end=track.at(-1)!;next=track.at(-2)!}
+  if(other){
+    // The end shared with fewer other lines is the one that leaves the diagram.
+    const near=(q:XY)=>[...d.tracks].filter(([id])=>id!==r.id&&!id.startsWith(r.id+'/')&&!id.startsWith(r.id+'#')).some(([,t])=>t.some(k=>length(minus(k,q))<1))
+    if(near(end)&&!near(track.at(-1)!))flip()
+  }else if(d.straight){
+    const last=track.at(-1)!,first=d.view.layout==='vertical'?(q:XY)=>q.y:(q:XY)=>q.x
+    if(first(last)<first(end))flip()
   }
+  // An arrow at that end pushes the badge out beyond its tip.
+  const cap=d.caps.find(c=>c.id===r.id&&length(minus(c.from,end))<.01)
+  if(cap){next=end;end=cap.tip}
   const size=(p.badgeScale??100)/100*END_SCALE,w=badgeWidth(r)*size,h=H*size
   const out=length(minus(end,next))>.01?unit(minus(end,next)):pt(-1,0)
   const at=(dir:XY)=>{
@@ -145,7 +164,8 @@ export function placeBadges(p:Project,v:Settings,d:Drawing,view:BadgeView,extra:
   const radius=themeFor(p).radius||0
   const {hard,soft}=obstacles(p,v,d,extra)
   const lines:Line[]=[]
-  for(const r of d.routes)for(const run of d.runs.get(r.id)||[])for(let i=1;i<run.points.length;i++){
+  for(const l of d.legs)for(const run of d.runs.get(l.id)||[])for(let i=1;i<run.points.length;i++){
+    const r=l.r
     const a=run.points[i-1],b=run.points[i]
     if(length(minus(b,a))>.01)lines.push({a,b,id:r.id,u:canonical(unit(minus(b,a)))})
   }
@@ -163,7 +183,7 @@ export function placeBadges(p:Project,v:Settings,d:Drawing,view:BadgeView,extra:
     for(const r of routes){
       const w=badgeWidth(r)*size+4,list:Candidate[]=[]
       let arc=0
-      for(const run of d.runs.get(r.id)!)for(let i=1;i<run.points.length;i++){
+      for(const run of d.legs.filter(l=>l.r===r&&!l.connecting).flatMap(l=>d.runs.get(l.id)||[]))for(let i=1;i<run.points.length;i++){
         const a=run.points[i-1],b=run.points[i],span=length(minus(b,a))
         if(span<.01)continue
         const u=canonical(unit(minus(b,a)))

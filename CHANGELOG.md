@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- A route can end in an arrow, for a line that carries on beyond the map: Arrow at start and Arrow at end in the route's menu, or Start and End in its settings. Saved as an optional `ends` on each route (`{start?, end?}`, each `'terminus'` or `'arrow'`).
+- A route can have its own line style, Solid, Dashed or Dotted, in place of its mode's. Saved as an optional `pattern` on each route.
+- Routes can branch: Add branch in a stop's menu draws a new branch from there, and the route's settings list its branches, each with its own name, line style, frequency, days and end. Saved as an optional `branches` list on each route; older projects open unchanged.
+- Add label here, in a route's menu, places a label beside that stretch of line, in network view and Route view alike. Drag it along the line or across to switch sides; its settings have Side, Mark across the line and Detach. Saved as optional `on` and `italic` fields on a label.
+- Route view can show several routes in one diagram (Add route), and any connecting route as an arrow off the diagram instead of a chip. Horizontal and vertical diagrams branch where the routes do.
+- In a horizontal or vertical Route view, drag a stop to turn the stretch before it in 45° steps and change its length, or drag an arrow's badge; the stop's menu and the arrow keys do the same, and Straighten here or Reset shape undo it.
+- Each route's Route view setup (layout, direction, routes shown, arrows, hidden stops and shape) is saved with the project, as an optional `routeViews` keyed by route id.
 - Doodle draws rivers between two hand-inked banks, highways as two pen lines and mountains as doodled peaks.
 - Doodle cross-hatches zones in their color inside a hand-drawn dashed outline.
 - Moderne's vehicle is a night train: a locomotive and two sleeper coaches with lit windows that bend round curves, in place of the gold bullet and its steam puffs.

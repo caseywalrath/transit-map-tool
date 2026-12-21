@@ -1,18 +1,20 @@
 // Context menus on the map: what lies under the pointer, opening the menu by pointer, long press or
 // keyboard, and carrying out its actions.
 import {canEdit,minimum} from './features.ts'
-import {pt,mean,clamp,type XY} from './model.ts'
+import {pt,mean,clamp,toggleCap,type XY} from './model.ts'
 import {contextMenu,resolve,type Draft,type MenuTarget} from './contextMenu.ts'
 import {svg,menu,toast} from './dom.ts'
 import {place,flyTo,zoomBy} from './camera.ts'
 import {checkpoint,changed} from './projects.ts'
 import {asSheet,hideTip} from './menus.ts'
-import {gridPoint,use,placeStop,insertBend,addStopOnRoute,touchInput} from './drawing.ts'
+import {gridPoint,use,placeStop,insertBend,addStopOnRoute,segmentAt,touchInput} from './drawing.ts'
 import {startPicking} from './multiSelect.ts'
-import {addVertex,addZoneVertex,closeEditor,editNote,editable,owner,dropVertex,refresh,runStraighten,toggleSwap,reorder} from './editors.ts'
+import {detachNote,addVertex,addZoneVertex,closeEditor,editNote,editable,owner,dropVertex,refresh,runStraighten,toggleSwap,reorder} from './editors.ts'
 import {legendHome} from './panels.ts'
-import {editor,p,shape,tool,multi,undo,camera,terrain,route,stop,chosenZone,single,type Target,setCorner,setTool,setSel,setCtx,setDrag,pending,d,sel,zoneDraft,nextBend,last,pressTimer} from './state.ts'
+import {editor,p,v,shape,tool,multi,undo,camera,terrain,route,stop,chosenZone,single,type Target,setCorner,setTool,setSel,setCtx,setDrag,pending,d,sel,zoneDraft,nextBend,last,pressTimer} from './state.ts'
 import {render} from './hooks.ts'
+import {placeSegmentLabels} from './segmentLabels.ts'
+import {shapeTarget,shapeName,setShape,nudge,straightenFrom} from './shaping.ts'
 
 export function pickAt(target:Element):Target|undefined{
   const el=target.closest<SVGElement>('[data-kind],[data-hit]')
@@ -46,7 +48,9 @@ export function openContext(t:Target|undefined,x:number,y:number,keyboard=false)
   const draft=drafting()
   const o=t&&!single()&&!draft?resolve(p,t):undefined
   const legendHit=t?.kind==='legend'&&!single()&&!draft
-  if(!o&&!legendHit)t=undefined
+  // In a shaped Route view a stop or an arrow has its own items.
+  const shaping=single()&&!draft?shapeTarget(d,v,t):undefined
+  if(!o&&!legendHit&&!shaping)t=undefined
   // Select the item, as a click would, but keep the sidebar on the list until an action needs it.
   if(o&&t&&!editor?.submit&&!multi.has(o.obj.id)){
     if(editor?.id&&editor.id!==o!.obj.id)closeEditor()
@@ -54,7 +58,9 @@ export function openContext(t:Target|undefined,x:number,y:number,keyboard=false)
     render()
   }
   const others=keyboard||draft||single()||legendHit?[]:underPointer(x,y,o?.obj.id)
-  const body=contextMenu(p,d,t,{single:single(),tool,draft,others,touch:touchInput})
+  if(shaping&&t){setSel(t);render()}
+  const shape=shaping&&{kind:shaping.kind,name:shapeName(p,shaping),turn:shaping.turn,len:shaping.len,limit:shaping.kind==='stop'?2:3,saved:shaping.saved}
+  const body=contextMenu(p,d,t,{single:single(),tool,draft,others,touch:touchInput,shape})
   menu.className='ctx';menu.setAttribute('role','menu');menu.setAttribute('aria-label',o?'Item actions':'Map actions')
   menu.tabIndex=-1;menu.innerHTML=body
   setCtx({t,q:place({clientX:x,clientY:y}),x,y})
@@ -74,6 +80,8 @@ function screenPoint(q:XY){
 }
 // Shift F10 or the Menu key opens the menu for the selection, or for the middle of the map.
 export function keyboardMenu(){
+  const shaped=sel&&single()?shapeTarget(d,v,sel):undefined
+  if(shaped){const at=screenPoint(shaped.pivot);openContext({i:0,...sel!} as Target,at.x,at.y,true);return}
   const t=sel&&!single()?{i:0,...sel} as Target:undefined
   const o=t&&resolve(p,t)
   let q=camera.center
@@ -84,6 +92,19 @@ export function keyboardMenu(){
   if(o?.type==='route'){const s=d.segments.get(o.obj.id)?.[0];if(s)q=mean([s.a,s.b])}
   const at=screenPoint(q)
   openContext(o?t:undefined,at.x,at.y,true)
+}
+// A label on the stretch of line under the point, between the stops on either side of it.
+export function addSegmentLabel(q:XY,id:string){
+  const seg=segmentAt(q,id)
+  const leg=seg&&d.legs.find(l=>l.id===seg.leg)
+  if(!seg||!leg)return
+  const real=(k:string)=>!stop(k)?.bend
+  let i=Math.min(seg.index,leg.stops.length-1)-1,j=Math.min(seg.index,leg.stops.length-1)
+  while(i>0&&!real(leg.stops[i]))i--
+  while(j<leg.stops.length-1&&!real(leg.stops[j]))j++
+  const from=leg.stops[Math.max(0,i)],to=leg.stops[j]
+  if(!from||!to||from===to)return
+  editNote(seg.pos,undefined,false,{route:seg.r.id,from,to})
 }
 export function contextAction(act:string,el:HTMLElement,keyboard:boolean){
   const c=last
@@ -121,9 +142,20 @@ export function contextAction(act:string,el:HTMLElement,keyboard:boolean){
     case 'ctx-zoom-in':zoomBy(1.5,c.q);break
     case 'ctx-zoom-out':zoomBy(1/1.5,c.q);break
     case 'ctx-add-stop':addStopOnRoute(c.q,id);break
+    case 'ctx-add-label':if(editable('labels'))addSegmentLabel(c.q,id);break
     case 'ctx-add-bend':
       if(editable('transit')&&insertBend(c.q,{kind:'route',id,i:0}))changed()
       break
+    case 'ctx-shape':case 'ctx-straighten-here':{
+      const s=shapeTarget(d,v,c.t)
+      if(!s)break
+      checkpoint()
+      if(act==='ctx-shape')setShape(p,v,s,nudge(v,s,el.dataset.way as 'left'))
+      else straightenFrom(p,v,d,s)
+      changed(c.t?.id)
+      break
+    }
+    case 'ctx-cap':if(r){checkpoint();toggleCap(r,el.dataset.end as 'start'|'end');refresh(id);changed()}break
     case 'ctx-straighten':if(r)runStraighten(r);break
     case 'ctx-swap':if(r&&el.dataset.with)toggleSwap(r.id,el.dataset.with);break
     case 'ctx-legend-reset':if(p.legend){checkpoint();Object.assign(p.legend,legendHome());changed()}break
@@ -136,6 +168,13 @@ export function contextAction(act:string,el:HTMLElement,keyboard:boolean){
     case 'ctx-zone-vertex':
       if(z&&z.points.length>3){checkpoint();z.points.splice(i,1);changed()}
       break
+    // Without a side set, the label is on whichever side it was placed; switching takes the other.
+    case 'ctx-note-side':if(n?.on){
+      checkpoint()
+      const now=n.on.side||placeSegmentLabels(p,v,d).find(l=>l.note===n)?.side||'left'
+      n.on.side=now==='left'?'right':'left';refresh(id);changed()
+    }break
+    case 'ctx-note-detach':if(n)detachNote(n);break
     case 'ctx-note-name':if(n){checkpoint();n.hidden=!n.hidden;refresh(id);changed()}break
     case 'ctx-order':if(f)reorder(f,el.dataset.to!);break
     case 'ctx-reverse':

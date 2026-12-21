@@ -1,6 +1,7 @@
 import {type Project,type Route,type Stop,type Zone,type Note,countStops,length,minus,swapKey} from './model.ts'
 import {type Feature,canEdit,minimum,presets} from './features.ts'
 import {type Drawing} from './geometry.ts'
+import {hasStop,allStops,branchName,servedStops} from './branches.ts'
 import {lineColor} from './styles.ts'
 import {esc} from './render.ts'
 import {icon,badge,type Tool} from './ui.ts'
@@ -10,7 +11,8 @@ export type MenuTarget={kind:string,id:string,i:number}
 export type Resolved={type:'route',obj:Route}|{type:'stop',obj:Stop}|{type:'zone',obj:Zone}|{type:'note',obj:Note}|{type:'feature',obj:Feature}
 export type Draft={kind:'route',obj:Route,ready:boolean,undo:boolean,bend:boolean}|
   {kind:'zone',obj:Zone,ready:boolean,undo:boolean}|{kind:'shape',obj:Feature,ready:boolean,undo:boolean}
-export type MenuContext={single:boolean,tool:Tool,draft?:Draft,others:MenuTarget[],touch?:boolean}
+export type MenuContext={single:boolean,tool:Tool,draft?:Draft,others:MenuTarget[],touch?:boolean,
+  shape?:{kind:'stop'|'arrow',name:string,turn:number,len:number,limit:number,saved:boolean}}
 
 const kinds:Record<string,Resolved['type']>={route:'route',badge:'route',extend:'route',stop:'stop',label:'stop',zone:'zone',vertex:'zone',zoneMid:'zone',zoneLabel:'zone',
   note:'note',feature:'feature',corner:'feature',midpoint:'feature',geoLabel:'feature'}
@@ -78,23 +80,29 @@ export function lanePartners(p:Project,d:Drawing,r:Route){
 function routeMenu(p:Project,d:Drawing,r:Route,t:MenuTarget,top:string[]){
   const n=r.stops.length,onLine=t.kind==='route'
   const partners=lanePartners(p,d,r).slice(0,6)
-  return title(routeBadge(p,r),r.name,`${r.mode} · ${plural(countStops(p,r),'stop')}`)+sections(top,
-    onLine?[entry('ctx-add-stop','stop','Add stop'),entry('ctx-add-bend','bend','Add bend')]:[],
+  return title(routeBadge(p,r),r.name,`${r.mode} · ${plural(servedStops(p,r),'stop')}${r.branches?.length?' · '+r.branches.length+(r.branches.length===1?' branch':' branches'):''}`)+sections(top,
+    onLine?[entry('ctx-add-stop','stop','Add stop'),entry('ctx-add-bend','bend','Add bend'),entry('ctx-add-label','text','Add label here')]:[],
     [entry('ctx-badges','eye','Show route badges',{checked:!r.hideCode&&p.codes})],
     [entry('prepend','backward','Extend start',{disabled:!n||!!r.loop}),entry('extend','forward',n?'Extend end':'Draw route',{disabled:!!r.loop})],
+    r.loop||n<2?[]:endItems(r),
     [entry('ctx-straighten','straighten','Straighten route',{disabled:n<2})],
     partners.map(k=>entry('ctx-swap','swap','Swap lanes with '+k.name,{checked:!!p.laneSwaps?.includes(swapKey(r.id,k.id)),data:`data-with="${k.id}"`})),
     [entry('isolate','strip','Open in route view'),entry('duplicate','copy','Duplicate',{hint:mod('D')}),
       entry('route-eye','hide','Hide route')],
     [entry('remove','trash','Delete route',{hint:del(),danger:true})])
 }
+// Arrow at start and Arrow at end, under an Ends heading; phone sheets list them as plain rows.
+export function endItems(r:Route){
+  return ['<div class="menu-label" role="presentation">Ends</div>',entry('ctx-cap','arrow','Arrow at start',{checked:r.ends?.start==='arrow',data:'data-end="start"'}),
+    entry('ctx-cap','arrow','Arrow at end',{checked:r.ends?.end==='arrow',data:'data-end="end"'})]
+}
 // Nearby stations a walking transfer could join, and the ones already joined.
 export function transferOptions(p:Project,s:Stop){
   const linked=(p.transfers||[]).filter(t=>t.includes(s.id)).map(t=>t[0]===s.id?t[1]:t[0])
-  const attached=new Set(p.routes.flatMap(r=>r.stops))
+  const attached=new Set(p.routes.flatMap(r=>allStops(r)))
   const reach=Math.max(120,p.grid*6)
   // A walking transfer joins different lines, so stops on a route through s are skipped.
-  const mine=new Set(p.routes.filter(r=>r.stops.includes(s.id)).flatMap(r=>r.stops))
+  const mine=new Set(p.routes.filter(r=>hasStop(r,s.id)).flatMap(r=>allStops(r)))
   const near=p.stops.filter(k=>k.id!==s.id&&!k.bend&&attached.has(k.id)&&!mine.has(k.id)&&!linked.includes(k.id)&&length(minus(k,s))<=reach)
     .sort((a,b)=>length(minus(a,s))-length(minus(b,s))).slice(0,3)
   return {linked:linked.map(id=>p.stops.find(k=>k.id===id)!).filter(Boolean),near}
@@ -102,16 +110,24 @@ export function transferOptions(p:Project,s:Stop){
 function stopMenu(p:Project,s:Stop,top:string[]){
   if(s.bend)return title(mark('bend'),'Route bend','Shapes the line between stops')+sections(top,
     [entry('make-stop','stop','Convert to stop')],[entry('remove','trash','Delete bend',{hint:del(),danger:true})])
-  const routes=p.routes.filter(r=>r.stops.includes(s.id))
+  const routes=p.routes.filter(r=>hasStop(r,s.id))
   const ends=routes.filter(r=>r.stops[0]===s.id||r.stops.at(-1)===s.id).slice(0,3)
+  const branchEnds=routes.flatMap(r=>(r.branches||[]).filter(b=>b.stops.at(-1)===s.id).map(b=>({r,b}))).slice(0,3)
   return title(mark('stop'),s.name,routes.length?plural(routes.length,'route'):'Not on a route')+sections(top,
     [...ends.map(r=>entry('from-stop','line','Extend '+r.name,{data:`data-rid="${r.id}"`})),
+      ...branchEnds.map(({r,b})=>entry('from-stop','line','Extend '+branchName(p,b),{data:`data-rid="${r.id}" data-branch="${b.id}"`})),
+      ...branchItems(p,s,routes),
       entry('ctx-route-from','line','Draw Route from here',{disabled:!canEdit(p,'transit')})],
     [entry('ctx-stop-label',s.hidden?'eye':'hide',s.hidden?'Show label':'Hide label'),
       entry('reset-label','reset','Reset label position',{disabled:!!s.auto}),entry('copy-label','copy','Duplicate label',{hint:mod('D')})],
     routes.length?[entry('make-bend','bend','Convert to bend')]:[],
     routes.length?transfers(p,s):[],
     [entry('remove','trash','Delete stop',{hint:del(),danger:true})])
+}
+// Add branch for each route through the stop, named by route when there are several.
+export function branchItems(p:Project,s:Stop,routes:Route[]){
+  return routes.slice(0,4).map(r=>entry('add-branch','branch',routes.length>1?'Add branch to '+r.name:'Add branch',
+    {data:`data-rid="${r.id}"`,disabled:!!r.loop||!canEdit(p,'transit'),hint:r.loop?'Not on loops':''}))
 }
 function transfers(p:Project,s:Stop){
   const {linked,near}=transferOptions(p,s)
@@ -133,8 +149,9 @@ function zoneMenu(z:Zone,t:MenuTarget,top:string[]){
 }
 function noteMenu(n:Note,top:string[]){
   const landmark=!!n.symbol,kind=landmark?'landmark':'label'
-  return title(mark(landmark?'landmark':'text'),n.text,landmark?'Landmark':'Text label')+sections(top,
+  return title(mark(landmark?'landmark':'text'),n.text,landmark?'Landmark':n.on?'Label on a line':'Text label')+sections(top,
     landmark?[entry('ctx-note-name',n.hidden?'eye':'hide',n.hidden?'Show name':'Hide name')]:[],
+    n.on?[entry('ctx-note-side','swap','Switch side'),entry('ctx-note-detach','unlink','Detach from line')]:[],
     [entry('duplicate','copy','Duplicate',{hint:mod('D')})],
     [entry('remove','trash','Delete '+kind,{hint:del(),danger:true})])
 }
@@ -177,6 +194,16 @@ export function contextMenu(p:Project,d:Drawing,t:MenuTarget|undefined,c:MenuCon
   if(c.draft)return draftMenu(p,c.draft)
   if(c.single){
     const r=p.routes.find(k=>k.id===d.routes[0]?.id)
+    const s=c.shape
+    if(s){
+      // A stop's stretch, or an arrow, turns and grows from here; the arrow keys do the same.
+      const shape=[entry('ctx-shape','turn-left','Turn left',{hint:'←',data:'data-way="left"',disabled:s.turn<=-s.limit}),
+        entry('ctx-shape','turn-right','Turn right',{hint:'→',data:'data-way="right"',disabled:s.turn>=s.limit}),
+        entry('ctx-shape','add','Longer',{hint:'↑',data:'data-way="longer"',disabled:s.len>=8}),
+        entry('ctx-shape','minus','Shorter',{hint:'↓',data:'data-way="shorter"',disabled:s.len<=1}),
+        entry('ctx-straighten-here','straighten','Straighten here')]
+      return title(mark(s.kind==='stop'?'stop':'arrow'),s.name,s.kind==='stop'?'Stretch before this stop':'Arrow')+sections(shape,viewItems())
+    }
     return (r?title(routeBadge(p,r),r.name,'Route view'):'')+sections(viewItems(),[entry('network','branch','Back to network')])
   }
   if(t?.kind==='legend')return `<div class="ctxBody" role="none">${legendMenu()}</div>`
