@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- GTFS import draws each route's patterns as a main line with branches, instead of keeping only its most common pattern. Branches get their own frequency and days, and frequencies come from the timetable when the feed has no frequencies.txt. A new Arrange patterns step can send a route's patterns to separate routes. Station names drop a trailing NB, SB, EB or WB, and nearby stops named W 112th Ave and 112th Ave, or 104th Ave and 104th Ave BRT, merge into one station. The saved project shape is unchanged.
+
 - A route can end in an arrow, for a line that carries on beyond the map: Arrow at start and Arrow at end in the route's menu, or Start and End in its settings. Saved as an optional `ends` on each route (`{start?, end?}`, each `'terminus'` or `'arrow'`).
 - A route can have its own line style, Solid, Dashed or Dotted, in place of its mode's. Saved as an optional `pattern` on each route.
 - Routes can branch: Add branch in a stop's menu draws a new branch from there, and the route's settings list its branches, each with its own name, line style, frequency, days and end. Saved as an optional `branches` list on each route; older projects open unchanged.
