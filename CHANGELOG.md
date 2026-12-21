@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Doodle draws rivers between two hand-inked banks, highways as two pen lines and mountains as doodled peaks.
 - Doodle cross-hatches zones in their color inside a hand-drawn dashed outline.
 - Moderne's vehicle is a night train: a locomotive and two sleeper coaches with lit windows that bend round curves, in place of the gold bullet and its steam puffs.
 - Doodle looks hand drawn throughout: lines taper and sway like a pen, corners turn unevenly, stations are loops drawn by hand, parks and water are hatched in loose strokes, and stop names sit at a slight tilt.
