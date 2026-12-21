@@ -1,6 +1,6 @@
 // Names one undo step for the phone's undo pill by comparing the project before and after it, so
 // every edit is labeled ("Moved Market St", "Deleted 3 items") without each one naming itself.
-import {type Project,type XY,mean} from './model.ts'
+import {type Project,type Branch,type XY,mean} from './model.ts'
 
 type Item={kind:string,name:string,obj:Record<string,unknown>,at?:XY}
 function items(q:Project){
@@ -44,10 +44,57 @@ export function describeChange(before:Project,after:Project):Change|undefined{
   // Adding or deleting a stop also edits its routes; the stop is what the step is about.
   if(added.length)return {label:added.length===1?'Added '+added[0].name:'Added '+count(added.length,added),at:added[0].at}
   if(removed.length)return {label:removed.length===1?'Deleted '+removed[0].name:'Deleted '+count(removed.length,removed),at:removed[0].at}
+  const branched=branchChange(before,after)
+  if(branched&&changed.length===1)return {label:branched}
   if(changed.length===1){const {item,verb}=changed[0];return {label:verb.includes('%')?verb.replace('%',item.name):verb+' '+item.name,at:item.at}}
   if(changed.length){
     const v=changed[0].verb.replace(' % label',''),list=changed.map(c=>c.item)
     return {label:(changed.every(c=>c.verb.replace(' % label','')===v)?v:'Edited')+' '+count(list.length,list),at:list.find(i=>i.at)?.at}
   }
+  if(!same(before.routeViews,after.routeViews))return {label:viewChange(before,after)}
   if(!same(before,after))return {label:'Changed map settings'}
+}
+
+// Branch edits name the branch: "Added branch To Littleton", "Dotted To US 36".
+function branchName(q:Project,b:Branch){
+  if(b.name)return b.name
+  const last=[...b.stops].reverse().map(id=>q.stops.find(s=>s.id===id)).find(s=>s&&!s.bend)
+  return last?'To '+last.name:'branch'
+}
+function branchChange(before:Project,after:Project){
+  for(const r of after.routes){
+    const old=before.routes.find(k=>k.id===r.id)
+    if(!old||same(old.branches,r.branches))continue
+    const a=old.branches||[],b=r.branches||[]
+    const added=b.find(x=>!a.some(y=>y.id===x.id)),gone=a.find(x=>!b.some(y=>y.id===x.id))
+    if(added&&!gone)return 'Added branch '+branchName(after,added)
+    if(gone&&!added)return 'Deleted branch '+branchName(before,gone)
+    const edited=b.find(x=>!same(x,a.find(y=>y.id===x.id)))
+    if(!edited)continue
+    const was=a.find(y=>y.id===edited.id)!
+    if(edited.pattern!==was.pattern&&edited.pattern)return edited.pattern+' '+branchName(after,edited)
+    return 'Edited '+branchName(after,edited)
+  }
+}
+function viewChange(before:Project,after:Project){
+  for(const r of after.routes){
+    const a=before.routeViews?.[r.id],b=after.routeViews?.[r.id]
+    if(same(a,b))continue
+    const added=(b?.routes||[]).find(id=>!a?.routes?.includes(id)),removed=(a?.routes||[]).find(id=>!b?.routes?.includes(id))
+    const name=(id:string)=>after.routes.find(k=>k.id===id)?.name||'a route'
+    if(added)return 'Added '+name(added)+' to Route view'
+    if(removed)return 'Removed '+name(removed)+' from Route view'
+    if(!same(a?.shape,b?.shape)||!same(a?.arrowShapes,b?.arrowShapes)){
+      // One stretch or arrow changed names its stop; a reset names only the route.
+      const keys=(x?:Record<string,unknown>,y?:Record<string,unknown>)=>[...new Set([...Object.keys(x||{}),...Object.keys(y||{})])].filter(k=>!same(x?.[k],y?.[k]))
+      const stops=keys(a?.shape,b?.shape),tips=keys(a?.arrowShapes,b?.arrowShapes)
+      const at=stops.length+tips.length===1?(stops[0]||tips[0].split('@')[1]).split('-visit-')[0]:undefined
+      const place=at&&after.stops.find(s=>s.id===at)?.name
+      if(!b?.shape&&!b?.arrowShapes&&!place)return 'Reset the shape of '+r.name
+      return place?'Turned '+r.name+' at '+place:'Shaped '+r.name
+    }
+    if(!same(a?.arrows,b?.arrows))return 'Changed arrows on '+r.name
+    return 'Changed Route view of '+r.name
+  }
+  return 'Changed Route view'
 }

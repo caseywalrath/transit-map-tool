@@ -1,3 +1,4 @@
+import {legs,edges} from './branches.ts'
 import {type Project,type Stop,type XY,length,minus,clamp,removeStop} from './model.ts'
 import {path,isLoop,nearest} from './geometry.ts'
 
@@ -12,10 +13,11 @@ export function network(p:Project){
     if(!adj.has(a))adj.set(a,new Set())
     adj.get(a)!.add(b)
   }
-  for(const r of p.routes){
-    const ids=path(r)
-    // A loop keeps its first stop, so it never becomes all shape points.
-    if(r.stops.length){structural.add(r.stops[0]);if(!isLoop(r))structural.add(r.stops[r.stops.length-1])}
+  for(const r of p.routes)for(const leg of legs(r)){
+    const ids=leg.stops
+    // A loop keeps its first stop, so it never becomes all shape points. Branch forks and ends stay too.
+    if(leg.branch){structural.add(ids[0]);structural.add(ids.at(-1)!)}
+    else if(r.stops.length){structural.add(r.stops[0]);if(!isLoop(r))structural.add(r.stops[r.stops.length-1])}
     const seen=new Set<string>()
     r.stops.forEach(id=>{if(seen.has(id))structural.add(id);seen.add(id)})
     ids.forEach((id,i)=>{
@@ -46,8 +48,8 @@ export function scoreStops(p:Project){
 // Typical distance between consecutive stops, so spacing rules follow the map's scale.
 function typicalGap(p:Project,all:Map<string,Stop>){
   const gaps:number[]=[]
-  for(const r of p.routes)for(let i=1;i<r.stops.length;i++){
-    const a=all.get(r.stops[i-1]),b=all.get(r.stops[i])
+  for(const r of p.routes)for(const [x,y] of edges(r)){
+    const a=all.get(x),b=all.get(y)
     if(a&&b&&a!==b)gaps.push(length(minus(a,b)))
   }
   gaps.sort((a,b)=>a-b)

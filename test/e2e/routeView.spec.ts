@@ -1,0 +1,136 @@
+import {test,expect,type Page} from '@playwright/test'
+import {openApp,watchErrors,storedProject,isPhone,swipeSheetUp} from './helpers.ts'
+
+// The centre of a stop on screen, found by its label.
+async function stopAt(page:Page,name:string){
+  const id=await page.locator('#canvas text.label',{hasText:name}).first().getAttribute('data-id')
+  const box=(await page.locator(`#canvas g[data-kind="stop"][data-id="${id}"]`).first().boundingBox())!
+  return {id:id!,x:box.x+box.width/2,y:box.y+box.height/2}
+}
+const routeNamed=async(page:Page,name:string)=>(await storedProject(page))!.project.routes.find((r:{name:string})=>r.name===name)
+const settled=(page:Page)=>page.waitForTimeout(350)
+async function openRouteView(page:Page,phone:boolean){
+  if(phone){await swipeSheetUp(page);await settled(page)}
+  await page.locator('#sidebar [data-act="single"]').click()
+  await settled(page)
+  if(phone)await page.locator('#grab').click()
+}
+
+test.describe('desktop',()=>{
+  test.beforeEach(({},info)=>{test.skip(isPhone(info),'Pointer and context menu flows')})
+
+  test('a route end gets an arrow from the line’s context menu',async({page})=>{
+    const errors=watchErrors(page)
+    await openApp(page);await settled(page)
+    const [a,b]=[await stopAt(page,'Museum'),await stopAt(page,'Central')]
+    await page.mouse.click(a.x+(b.x-a.x)*.25,a.y+(b.y-a.y)*.25,{button:'right'})
+    await page.locator('#menu .item',{hasText:'Arrow at end'}).click()
+    await expect.poll(async()=>(await routeNamed(page,'Crosstown'))?.ends?.end).toBe('arrow')
+    await expect(page.locator('#canvas .arrowCap, #canvas [class*="arrow"]').first()).toBeAttached()
+    expect(errors).toEqual([])
+  })
+
+  test('Add branch draws a branch from a stop',async({page})=>{
+    const errors=watchErrors(page)
+    await openApp(page);await settled(page)
+    const s=await stopAt(page,'East Park')
+    await page.mouse.click(s.x,s.y,{button:'right'})
+    await page.locator('#menu .item',{hasText:'Add branch'}).first().click()
+    await page.mouse.click(s.x,s.y-90)
+    await page.mouse.click(s.x+80,s.y-160)
+    await page.keyboard.press('Enter')
+    await expect.poll(async()=>(await routeNamed(page,'Crosstown'))?.branches?.length).toBe(1)
+    await expect(page.locator('#canvas [data-branch]').first()).toBeAttached()
+    expect(errors).toEqual([])
+  })
+
+  test('Route view combines routes, shows arrows, and is saved with the route',async({page})=>{
+    const errors=watchErrors(page)
+    await openApp(page);await settled(page)
+    await openRouteView(page,false)
+    await page.locator('.layout .segmented label:has(input[value=vertical])').click()
+    await page.selectOption('#addRoute',{label:'HL · Harbor Line'})
+    await page.locator('[data-act="all-arrows"]').click()
+    await expect(page.locator('#canvas .arrowBadge').first()).toBeAttached()
+    await expect(page.locator('.viewRoute')).toContainText('Harbor Line')
+    const crosstown=await routeNamed(page,'Crosstown'),harbor=await routeNamed(page,'Harbor Line')
+    const saved=()=>storedProject(page).then(s=>s?.project.routeViews?.[crosstown.id])
+    await expect.poll(async()=>(await saved())?.arrows?.length).toBeGreaterThan(0)
+    expect((await saved()).routes).toEqual([harbor.id])
+    expect((await saved()).layout).toBe('vertical')
+    expect(errors).toEqual([])
+  })
+
+  test('dragging a stop in a vertical Route view turns its stretch, in one undo step',async({page})=>{
+    const errors=watchErrors(page)
+    await openApp(page);await settled(page)
+    await openRouteView(page,false)
+    await page.locator('.layout .segmented label:has(input[value=vertical])').click()
+    // The view refits with a short animation.
+    await page.waitForTimeout(900)
+    const s=await stopAt(page,'Maple St')
+    await page.mouse.move(s.x,s.y);await page.mouse.down()
+    for(let k=1;k<=10;k++)await page.mouse.move(s.x+k*13,s.y-k*7)
+    await page.mouse.up()
+    const id=(await routeNamed(page,'Crosstown')).id
+    await expect.poll(async()=>(await storedProject(page))!.project.routeViews?.[id]?.shape?.[s.id]?.turn).toBe(-2)
+    await expect(page.locator('#toast')).toContainText('90°')
+    // The context menu offers the same changes without a drag.
+    const moved=await stopAt(page,'Maple St')
+    await page.mouse.click(moved.x,moved.y,{button:'right'})
+    await expect(page.locator('#menu')).toContainText('Turn left')
+    await page.locator('#menu .item',{hasText:'Straighten here'}).click()
+    await expect.poll(async()=>(await storedProject(page))!.project.routeViews?.[id]?.shape).toBeUndefined()
+    await page.keyboard.press('Control+z')
+    await expect.poll(async()=>(await storedProject(page))!.project.routeViews?.[id]?.shape?.[s.id]?.turn).toBe(-2)
+    expect(errors).toEqual([])
+  })
+
+  test('a label added on a line follows it into Route view',async({page})=>{
+    const errors=watchErrors(page)
+    await openApp(page);await settled(page)
+    const [a,b]=[await stopAt(page,'Museum'),await stopAt(page,'Central')]
+    await page.mouse.click(a.x+(b.x-a.x)*.72,a.y+(b.y-a.y)*.72,{button:'right'})
+    await page.locator('#menu .item',{hasText:'Add label here'}).click()
+    await expect(page.locator('#inspector')).toContainText('On Crosstown')
+    await page.keyboard.type('Every 10 min')
+    await expect(page.locator('#canvas .segmentLabel')).toContainText('Every 10 min')
+    const stored=()=>storedProject(page).then(s=>s?.project.notes.find((n:{text:string})=>n.text==='Every 10 min'))
+    await expect.poll(async()=>(await stored())?.on?.route).toBeTruthy()
+    const note=await stored()
+    expect(note.on.route).toBe((await routeNamed(page,'Crosstown')).id)
+    expect(note.italic).toBe(true)
+    await page.locator('#inspector [data-act="detach-note"]').isVisible()
+    await page.keyboard.press('Escape');await page.keyboard.press('Escape')
+    await openRouteView(page,false)
+    await expect(page.locator('#canvas .segmentLabel')).toContainText('Every 10 min')
+    expect(errors).toEqual([])
+  })
+})
+
+test.describe('phone',()=>{
+  test.beforeEach(({},info)=>{test.skip(!isPhone(info),'Touch flows')})
+
+  test('Route view opens vertical, and a selected stop turns with one finger',async({page})=>{
+    const errors=watchErrors(page)
+    await openApp(page);await settled(page)
+    await openRouteView(page,true)
+    const id=(await routeNamed(page,'Crosstown')).id
+    const s=await stopAt(page,'East Park')
+    // An unselected stop pans; a tap selects it, and then a drag turns its stretch.
+    await page.touchscreen.tap(s.x,s.y)
+    await settled(page)
+    const cdp=await page.context().newCDPSession(page)
+    const touch=(type:'touchStart'|'touchMove'|'touchEnd',x=0,y=0)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]})
+    const at=await stopAt(page,'East Park')
+    await touch('touchStart',at.x,at.y)
+    for(let k=1;k<=10;k++)await touch('touchMove',at.x+k*10,at.y-k*6)
+    await touch('touchEnd')
+    await expect.poll(async()=>(await storedProject(page))!.project.routeViews?.[id]?.shape?.[s.id]).toBeTruthy()
+    // Press and hold offers the same changes as a sheet.
+    const held=await stopAt(page,'East Park')
+    await touch('touchStart',held.x,held.y);await page.waitForTimeout(700);await touch('touchEnd')
+    await expect(page.locator('#menu')).toContainText('Straighten here')
+    expect(errors).toEqual([])
+  })
+})

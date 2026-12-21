@@ -3,7 +3,9 @@
 // browser's theme color.
 import {minimum} from './features.ts'
 import {lineColor} from './styles.ts'
-import {runsOn,serves,pt,scale,plus,minus,unit,countStops,type Route} from './model.ts'
+import {runsOn,serves,pt,scale,plus,minus,unit,length,countStops,type Route,type XY} from './model.ts'
+import {branchOrder,hasStop} from './branches.ts'
+import {touchInput} from './drawing.ts'
 import {coord,isLoop} from './geometry.ts'
 import {esc} from './render.ts'
 import {icon,btn,item,sep,badge,header,toolRow,action} from './ui.ts'
@@ -11,7 +13,7 @@ import {resolve} from './contextMenu.ts'
 import {narrow} from './breakpoints.ts'
 import {accent} from './tokens.ts'
 import {$,menu,drawn,mac} from './dom.ts'
-import {editor,persistent,p,shape,pending,deferredPoints,v,d,tool,sel,front,zoneDraft,bendRoute,nextBend,multi,picking,undo,redo,route,stop,single} from './state.ts'
+import {camera,editor,persistent,p,shape,pending,deferredPoints,v,d,tool,sel,front,zoneDraft,bendRoute,nextBend,multi,picking,undo,redo,route,stop,single} from './state.ts'
 import {peekTitle} from './sheet.ts'
 import {syncUndoPill} from './undoPill.ts'
 import {streetAdjust} from './streetAdjust.ts'
@@ -91,7 +93,7 @@ function barState():BarState{
       const s=o.obj
       if(s.bend)return {key:'bend:'+id,id,label:'Bend actions',body:chip(icon('bend',16),'Bend','On a route')+sep+
         action('make-stop','stop','Make stop')+action('remove','trash','Delete')}
-      const serving=p.routes.filter(r=>runsOn(r,v.serviceDay)&&r.stops.includes(s.id)&&serves(r,s))
+      const serving=p.routes.filter(r=>runsOn(r,v.serviceDay)&&hasStop(r,s.id)&&serves(r,s))
       const ends=p.routes.filter(r=>runsOn(r,v.serviceDay)&&(r.stops[0]===s.id||r.stops.at(-1)===s.id))
       const badges=serving.slice(0,4).map(r=>badge({...r,color:lineColor(p,r)})).join('')
       return {key:'stop:'+id,id,label:'Stop actions',body:chip('<span class="chipStop"></span>',s.name,badges?`<span class="chipBadges">${badges}</span>`:'',tap)+sep+
@@ -124,8 +126,8 @@ export function barMenu(el:HTMLElement,id:string){
   if(!o)return
   const danger='data-danger="true"'
   const body={
-    route:()=>item('duplicate','copy','Duplicate')+item('route-eye','hide','Hide route')+'<hr>'+item('remove','trash','Delete route',danger),
-    stop:()=>item('reset-label','reset','Reset label position')+item('copy-label','copy','Duplicate label')+'<hr>'+item('remove','trash','Delete stop',danger),
+    route:()=>(o.type==='route'&&!o.obj.loop&&o.obj.stops.length>1?item('cap-start','arrow',(o.obj.ends?.start==='arrow'?'Remove arrow':'Arrow')+' at start')+item('cap-end','arrow',(o.obj.ends?.end==='arrow'?'Remove arrow':'Arrow')+' at end')+'<hr>':'')+item('duplicate','copy','Duplicate')+item('route-eye','hide','Hide route')+'<hr>'+item('remove','trash','Delete route',danger),
+    stop:()=>(o.type==='stop'?p.routes.filter(r=>hasStop(r,o.obj.id)).slice(0,4).map(r=>item('add-branch','branch',p.routes.filter(k=>hasStop(k,o.obj.id)).length>1?'Add branch to '+r.name:'Add branch',`data-rid="${r.id}" ${r.loop?'disabled':''}`)).join('')+'<hr>':'')+item('reset-label','reset','Reset label position')+item('copy-label','copy','Duplicate label')+'<hr>'+item('remove','trash','Delete stop',danger),
     zone:()=>item('copy-label','copy','Duplicate label')+'<hr>'+item('remove','trash','Delete zone',danger),
     note:()=>item('remove','trash','Delete',danger),
     feature:()=>item('feature-eye','hide','Hide')+item('feature-lock','locked','Lock')+'<hr>'+item('remove','trash','Delete',danger),
@@ -152,20 +154,28 @@ function renderHeader(undoable:boolean,redoable:boolean){
   const fallback=inBar?bar.querySelector<HTMLElement>('.primary:enabled')??bar.querySelector<HTMLElement>('button:enabled'):null
   ;(same??fallback)?.focus({preventScroll:true})
 }
-// Plus markers past each end of the selected route extend it from that end.
+// Plus markers past each end of the selected route and of each of its branches extend it from that end.
+// data-i is 0 for the start, 1 for the end and 2 onward for each branch's end. An arrow at an end pushes
+// its marker out past the tip. On touch, markers closer than a fingertip merge into the first.
 export function extendHandles(r:Route,enter:boolean){
   const ids=r.stops
   if(!ids.length||isLoop(r))return ''
-  return [0,1].map(end=>{
-    if(end&&ids.length<2&&r.stops.length)return ''
-    const a=d.stops.get(end?ids.at(-1)!:ids[0]),b=d.stops.get(end?ids.at(-2)!:ids[1])
-    if(!a)return ''
-    const away=b?unit(minus(a,b)):pt(end?1:-1,0)
-    const at=plus(a,scale(away,28))
-    const name=stop(end?ids.at(-1)!:ids[0])?.name||''
-    return `<g data-kind="extend" data-id="${r.id}" data-i="${end}" transform="translate(${coord(at)})" role="button" aria-label="Extend from ${esc(name)}"><title>Extend from ${esc(name)}</title>
-      <g class="extendHandle${enter?' enter':''}"><circle r="16" fill="transparent"/><circle r="11" fill="${accent}" stroke="white" stroke-width="2.4"/><path d="M-4.6 0H4.6M0 -4.6V4.6" stroke="white" stroke-width="2.2" stroke-linecap="round"/></g></g>`
-  }).join('')
+  const spots:{i:number,at:XY,name:string,branch?:string}[]=[]
+  const capAt=(leg:string,q:XY)=>d.caps.find(c=>c.id===leg&&length(minus(c.from,q))<40)
+  const place=(leg:string,list:string[],end:number,i:number,branch?:string)=>{
+    const a=d.stops.get(end?list.at(-1)!:list[0]),b=d.stops.get(end?list.at(-2)!:list[1])
+    if(!a)return
+    const cap=capAt(leg,a)
+    const away=cap?cap.dir:b?unit(minus(a,b)):pt(end?1:-1,0)
+    spots.push({i,at:plus(cap?cap.tip:a,scale(away,cap?20:28)),name:stop(end?list.at(-1)!:list[0])?.name||'',branch})
+  }
+  const forked=new Set((r.branches||[]).map(b=>b.from))
+  place(r.id,ids,0,0)
+  if(ids.length>1&&!forked.has(ids.at(-1)!))place(r.id,ids,1,1)
+  branchOrder(r).forEach((b,k)=>{if(!(r.branches||[]).some(c=>c.parent===b.id&&c.from===b.stops.at(-1)))place(r.id+'/'+b.id,[b.from,...b.stops],1,k+2,b.id)})
+  const kept=touchInput?spots.filter((q,k)=>!spots.slice(0,k).some(o=>length(minus(o.at,q.at))*camera.scale<44)):spots
+  return kept.map(({i,at,name})=>`<g data-kind="extend" data-id="${r.id}" data-i="${i}" transform="translate(${coord(at)})" role="button" aria-label="Extend from ${esc(name)}"><title>Extend from ${esc(name)}</title>
+      <g class="extendHandle${enter?' enter':''}"><circle r="${touchInput?22:16}" fill="transparent"/><circle r="11" fill="${accent}" stroke="white" stroke-width="2.4"/><path d="M-4.6 0H4.6M0 -4.6V4.6" stroke="white" stroke-width="2.2" stroke-linecap="round"/></g></g>`).join('')
 }
 export function refreshBar(){
   const draft=shape||zoneDraft

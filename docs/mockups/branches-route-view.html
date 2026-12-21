@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Proposed branch and Route view features</title>
+<meta name="claude:search" content="An interactive mockup of proposed transit map editor features: route branches with their own line style and end caps, arrows for lines that continue off the map, road-name and headway labels on the line, and a Route view that combines two routes into one branching diagram with connecting routes shown as chips or as arrows that continue off the diagram. Styled like the editor, with a sidebar of settings and a map canvas.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..800;1,9..40,400..700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f7,#0f1624);--ink:light-dark(#1c2438,#edf1fc);--ink2:light-dark(#38435a,#c9d3e8);--muted:light-dark(#606c84,#a6b3cb)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "DM Sans","Segoe UI",sans-serif;overflow-x:clip}
+main{max-width:1320px;margin:0 auto;padding:26px 18px 56px}
+h1{font-size:clamp(30px,4.4vw,44px);line-height:1.05;margin:0 0 8px;font-weight:750;letter-spacing:-.01em}
+.lede{color:var(--ink2);max-width:72ch;margin:0 0 18px;font-size:17px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.tabs a{font-weight:650;text-decoration:none;color:var(--ink2);padding:10px 16px;border-radius:999px;min-height:44px;display:inline-flex;align-items:center}
+.tabs a[aria-current=page]{background:#6745eb;color:#fff}
+.tabs a:focus-visible,button:focus-visible{outline:3px solid #c6bcff;outline-offset:2px}
+
+/* The mock editor is the light app theme in both page themes. */
+.app{color-scheme:light;background:#fbfcff;color:#1c2438;border-radius:16px;overflow:hidden;box-shadow:0 20px 60px #19234233,0 0 0 1px #2430501a;font-size:14px}
+.top{height:52px;display:flex;align-items:center;gap:12px;padding:0 14px;border-bottom:1px solid #e4e7ef;background:#fff}
+.logo{width:28px;height:28px;border-radius:8px;background:#6745eb;flex:none}
+.proj{font-weight:700;white-space:nowrap}
+.bar{margin:0 auto;display:flex;align-items:center;gap:2px;border:1px solid #f6c9cf;background:#fff7f8;border-radius:10px;padding:4px;overflow-x:auto;max-width:100%}
+.bar.rv{border-color:#e4e7ef;background:#fff}
+.bar span{white-space:nowrap;padding:5px 9px;border-radius:7px;color:#38435a;font-weight:600;display:inline-flex;gap:6px;align-items:center}
+.bar .chip{font-weight:700;color:#1c2438}
+.export{background:#6745eb;color:#fff;border-radius:9px;padding:7px 14px;font-weight:700;flex:none}
+.body{display:grid;grid-template-columns:300px minmax(0,1fr);height:800px}
+@media(max-width:860px){.body{grid-template-columns:minmax(0,1fr);height:auto}.canvas{height:620px;order:-1}.side{border-right:0;border-top:1px solid #e4e7ef}.top .proj{display:none}.export{display:none}}
+.side{border-right:1px solid #e4e7ef;background:#fff;overflow-y:auto;display:flex;flex-direction:column}
+.sh{display:flex;align-items:center;gap:10px;padding:16px 18px;border-bottom:1px solid #e4e7ef;font-weight:750;font-size:16px}
+.sh button{all:unset;cursor:pointer;width:28px;height:28px;display:grid;place-items:center;border-radius:7px;color:#38435a}
+.sh button:hover{background:#f1f3f8}
+.sh small{display:block;font-weight:500;font-size:12px;color:#606c84}
+.sec{padding:14px 18px;border-bottom:1px solid #edf0f6;display:grid;gap:10px}
+.lab{font-size:13px;font-weight:650;color:#38435a;display:flex;align-items:center;gap:6px;justify-content:space-between}
+.lab>span:first-child{display:flex;align-items:center;gap:6px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.field{border:1px solid #dbe0ea;border-radius:9px;padding:9px 11px;background:#fff;font-weight:550;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.field.dis{background:#f7f8fc;color:#606c84}
+.new{font-size:10.5px;font-weight:800;color:#5c40d6;background:#f0edff;border-radius:999px;padding:1px 7px;letter-spacing:.02em}
+.seg{display:flex;background:#f1f3f8;border-radius:9px;padding:3px;gap:2px}
+.seg button{all:unset;flex:1;text-align:center;padding:6px 4px;border-radius:7px;font-weight:650;font-size:12.5px;color:#4f5b73;cursor:pointer;white-space:nowrap}
+.seg button[aria-pressed=true]{background:#fff;color:#1c2438;box-shadow:0 1px 3px #1e284121}
+.seg button:disabled{opacity:.45;cursor:default}
+.days{display:flex;gap:3px;flex-wrap:wrap}.days span{background:#f0edff;color:#5c40d6;font-weight:650;font-size:11.5px;border-radius:7px;padding:4px 5px}
+.days span.off{background:#f1f3f8;color:#8590a6}
+.sw{display:flex;gap:8px}.sw i{width:26px;height:26px;border-radius:50%;display:block}
+.sw i.on{box-shadow:0 0 0 2px #fff,0 0 0 4px #0cbb83}
+.br{display:grid;gap:2px}
+.br button{all:unset;cursor:pointer;display:grid;grid-template-columns:34px minmax(0,1fr) 14px;gap:10px;align-items:center;padding:8px;border-radius:9px}
+.br button:hover{background:#f7f8fc}
+.br b{display:block;font-weight:700}.br small{color:#606c84;font-size:12px}
+.add{all:unset;cursor:pointer;color:#5c40d6;font-weight:700;font-size:13px;padding:6px 8px;border-radius:7px}
+.add:hover{background:#f0edff}
+.foot{margin-top:auto;display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-top:1px solid #e4e7ef}
+.del{color:#db364d;font-weight:650}.done{background:#6745eb;color:#fff;font-weight:700;border-radius:9px;padding:9px 26px}
+.canvas{position:relative;background:#fbfcff;overflow:hidden}
+.canvas svg{position:absolute;inset:0;width:100%;height:100%}
+.float{position:absolute;left:14px;top:14px;display:flex;gap:8px;flex-wrap:wrap;z-index:1}
+.float button{all:unset;cursor:pointer;background:#fff;border-radius:999px;padding:8px 14px;font-weight:650;box-shadow:0 5px 16px #2333650d,0 0 0 1px #2430501a;font-size:13px}
+.float button[aria-pressed=true]{background:#f0edff;color:#5c40d6}
+.legend{position:absolute;left:14px;top:14px;display:flex;gap:10px;flex-wrap:wrap;background:#ffffffde;border-radius:10px;padding:8px 10px;box-shadow:0 0 0 1px #2430501a;font-weight:650;font-size:13px}
+.legend span{display:flex;align-items:center;gap:6px}
+.bdg{display:inline-grid;place-items:center;min-width:26px;height:20px;padding:0 5px;border-radius:5px;color:#fff;font-weight:800;font-size:11.5px}
+.rvroutes{display:flex;flex-wrap:wrap;gap:6px}
+.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid #dbe0ea;border-radius:999px;padding:4px 6px 4px 5px;font-weight:650;background:#fff}
+.pill button{all:unset;cursor:pointer;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;color:#606c84}
+.pill button:hover{background:#f1f3f8}
+.conn{display:grid;grid-template-columns:34px minmax(0,1fr) 118px;gap:8px;align-items:center}
+.conn .seg button{padding:5px 2px}
+.links{display:flex;gap:4px}
+.switch{width:34px;height:20px;border-radius:999px;background:#6745eb;position:relative;flex:none}
+.switch::after{content:"";position:absolute;right:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff}
+.notes{margin-top:22px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px}
+.notes div{background:light-dark(#fff,#192235);border-radius:14px;padding:16px 18px}
+.notes b{display:block;margin-bottom:4px;font-size:16px}
+.notes p{margin:0;color:var(--ink2);font-size:15px}
+.fine{font-size:13px;color:var(--muted);margin-top:14px}
+@media(prefers-reduced-motion:no-preference){.seg button,.br button{transition:background .15s}}
+</style>
+</head>
+<body>
+<main>
+<h1>Branches, end caps and a combined Route view</h1>
+<p class="lede">How the planned features would look, using the BRT corridor as the example. Click a branch in Route settings to edit its line and end cap, open the stop menu, then switch to Route view to combine the two BRT routes and choose chips or arrows for each connection.</p>
+<nav class="tabs" aria-label="Screens">
+  <a href="#network" id="t-network">Network view</a>
+  <a href="#route-view" id="t-route-view">Route view</a>
+</nav>
+<div class="app">
+  <div class="top"><span class="logo"></span><span class="proj">Federal Blvd BRT</span><div class="bar" id="bar"></div><span class="export">Export</span></div>
+  <div class="body"><aside class="side" id="side"></aside><div class="canvas" id="canvas"></div></div>
+</div>
+<div class="notes" id="notes"></div>
+<p class="fine">Sample network based on the reference slide; stop positions, local routes and the rail line codes are simplified. Line widths, stop rings and labels follow the Harbor style.</p>
+</main>
+<script>
+{
+const INK='#192236',GREEN='#0cbb83',W=9.5,GRID=24
+const state={screen:'network',panel:'route',menu:false,branch:{us36:{pattern:'Dotted',end:'Terminus'},wagon:{pattern:'Dotted',end:'Terminus'}},
+  south:true,layout:'vertical',shape:{},stub:{},mode:{'120':'stub','112':'stub','104':'stub',B:'chip',G:'chip',W:'chip','35':'stub','36':'stub',D:'chip'}}
+const saved=window.claude?.hot?.data
+if(saved&&saved.branch)Object.assign(state,saved)
+state.shape??={};state.stub??={};delete state.bend
+if(Object.values(state.stub).some(c=>c.dir!==undefined)||Object.keys(state.stub).some(k=>k.split('@').length<3))state.stub={}
+state.mode['104']??='stub'
+let drag=null
+window.claude?.hot?.snapshot?.(()=>state)
+
+const $=id=>document.getElementById(id)
+const P=(x,y)=>({x,y}),add=(a,b)=>P(a.x+b.x,a.y+b.y),sub=(a,b)=>P(a.x-b.x,a.y-b.y),mul=(a,k)=>P(a.x*k,a.y*k)
+const unit=a=>{const l=Math.hypot(a.x,a.y)||1;return P(a.x/l,a.y/l)}
+const f=n=>Math.round(n*10)/10
+const d=pts=>'M'+pts.map(q=>f(q.x)+' '+f(q.y)).join('L')
+const dash=(pat,w)=>pat==='Dotted'?`stroke-dasharray="0 ${f(w*1.75)}"`:pat==='Dashed'?`stroke-dasharray="${f(w*1.3)} ${f(w*1.9)}"`:''
+const line=(pts,color,pat='Solid',w=W,extra='')=>`<path d="${d(pts)}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${dash(pat,w)} ${extra}/>`
+// An arrow end cap: past a stop the line runs on by ext before the arrowhead; at a bend it sits on the point.
+function arrow(a,b,color,ext=0,w=W){
+  const u=unit(sub(b,a)),n=P(-u.y,u.x),base=add(b,mul(u,ext)),tip=add(base,mul(u,w*2.2))
+  const l=add(base,mul(n,w*1.05)),r=add(base,mul(n,-w*1.05))
+  return {tip,u,svg:(ext?line([b,base],color):'')+`<polygon points="${[l,tip,r].map(q=>f(q.x)+','+f(q.y)).join(' ')}" fill="${color}" stroke="${color}" stroke-width="1.5" stroke-linejoin="round"/>`}
+}
+const ring=(q,inter)=>inter?`<circle cx="${q.x}" cy="${q.y}" r="8.5" fill="#fff" stroke="${INK}" stroke-width="3"/><circle cx="${q.x}" cy="${q.y}" r="3" fill="${INK}"/>`
+  :`<circle cx="${q.x}" cy="${q.y}" r="6.5" fill="#fff" stroke="${INK}" stroke-width="3"/>`
+// A shared station spans its lanes: wide across a vertical band, tall across a horizontal one.
+const capsule=(q,span,across)=>{const a=span+W+8,b=17;const [w,h]=across==='x'?[a,b]:[b,a];return `<rect x="${f(q.x-w/2)}" y="${f(q.y-h/2)}" width="${f(w)}" height="${f(h)}" rx="8.5" fill="#fff" stroke="${INK}" stroke-width="3"/>`}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const text=(x,y,s,o={})=>`<text x="${f(x)}" y="${f(y)}" text-anchor="${o.anchor||'start'}" font-size="${o.size||14}" font-weight="${o.weight||630}" ${o.italic?'font-style="italic"':''} fill="${o.fill||INK}" stroke="#fbfcff" stroke-width="3" stroke-linejoin="round" paint-order="stroke" ${o.rot?`transform="rotate(${o.rot} ${f(x)} ${f(y)})"`:''}>${esc(s)}</text>`
+const seglabel=(x,y,s,anchor='middle',rot)=>text(x,y,s,{anchor,size:12.5,weight:500,italic:true,fill:'#6b7489',rot})
+const bw=code=>Math.max(26,12+code.length*8.2)
+const badge=(c,code,color)=>{const w=bw(code);return `<rect x="${f(c.x-w/2)}" y="${f(c.y-10)}" width="${f(w)}" height="20" rx="5" fill="${color}"/><text x="${f(c.x)}" y="${f(c.y+4.2)}" text-anchor="middle" font-size="12" font-weight="800" fill="#fff">${esc(code)}</text>`}
+const chipW=code=>Math.max(18,8+code.length*7)
+const chip=(x,y,code,color)=>{const w=chipW(code);return `<rect x="${f(x)}" y="${f(y-8)}" width="${w}" height="16" rx="4" fill="${color}"/><text x="${f(x+w/2)}" y="${f(y+3.8)}" text-anchor="middle" font-size="10.5" font-weight="800" fill="#fff">${esc(code)}</text>`}
+const dots=`<defs><pattern id="dots" width="${GRID}" height="${GRID}" patternUnits="userSpaceOnUse"><circle cx="12" cy="12" r="1" fill="#dfe3ec"/></pattern></defs><rect x="-2000" y="-2000" width="5000" height="5000" fill="url(#dots)"/>`
+const segBtns=(name,opts,value,extra={})=>`<div class="seg" role="group">${opts.map(o=>`<button data-set="${name}" data-v="${o}" aria-pressed="${o===value}" ${extra.disabled?.includes(o)?'disabled title="Not shown in this mockup"':''}>${o}</button>`).join('')}</div>`
+
+/* ---------- Network view ---------- */
+const branches={
+  us36:{name:'To US 36 / Broomfield',from:'112th Ave',pts:[P(375,136),P(240,136)],stopEnd:true},
+  wagon:{name:'To Wagon Road P&R',from:'112th Ave',pts:[P(375,136),P(375,80),P(520,80)],stopEnd:true}
+}
+function network(){
+  let s=dots,halo=''
+  const br=state.panel!=='route'?state.panel:null
+  if(br)halo=line(branches[br].pts,GREEN,'Solid',21,'stroke-opacity=".2"')
+  // Local routes, with arrows where they continue off the map.
+  const locals=[
+    {pts:[P(375,80),P(285,80)],c:'#ffa610',code:'120',end:true},
+    {pts:[P(375,136),P(500,136)],c:'#3076f6',code:'112',end:true},
+    {pts:[P(385,584),P(270,584)],c:'#9056ee',code:'35',end:true},
+    {pts:[P(300,500),P(300,705),P(540,705)],c:'#12b8da',code:'36',start:true}
+  ]
+  for(const r of locals){
+    s+=line(r.pts,r.c)
+    const [a,b]=r.end?[r.pts.at(-2),r.pts.at(-1)]:[r.pts[1],r.pts[0]]
+    const cap=arrow(a,b,r.c);s+=cap.svg
+    s+=badge(add(cap.tip,mul(cap.u,4+Math.abs(cap.u.x)*bw(r.code)/2+Math.abs(cap.u.y)*10)),r.code,r.c)
+  }
+  s+=halo
+  // BRT North and BRT South with their branches.
+  s+=line([P(375,136),P(375,528)],GREEN)+line([P(385,248),P(385,584)],GREEN)
+  s+=line([P(385,584),P(385,624),P(560,624)],GREEN,'Dotted')+line([P(375,584),P(375,695),P(540,695)],GREEN,'Dotted')
+  for(const [id,b] of Object.entries(branches)){
+    const st=state.branch[id]
+    s+=line(b.pts,GREEN,st.pattern)
+    if(st.end==='Arrow')s+=arrow(b.pts.at(-2),b.pts.at(-1),GREEN,GRID*.75).svg
+  }
+  // Labels on the line.
+  s+=seglabel(362,340,'Federal Blvd','end')
+  s+=`<line x1="356" y1="500" x2="404" y2="500" stroke="#6b7489" stroke-width="1.3" stroke-dasharray="4 3"/>`+text(410,504,'7.5 min combined',{size:12.5,weight:650,fill:'#6b7489'})
+  s+=seglabel(472,611,'Dartmouth Ave')+seglabel(472,645,'30 min each')+seglabel(460,729,'Hampden Ave')+seglabel(288,640,'Lowell Blvd','end')
+  // Stations.
+  s+=ring(P(375,80),1)+ring(P(520,80))+ring(P(240,136))+ring(P(375,136),1)+ring(P(375,192))+ring(P(375,660))+ring(P(560,624))
+  for(const y of [248,304,360,416,472,528,584])s+=capsule(P(380,y),10,'x')
+  s+=capsule(P(540,700),10,'y')
+  const L=[[375,62,'120th Ave','middle'],[536,84.5,'Wagon Road P&R'],[state.branch.us36.end==='Arrow'?185:224,140.5,'US 36 / Broomfield','end'],[392,124,'112th Ave'],[393,196.5,'104th Ave'],
+    [400,252.5,'Westminster Station'],[400,308.5,'Clear Creek–Federal'],[400,364.5,'Colfax & Federal'],[400,420.5,'Decatur–Federal'],[400,476.5,'Alameda Ave'],[400,532.5,'Evans Ave'],[400,588.5,'Yale Ave'],
+    [391,664.5,'Oxford Ave'],[576,628.5,'Englewood Station'],[560,704.5,'Littleton Station']]
+  for(const [x,y,n,a] of L)s+=text(x,y,n,{anchor:a,weight:/Station|Federal$|Yale|112th|120th/.test(n)?750:630})
+  // Route badges at the ends of each line.
+  s+=badge(P(240,112),'BN',GREEN)+badge(P(520,56),'BN',GREEN)+badge(P(560,600),'BS',GREEN)+badge(P(540,672),'BS',GREEN)
+  if(state.menu)s+=menu()
+  return `<svg viewBox="90 30 600 720" role="img" aria-label="Network view of BRT North and BRT South with dotted branches, arrows on local routes and road names beside the line">${s}</svg>`
+}
+function menu(){
+  const x=392,y=146,items=[['Edit stop'],['Extend BRT North'],['Add branch to BRT North',1],['Draw Route from here'],['Delete stop',0,1]]
+  let m=`<g><rect x="${x}" y="${y}" width="232" height="${42+items.length*32}" rx="12" fill="#fff" stroke="#2430501a" filter="drop-shadow(0 8px 20px #24305a30)"/>`
+  m+=text(x+16,y+26,'112th Ave',{weight:750,size:13.5})
+  items.forEach(([t,isNew,danger],i)=>{const yy=y+42+i*32
+    if(isNew)m+=`<rect x="${x+6}" y="${yy}" width="220" height="30" rx="7" fill="#f0edff"/>`
+    m+=`<text x="${x+16}" y="${yy+20}" font-size="13.5" font-weight="600" fill="${danger?'#db364d':isNew?'#5c40d6':'#38435a'}">${t}</text>`
+    if(isNew)m+=`<text x="${x+216}" y="${yy+20}" text-anchor="end" font-size="10.5" font-weight="800" fill="#5c40d6">NEW</text>`
+  })
+  return m+'</g>'
+}
+function routeSide(){
+  return `<div class="sh"><button aria-label="Back">←</button><span>Route settings</span></div>
+  <div class="sec"><div class="row"><div><div class="lab">Badge</div><div class="field">BN</div></div><div><div class="lab">Name</div><div class="field">BRT North</div></div></div>
+</div>
+  <div class="sec"><div class="row"><div><div class="lab">Mode</div><div class="field">BRT <span>▾</span></div></div><div><div class="lab">Frequency (min)</div><div class="field">15</div></div></div>
+  <div class="lab"><span>Line <span class="new">NEW</span></span></div>${segBtns('none',['Mode default','Solid','Dashed','Dotted'],'Mode default')}
+  <div class="lab"><span>Ends <span class="new">NEW</span></span></div>
+  <div class="row"><div><div class="lab">Start · Evans Ave</div><div class="field">Terminus <span>▾</span></div></div><div><div class="lab">End · 112th Ave</div><div class="field dis">Branches</div></div></div>
+  <div class="lab">Days of service</div><div class="days">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(x=>`<span>${x}</span>`).join('')}</div></div>
+  <div class="sec"><div class="lab"><span>Branches <span class="new">NEW</span></span><button class="add" data-act="menu">+ Add branch</button></div>
+  <div class="br">
+    <button data-open="route"><svg viewBox="0 0 34 12" width="34"><path d="M3 6H31" stroke="${GREEN}" stroke-width="6" stroke-linecap="round"/></svg><span><b>Main line</b><small>Evans Ave – 112th Ave · 15 min</small></span><span></span></button>
+    ${Object.entries(branches).map(([id,b])=>`<button data-open="${id}"><svg viewBox="0 0 34 12" width="34"><path d="M3 6H31" stroke="${GREEN}" stroke-width="6" stroke-linecap="round" ${dash(state.branch[id].pattern,6)}/></svg><span><b>${b.name}</b><small>From ${b.from} · 30 min${state.branch[id].end==='Arrow'?' · arrow':''}</small></span><span>›</span></button>`).join('')}
+  </div></div>
+  <div class="sec"><div class="lab">▸ Stop service</div></div>
+  <div class="foot"><span class="del">Delete</span><span class="done">Done</span></div>`
+}
+function branchSide(id){
+  const b=branches[id],st=state.branch[id]
+  return `<div class="sh"><button data-open="route" aria-label="Back to route settings">←</button><span>Branch settings<small>BRT North</small></span></div>
+  <div class="sec"><div><div class="lab">Name</div><div class="field">${b.name}</div></div>
+  <div class="lab">Leaves from <span style="font-weight:600;color:#606c84">${b.from}</span></div></div>
+  <div class="sec"><div class="lab">Line</div>${segBtns('pattern',['Route','Solid','Dashed','Dotted'],st.pattern==='Solid'&&false?'':st.pattern)}
+  <div class="row"><div><div class="lab">Frequency (min)</div><div class="field">30</div></div><div><div class="lab">End</div>${segBtns('end',['Terminus','Arrow'],st.end)}</div></div>
+  <div class="lab">Days of service <span style="font-weight:500;color:#8590a6;font-size:12px">within the route's days</span></div><div class="days">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((x,i)=>`<span class="${id==='wagon'&&i>4?'off':''}">${x}</span>`).join('')}</div></div>
+  <div class="foot"><span class="del">Delete branch</span><span class="done" data-open="route" style="cursor:pointer">Done</span></div>`
+}
+
+/* ---------- Route view ---------- */
+const rows=['Wagon Road P&R','120th Ave','112th Ave','104th Ave','Westminster Station','Clear Creek–Federal','Colfax & Federal','Decatur–Federal','Alameda Ave','Evans Ave','Yale Ave','Oxford Ave','Littleton Station']
+const conns=[
+  {id:'120',name:'Route 120',color:'#ffa610',at:[[1,'W']]},
+  {id:'112',name:'Route 112',color:'#3076f6',at:[['us36',null],[2,'E']]},
+  {id:'104',name:'Route 104',color:'#ac5b42',at:[[3,'W'],[3,'E']]},
+  {id:'B',name:'B Line',color:'#164d94',at:[[4,'W']]},
+  {id:'G',name:'G Line',color:'#f87532',at:[[5,'E']]},
+  {id:'W',name:'W Line',color:'#f26ba9',at:[[7,'W']]},
+  {id:'35',name:'Route 35',color:'#9056ee',at:[[10,'W']]},
+  {id:'36',name:'Route 36',color:'#12b8da',at:[[10,'NW'],[11,null],[12,'S']]},
+  {id:'D',name:'D Line',color:'#f34652',at:[['eng','S'],[12,'E']]}
+]
+// Directions in 45° steps, clockwise from east, as grid moves.
+const DIRI=[P(1,0),P(1,1),P(0,1),P(-1,1),P(-1,0),P(-1,-1),P(0,-1),P(1,-1)]
+const md=d=>((d%8)+8)%8,norm=t=>{t=md(t);return t>3?t-8:t}
+const DIRS={W:4,E:0,S:2,NW:5}
+const ANCHOR=6,SG=28
+const isV=()=>state.layout==='vertical'
+const gridG=()=>isV()?28:48
+const lateral={us36:{name:'US 36 / Broomfield',parent:2,turn:-2},eng:{name:'Englewood Station',parent:10,turn:1}}
+const nodes=[...rows.keys(),'us36','eng']
+const parentOf=k=>lateral[k]?lateral[k].parent:k<ANCHOR?k+1:k-1
+// Each stretch keeps its turn relative to the stretch before it, counted outward from the anchor,
+// so turning one stretch swings everything beyond it round as a whole.
+function geom(){
+  const V=isV(),G=gridG(),pos={},dir={}
+  pos[ANCHOR]=V?P(300,396):P(646,260)
+  const base=k=>k<ANCHOR?(V?6:4):(V?2:0)
+  const solve=k=>{
+    if(pos[k])return
+    const p=parentOf(k);solve(p)
+    const sh=state.shape[k],t=sh?.turn??(lateral[k]?.turn??0),len=sh?.len??2
+    dir[k]=md((p===ANCHOR?base(k):dir[p])+t)
+    pos[k]=add(pos[p],mul(DIRI[dir[k]],len*G))
+  }
+  nodes.forEach(solve)
+  dir[ANCHOR]=V?2:0
+  return {pos,dir,base}
+}
+const defaultIncoming=k=>k==='eng'?3:k<ANCHOR?6:2
+let frozen=null
+function routeView(){
+  const V=isV(),S=state.south,g=geom(),pos=g.pos
+  const visible=k=>k==='eng'?S:k==='us36'?true:k<=9||S
+  const stub=id=>state.mode[id]==='stub'
+  const nrm=(a,b)=>{const u=unit(sub(b,a));return P(u.y,-u.x)}
+  const offset=(pts,o)=>!o?pts:pts.map((q,i)=>{
+    const n1=i>0?nrm(pts[i-1],q):null,n2=i<pts.length-1?nrm(q,pts[i+1]):null
+    if(!n1||!n2)return add(q,mul(n1||n2,o))
+    const m=unit(add(n1,n2));return add(q,mul(m,o/(m.x*n1.x+m.y*n1.y)))})
+  const lanes=i=>i<0||i>11?[]:[...(S&&stub('36')&&i>=10?['36']:[]),...(i<=8?['N']:[]),...(S&&i>=4?['S']:[])]
+  const off=(i,id)=>{const l=lanes(i),k=l.indexOf(id);return (k-(l.length-1)/2)*10.5}
+  const halfAt=k=>k==='us36'&&stub('112')?5.25:typeof k!=='number'?0:(Math.max(lanes(k-1).length,lanes(k).length,1)-1)*10.5/2
+  const color={N:GREEN,S:GREEN,'36':'#12b8da'}
+  const pat=(i,id)=>id==='N'&&i<=1||id==='S'&&i>=10?'Dotted':'Solid'
+  let grid='',lines='',marks='',labels='',stops='',caps=''
+  const pts=nodes.filter(visible).map(k=>pos[k])
+  const bx={x0:Math.min(...pts.map(q=>q.x))-200,x1:Math.max(...pts.map(q=>q.x))+230,y0:Math.min(...pts.map(q=>q.y))-(V?90:160),y1:Math.max(...pts.map(q=>q.y))+(V?110:150)}
+  const box=frozen||bx
+  if(drag){const G=gridG(),o=pos[ANCHOR]
+    for(let x=o.x-Math.ceil((o.x-box.x0)/G)*G;x<=box.x1;x+=G)for(let y=o.y-Math.ceil((o.y-box.y0)/G)*G;y<=box.y1;y+=G)grid+=`<circle cx="${f(x)}" cy="${f(y)}" r="1.5" fill="#bcc3d6"/>`}
+  // Each route's lane runs as one mitered polyline while its offset and pattern hold.
+  for(const id of ['36','N','S']){
+    let run=null,prevEnd=null
+    const flush=()=>{if(!run)return;const o=offset(run.pts,run.o);lines+=line(o,color[id],run.pt);if(prevEnd&&run.join)lines+=line([prevEnd,o[0]],color[id]);prevEnd=o.at(-1);run=null}
+    for(let i=0;i<12;i++){
+      if(!lanes(i).includes(id)){flush();prevEnd=null;continue}
+      const o=off(i,id),pt=pat(i,id)
+      if(run&&run.o===o&&run.pt===pt){run.pts.push(pos[i+1]);continue}
+      const join=!!run;flush();run={pts:[pos[i],pos[i+1]],o,pt,join}
+    }
+    flush()
+  }
+  for(const k of ['us36','eng'])if(visible(k)){
+    const e=[pos[lateral[k].parent],pos[k]]
+    if(k==='us36'&&stub('112'))lines+=line(offset(e,-5.25),GREEN,'Dotted')+line(offset(e,5.25),'#3076f6')
+    else lines+=line(e,GREEN,'Dotted')}
+  // Directions already taken at each stop: its stretches, then its stubs.
+  const occ=new Map(nodes.map(k=>[k,new Set()]))
+  for(const k of nodes){if(k===ANCHOR||!visible(k))continue;const p=parentOf(k);occ.get(k).add(md(g.dir[k]+4));if(visible(p))occ.get(p).add(g.dir[k])}
+  const chipsAt=new Map()
+  for(const c of conns)for(const [k,d0] of c.at){
+    if(!visible(k))continue
+    if(!stub(c.id)){const list=chipsAt.get(k)||[];list.push(c);chipsAt.set(k,list);continue}
+    if(!d0)continue
+    const key=c.id+'@'+k+'@'+d0,cfg=state.stub[key]||{turn:norm(DIRS[d0]-defaultIncoming(k)),len:1.3}
+    const d=md(g.dir[k]+cfg.turn),u=unit(DIRI[d]),from=pos[k]
+    const end=add(from,mul(u,cfg.len*SG)),cap=arrow(from,end,c.color,0,7)
+    caps+=line([from,end],c.color,'Solid',7)+cap.svg
+    caps+=`<g data-tip="${key}" style="cursor:grab">`+badge(add(cap.tip,mul(cap.u,4+Math.abs(cap.u.x)*bw(c.id)/2+Math.abs(cap.u.y)*10)),c.id,c.color)+'</g>'
+    occ.get(k).add(d)
+  }
+  const near=(set,ds)=>[...set].some(o=>ds.includes(o))
+  const spread=d=>[md(d-1),d,md(d+1)]
+  for(const k of nodes){
+    if(!visible(k))continue
+    const q=pos[k],h=halfAt(k),list=chipsAt.get(k)||[],o=occ.get(k),bold=list.length>0||[...o].length>2||typeof k!=='number'&&o.size>1
+    const inter=list.length>0||conns.some(c=>stub(c.id)&&c.at.some(([kk,d])=>kk===k&&d))
+    // A shared station turns with its line.
+    let mark
+    if(h>0){const i=lanes(k).length>=lanes(k-1).length&&k<12?k:k-1,u=k==='us36'?unit(sub(pos.us36,pos[2])):unit(sub(pos[i+1],pos[i])),a=h*2+W+8
+      mark=`<rect x="-8.5" y="${f(-a/2)}" width="17" height="${f(a)}" rx="8.5" fill="#fff" stroke="${INK}" stroke-width="3" transform="translate(${f(q.x)} ${f(q.y)}) rotate(${f(Math.atan2(u.y,u.x)*180/Math.PI)})"/>`}
+    else mark=ring(q,inter)
+    stops+=k===ANCHOR?mark:`<g data-drag="${k}" style="cursor:move"><circle cx="${f(q.x)}" cy="${f(q.y)}" r="18" fill="transparent"/>${mark}</g>`
+    if(drag?.k===k)stops+=`<circle cx="${f(q.x)}" cy="${f(q.y)}" r="21" fill="none" stroke="#6745eb" stroke-width="2"/>`
+    if(k===ANCHOR&&drag)stops+=`<circle cx="${f(q.x)}" cy="${f(q.y)}" r="21" fill="none" stroke="#6745eb" stroke-width="1.5" stroke-dasharray="3 3"/>`
+    // The label takes the first side its lines and stubs leave free.
+    const name=rows[k]??lateral[k].name,wt=inter||k==='us36'||k==='eng'?750:630,r=h?h+14:16
+    let side
+    // Stops out to one side of the middle stop label outward.
+    const outer=V?q.x<pos[ANCHOR].x-1:q.y>pos[ANCHOR].y+1
+    if(V){side=(outer?[4,6,2,0]:[0,6,2,4]).find(d=>!near(o,spread(d)))
+      if(side===0||side===undefined)labels+=text(q.x+r,q.y+4.5+(side===undefined?-13:0),name,{weight:wt})
+      else if(side===4)labels+=text(q.x-r,q.y+4.5,name,{anchor:'end',weight:wt})
+      else labels+=text(q.x,side===6?q.y-r+2:q.y+r+10,name,{anchor:'middle',weight:wt})}
+    else{const ur=!near(o,[6,7]),dr=!near(o,[1,2]);side=outer?(dr?'dr':ur?'ur':'ur+'):(ur?'ur':dr?'dr':'ur+')
+      labels+=side==='dr'?text(q.x+4,q.y+h+20,name,{rot:42,weight:wt}):text(q.x+(side==='ur+'?12:0),q.y-17-h,name,{rot:-42,weight:wt})}
+    // Chips sit on a free side away from the label.
+    const taken=V?side:(side==='dr'?2:6)
+    const cs=(V?[4,2,6,0]:[2,6]).find(d=>d!==taken&&!near(o,spread(d)))??2
+    const tot=list.reduce((t,c)=>t+chipW(c.id)+4,-4)
+    let x=cs===4?q.x-h-(h?16:14)-tot:cs===0?q.x+h+(h?16:14):q.x-tot/2,y=cs===2?q.y+h+(h?24:22):cs===6?q.y-h-(h?24:22):q.y
+    for(const c of list){marks+=chip(x,y,c.id,c.color);x+=chipW(c.id)+4}
+  }
+  // Labels on the line, beside the middle of their stretch and turned with it.
+  const along=(i,s,sgn)=>{const a=pos[i],b=pos[i+1],u=unit(sub(b,a)),n=P(u.y,-u.x),m=mul(add(a,b),.5),h=(Math.max(lanes(i).length,1)-1)*10.5/2+W/2
+    if(Math.abs(u.x)<.1){const q=add(m,mul(n,sgn*(h+12)));return seglabel(q.x,q.y+4,s,q.x<m.x?'end':'start')}
+    let ang=Math.atan2(u.y,u.x)*180/Math.PI;if(ang>90)ang-=180;if(ang<=-90)ang+=180
+    const q=!V&&Math.abs(u.y)<.1?add(m,P(0,h+40)):add(m,mul(n,sgn*(h+14)))
+    return `<g transform="translate(${f(q.x)} ${f(q.y)}) rotate(${f(ang)})">${seglabel(0,4,s)}</g>`}
+  marks+=along(5,'Federal Blvd',-1)
+  if(S){
+    const a=pos[4],b=pos[5],u=unit(sub(b,a)),n=P(u.y,-u.x),m=mul(add(a,b),.5),h=(lanes(4).length-1)*10.5/2+W/2
+    const t1=sub(m,mul(n,h+10)),t2=add(m,mul(n,h+10))
+    marks+=`<line x1="${f(t1.x)}" y1="${f(t1.y)}" x2="${f(t2.x)}" y2="${f(t2.y)}" stroke="#6b7489" stroke-width="1.3" stroke-dasharray="4 3"/>`
+    const tq=Math.abs(u.x)<.1?add(m,mul(n,h+16)):sub(m,mul(n,h+40))
+    marks+=text(tq.x,tq.y+4,'7.5 min combined',{anchor:Math.abs(u.x)<.1?(tq.x<m.x?'end':'start'):'middle',size:12.5,weight:650,fill:'#6b7489'})
+    marks+=along(11,'Hampden Ave',1)
+  }
+  const vb=`${f(box.x0)} ${f(box.y0)} ${f(box.x1-box.x0)} ${f(box.y1-box.y0)}`
+  return `<svg viewBox="${vb}" data-box='${JSON.stringify(bx)}' role="img" aria-label="${V?'Vertical':'Horizontal'} Route view of ${S?'BRT North and BRT South':'BRT North'}; drag a stop to turn the stretch before it in 45° steps">${grid}${caps}${lines}${marks}${stops}${labels}</svg>`
+}
+function rvSide(){
+  const S=state.south
+  const visibleConns=conns.filter(c=>c.at.some(([k])=>k==='eng'?S:k<=9||S))
+  return `<div class="sec" style="padding-top:16px"><div class="seg"><button data-screen="network">Network</button><button aria-pressed="true">Route view</button></div></div>
+  <div class="sec"><div class="lab"><span>Routes in this diagram <span class="new">NEW</span></span></div>
+  <div class="rvroutes"><span class="pill"><span class="bdg" style="background:${GREEN}">BN</span>BRT North</span>
+  ${S?`<span class="pill"><span class="bdg" style="background:${GREEN}">BS</span>BRT South<button data-act="south" aria-label="Remove BRT South">×</button></span>`:`<button class="add" data-act="south">+ Add route</button>`}</div>
+  <div class="lab" style="font-weight:500;color:#606c84;font-size:12px">Saved with this project</div></div>
+  <div class="sec"><div class="lab">Layout</div>${segBtns('layout',['Drawn','Horizontal','Vertical'],state.layout==='vertical'?'Vertical':'Horizontal',{disabled:['Drawn']})}
+  <div class="lab"><span>Shape <span class="new">NEW</span></span><button class="add" data-act="reset" ${Object.keys(state.shape).length||Object.keys(state.stub).length?'':'disabled style="opacity:.4;cursor:default"'}>Reset shape</button></div></div>
+  <div class="sec"><div class="lab"><span>Connecting routes</span><span class="switch" aria-hidden="true"></span></div>
+  <div class="lab" style="justify-content:flex-start;gap:4px"><span>Show as <span class="new">NEW</span></span><span class="links"><button class="add" data-all="chip">All chips</button><button class="add" data-all="stub">All arrows</button></span></div>
+  ${visibleConns.map(c=>`<div class="conn"><span class="bdg" style="background:${c.color}">${c.id}</span><span>${c.name}</span><div class="seg" role="group" aria-label="${c.name}"><button data-conn="${c.id}" data-v="chip" aria-pressed="${state.mode[c.id]==='chip'}">Chip</button><button data-conn="${c.id}" data-v="stub" aria-pressed="${state.mode[c.id]==='stub'}">Arrow</button></div></div>`).join('')}
+  </div>`
+}
+
+const NOTES={
+  network:[
+    ['Branches stay inside one route','BRT North is one row in the route list. Its two arms are branches of the main line, so each can be dotted at 30 minutes while the trunk stays solid.'],
+    ['End caps','Local routes end in an arrow where they continue off the map. Set a branch’s End to Arrow to see the line run past its last stop.'],
+    ['Add branch','Open the 112th Ave menu: Add branch sits beside Extend, because 112th Ave is the main line’s end and both arms leave from it.'],
+    ['Labels on the line','Road names in muted italic and the 7.5 minute mark are labels pinned to stretches of line, so they follow into Route view.']],
+  'route-view':[
+    ['Two routes, one diagram','The longest path through both routes is the spine. Where BRT North and South share stops they run as two lanes. Branches turn off at 90°, or at 45° where a connection already takes that side, as Englewood does beside Route 35.'],
+    ['Chips or arrows per route','A route set to Arrow is drawn as a line: alongside the diagram where it serves neighboring stops, and as an arrow wherever it carries on to a stop that isn’t in the diagram. Route 112 starts with the US 36 branch, so it shares that terminus and leaves east from 112th. Route 104 passes through, so it gets arrows both ways.'],
+    ['Drag to shape it','Drag a stop and the stretch before it turns in 45° steps, ending square to the line, and its length snaps to the grid. Everything beyond it, branches and arrows included, swings round with it. Try Wagon Road P&R, then 112th Ave.'],
+    ['Saved with the project','The routes in the diagram, the layout, each Chip or Arrow choice and the shape are remembered for BRT North, and shared by the horizontal and vertical layouts.'],
+    ['Not settled yet','Where each route’s start badge goes in a combined diagram; this mockup shows a key in the corner instead.']]
+}
+
+function render(){
+  const net=state.screen==='network'
+  $('t-network').setAttribute('aria-current',net?'page':'false')
+  $('t-route-view').setAttribute('aria-current',net?'false':'page')
+  $('bar').className='bar'+(net?'':' rv')
+  $('bar').innerHTML=net?`<span class="chip"><span class="bdg" style="background:${GREEN}">BN</span>BRT North</span><span>Extend</span><span style="background:#f0edff;color:#5c40d6">Add branch</span><span>Add stop</span><span>Bend</span><span>Route view</span><span>···</span>`
+    :`<span class="chip">Route view</span><span>BRT North + ${state.south?'BRT South':'…'}</span><span>Back to network</span>`
+  $('side').innerHTML=net?(state.panel==='route'?routeSide():branchSide(state.panel)):rvSide()
+  $('canvas').innerHTML=net?`<div class="float"><button data-act="menu" aria-pressed="${state.menu}">${state.menu?'Close':'Right-click'} 112th Ave</button></div>${network()}`
+    :`<div class="legend" style="pointer-events:none"><span><span class="bdg" style="background:${GREEN}">BN</span>BRT North</span>${state.south?`<span><span class="bdg" style="background:${GREEN}">BS</span>BRT South</span>`:''}</div>${routeView()}`
+  $('notes').innerHTML=NOTES[state.screen].map(([t,p])=>`<div><b>${t}</b><p>${p}</p></div>`).join('')
+}
+function route(){state.screen=location.hash==='#route-view'?'route-view':'network';render()}
+addEventListener('hashchange',route)
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button,[data-open]');if(!t)return
+  if(t.dataset.open){state.panel=t.dataset.open;state.menu=false}
+  else if(t.dataset.screen){location.hash='#network';return}
+  else if(t.dataset.act==='menu')state.menu=!state.menu
+  else if(t.dataset.act==='south')state.south=!state.south
+  else if(t.dataset.act==='reset'){state.shape={};state.stub={}}
+  else if(t.dataset.set==='pattern')state.branch[state.panel].pattern=t.dataset.v==='Route'?'Solid':t.dataset.v
+  else if(t.dataset.set==='end')state.branch[state.panel].end=t.dataset.v
+  else if(t.dataset.set==='layout')state.layout=t.dataset.v.toLowerCase()
+  else if(t.dataset.conn)state.mode[t.dataset.conn]=t.dataset.v
+  else if(t.dataset.all)for(const k in state.mode)state.mode[k]=t.dataset.all
+  else return
+  render()
+})
+// Dragging in Route view redraws only the diagram, so the pointer keeps its target. The view holds still meanwhile.
+const svgPoint=e=>{const svg=$('canvas').querySelector('svg'),m=svg.getScreenCTM().inverse();return P(m.a*e.clientX+m.c*e.clientY+m.e,m.b*e.clientX+m.d*e.clientY+m.f)}
+const redraw=()=>{$('canvas').querySelector('svg').outerHTML=routeView()}
+$('canvas').addEventListener('pointerdown',e=>{
+  if(state.screen!=='route-view')return
+  const t=e.target.closest('[data-drag],[data-tip]');if(!t)return
+  e.preventDefault()
+  frozen=JSON.parse($('canvas').querySelector('svg').dataset.box)
+  const k=t.dataset.drag
+  drag=k!==undefined?{k:isNaN(k)?k:+k}:{tip:t.dataset.tip}
+  redraw()
+})
+addEventListener('pointermove',e=>{
+  if(!drag)return
+  const q=svgPoint(e),g=geom(),G=gridG()
+  if(drag.k!==undefined){
+    const k=drag.k,p=parentOf(k),din=p===ANCHOR?g.base(k):g.dir[p],v=sub(q,g.pos[p])
+    const t=Math.max(-2,Math.min(2,norm(Math.round(Math.atan2(v.y,v.x)/(Math.PI/4))-din))),D=DIRI[md(din+t)]
+    const len=Math.max(1,Math.min(8,Math.round((v.x*D.x+v.y*D.y)/((D.x*D.x+D.y*D.y)*G))))
+    const def=lateral[k]?.turn??0,cur=state.shape[k]
+    if((cur?.turn??def)===t&&(cur?.len??2)===len)return
+    if(t===def&&len===2)delete state.shape[k];else state.shape[k]={turn:t,len}
+  }else{
+    const [id,k0]=drag.tip.split('@'),k=isNaN(k0)?k0:+k0,v=sub(q,g.pos[k])
+    let t=norm(Math.round(Math.atan2(v.y,v.x)/(Math.PI/4))-g.dir[k]);if(t===-4)t=-3
+    const len=Math.max(1,Math.min(6,Math.round((Math.hypot(v.x,v.y)-24)/SG)))
+    const cur=state.stub[drag.tip];if(cur&&cur.turn===t&&cur.len===len)return
+    state.stub[drag.tip]={turn:t,len}
+  }
+  redraw()
+})
+addEventListener('pointerup',()=>{if(!drag)return;drag=null;frozen=null;render()})
+route()
+}
+
+</script>
+</body>
+</html>

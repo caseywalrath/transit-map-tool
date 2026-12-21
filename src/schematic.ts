@@ -1,3 +1,4 @@
+import {edges,hasStop} from './branches.ts'
 import {type Project,type XY,type Stop,pt,plus,minus,scale,length,mean,removeStop,stopAt} from './model.ts'
 import {path,nearest} from './geometry.ts'
 import {network} from './simplify.ts'
@@ -29,8 +30,8 @@ const distance=(q:XY,a:XY,b:XY)=>length(minus(q,nearest(q,a,b)))
 // Scale the map about its middle so the typical stop spacing is `target`.
 export function compact(p:Project,target:number){
   const all=new Map(p.stops.map(s=>[s.id,s])),gaps:number[]=[]
-  for(const r of p.routes)for(let i=1;i<r.stops.length;i++){
-    const a=all.get(r.stops[i-1]),b=all.get(r.stops[i])
+  for(const r of p.routes)for(const [x,y] of edges(r)){
+    const a=all.get(x),b=all.get(y)
     if(a&&b&&a!==b)gaps.push(length(minus(a,b)))
   }
   gaps.sort((a,b)=>a-b)
@@ -561,7 +562,7 @@ export function gridLayout(p:Project,opts:GridOptions={}){
     for(const id of r.stops)if(!out.includes(id))removeIds.add(id)
     r.stops=out
   }
-  for(const id of removeIds)if(!p.routes.some(r=>r.stops.includes(id)))p.stops=p.stops.filter(s=>s.id!==id)
+  for(const id of removeIds)if(!p.routes.some(r=>hasStop(r,id)))p.stops=p.stops.filter(s=>s.id!==id)
   warp(p,origin)
   let loopy=0
   for(const [c,cells] of paths){const a=at(cells[0]),b=at(cells[cells.length-1]);if(cells.length-1>2*Math.max(1,Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))/D))loopy++}

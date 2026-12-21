@@ -6,10 +6,20 @@ export type XY = {x:number,y:number}
 export type Lettering = {font?:Font,size?:number,bold?:boolean}
 // trips and timepoint come from a GTFS import and feed stop simplification.
 export type Stop = XY & Lettering & {id:string, name:string, label:XY, hidden?:boolean, bend?:boolean, auto?:boolean, anchor?:'start'|'middle'|'end', trips?:number, timepoint?:boolean}
+// How a line ends: at a terminus, or with an arrow that says it continues beyond the map.
+export type Cap = 'terminus'|'arrow'
+export const caps:Cap[]=['terminus','arrow']
+export type Pattern = ModeStyle['pattern']
+export const patterns:Pattern[]=['Solid','Dashed','Dotted']
+// A branch leaves its parent (the main line, or another branch) at a stop and never runs back over it.
+export type Branch = {
+  id:string, from:string, parent?:string, stops:string[], name?:string, pattern?:Pattern,
+  frequency?:string, days?:string[], end?:Cap
+}
 export type Route = {
   id:string, code:string, name:string, color:string, mode:string, days:string[], frequency:string,
   visible:boolean, stops:string[], hideCode?:boolean, skipped?:string[], customColor?:boolean,
-  autoCode?:boolean, loop?:boolean
+  autoCode?:boolean, loop?:boolean, ends?:{start?:Cap,end?:Cap}, pattern?:Pattern, branches?:Branch[]
 }
 // A zone's fill strength in percent: five steps from the faint default up to a solid tint.
 export const zoneFills=[10,20,30,45,60]
@@ -17,7 +27,9 @@ export const zoneFill=(z:{opacity?:number})=>(z.opacity??zoneFills[0])/100
 // Space between routes sharing a corridor, as a share of the lane width there: None, Small and Medium.
 export const laneGaps=[0,.3,.6],laneGapNames=['None','Small','Medium']
 export type Zone = Lettering & {days?:string[],id:string, name:string, type:string, color:string, opacity?:number, points:XY[], visible:boolean, label:XY}
-export type Note = XY & Lettering & {id:string, text:string, size:number, color:string, symbol?:Landmark, hidden?:boolean}
+// A label can sit on a stretch of a route's line between two of its stops, and follows it into Route view.
+export type Anchor = {route:string, from:string, to:string, t?:number, side?:'left'|'right', mark?:boolean}
+export type Note = XY & Lettering & {id:string, text:string, size:number, color:string, symbol?:Landmark, hidden?:boolean, italic?:boolean, on?:Anchor}
 export type Street = {on:boolean, lat:number, lon:number, z:number, opacity:number}
 export const insetStyles=['Classic','Lifted','Double','Dashed'] as const
 export const insetVisibility=['hideStopLabels','hideBadges','hideSourceStopLabels','hideSourceBadges'] as const
@@ -27,8 +39,18 @@ export type Project = {
   insets?:Inset[],badgeScale?:number,laneGap?:number,grid:number, dots:boolean, snap:boolean, labels:boolean, codes:boolean, scenery:boolean, street:Street, style?:string,
   features:Feature[],stamp?:'draft'|'approved',locked?:Group[],hidden?:Group[],vehicles?:boolean,dark?:boolean,mods?:StyleMods,savedMods?:Record<string,StyleMods>
   modeHierarchy?:boolean,modeStyles?:Record<string,ModeStyle>
-  legend?:Legend, transfers?:[string,string][], laneSwaps?:string[], angles?:boolean
+  legend?:Legend, transfers?:[string,string][], laneSwaps?:string[], angles?:boolean,
+  routeViews?:Record<string,RouteView>
 }
+// A turn of one stretch in a horizontal or vertical Route view: 45° steps relative to the stretch before
+// it, and its length in grid steps.
+export type Turn = {turn:number, len:number}
+// How Route view shows a route, saved with the project per route.
+export type RouteView = {
+  routes?:string[], arrows?:string[], layout?:Settings['layout'], flipped?:boolean, hiddenStops?:string[],
+  connections?:boolean, shape?:Record<string,Turn>, arrowShapes?:Record<string,Turn>
+}
+export const viewKeys=['routes','arrows','layout','flipped','hiddenStops','connections','shape','arrowShapes'] as const
 export type Legend={on:boolean,x:number,y:number,title?:string,byMode?:boolean,symbols?:boolean,zones?:boolean}
 // A lane swap applies wherever two routes share a corridor; the key is order independent.
 export const swapKey=(a:string,b:string)=>[a,b].sort().join('|')
@@ -36,7 +58,30 @@ export function dropTransfers(p:Project){
   const ids=new Set(p.stops.map(s=>s.id))
   if(p.transfers)p.transfers=p.transfers.filter(([a,b])=>a!==b&&ids.has(a)&&ids.has(b))
 }
-export type Settings = {view:'network'|'route', routeId:string, serviceDay?:ServiceDay, flipped?:boolean, connections?:boolean, layout:'drawn'|'horizontal'|'vertical', sx:number, sy:number, hiddenStops?:string[]}
+export type Settings = {view:'network'|'route', routeId:string, serviceDay?:ServiceDay, flipped?:boolean, connections?:boolean, layout:'drawn'|'horizontal'|'vertical', sx:number, sy:number, hiddenStops?:string[],
+  routeIds?:string[], arrows?:string[], shape?:Record<string,Turn>, arrowShapes?:Record<string,Turn>}
+export const layouts:Settings['layout'][]=['drawn','horizontal','vertical']
+// The settings Route view draws with: the session's, with the route's saved setup over them. A route
+// with no saved setup keeps the session's layout, direction and connections.
+export function viewSettings(p:Project,v:Settings):Settings{
+  if(v.view!=='route')return v
+  const saved=p.routeViews?.[v.routeId]
+  const out:Settings={...v,routeIds:undefined,arrows:undefined,shape:undefined,arrowShapes:undefined,hiddenStops:undefined}
+  if(!saved)return out
+  return {...out,layout:saved.layout??v.layout,flipped:saved.flipped??v.flipped,connections:saved.connections??v.connections,
+    hiddenStops:saved.hiddenStops,routeIds:saved.routes,arrows:saved.arrows,shape:saved.shape,arrowShapes:saved.arrowShapes}
+}
+// Writes a change to a route's saved setup, starting it from the session's settings.
+export function updateRouteView(p:Project,v:Settings,change:Partial<RouteView>){
+  const views=p.routeViews??={}
+  const s=views[v.routeId]??={layout:v.layout,flipped:v.flipped,connections:v.connections}
+  Object.assign(s,change)
+  for(const key of viewKeys){
+    const value=s[key]
+    if(value===undefined||Array.isArray(value)&&!value.length||value&&typeof value==='object'&&!Array.isArray(value)&&!Object.keys(value).length)delete s[key]
+  }
+  return s
+}
 export const modes = ['Rail','Light rail','Bus','BRT','Subway','Tram','Ferry','Other']
 export const week = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']
 export const serviceDays=['Weekday','Saturday','Sunday'] as const
@@ -76,6 +121,12 @@ export const stopAt = (pos:XY,name:string):Stop=>({x:pos.x,y:pos.y,id:uid(),name
 export const anchorFor=(offset:XY)=>offset.x>3?'start':offset.x< -3?'end':'middle'
 export const serves=(r:Route,s:Stop)=>!s.bend&&!r.skipped?.includes(s.id)
 export const countStops = (p:Project,r:Route)=>r.stops.filter(id=>serves(r,p.stops.find(s=>s.id===id)!)).length
+export function toggleCap(r:Route,end:'start'|'end'){
+  const ends={...r.ends,[end]:r.ends?.[end]==='arrow'?undefined:'arrow' as Cap}
+  if(!ends.start)delete ends.start
+  if(!ends.end)delete ends.end
+  if(ends.start||ends.end)r.ends=ends;else delete r.ends
+}
 export function setService(r:Route,id:string,on:boolean){
   r.skipped=(r.skipped||[]).filter(i=>i!==id)
   if(!on)r.skipped.push(id)
@@ -181,20 +232,65 @@ export function corridorDemo(){
   )
   return p
 }
+const treeStops=(r:Route)=>[...r.stops,...(r.branches||[]).flatMap(b=>b.stops)]
 export function removeRoute(p:Project,r:Route){
   p.routes=p.routes.filter(k=>k!==r)
-  const ids=new Set(r.stops)
-  for(const k of p.routes)for(const id of k.stops)ids.delete(id)
+  const ids=new Set(treeStops(r))
+  for(const k of p.routes)for(const id of treeStops(k))ids.delete(id)
   p.stops=p.stops.filter(s=>!ids.has(s.id))
+  // Labels on the route detach where they were drawn, and Route view forgets it.
+  for(const n of p.notes)if(n.on?.route===r.id)delete n.on
+  if(p.routeViews){
+    delete p.routeViews[r.id]
+    for(const s of Object.values(p.routeViews)){
+      for(const key of ['routes','arrows'] as const)if(s[key]){s[key]=s[key].filter(id=>id!==r.id);if(!s[key].length)delete s[key]}
+      if(s.arrowShapes)for(const k of Object.keys(s.arrowShapes))if(k.startsWith(r.id+'@'))delete s.arrowShapes[k]
+    }
+  }
   dropTransfers(p)
 }
 export function removeStop(p:Project,id:string){
+  for(const n of p.notes)if(n.on&&(n.on.from===id||n.on.to===id))moveAnchor(p,n,id)
   p.stops=p.stops.filter(s=>s.id!==id)
   for(const r of p.routes){
     r.stops=r.stops.filter(v=>v!==id)
+    if(r.branches){
+      for(const b of r.branches)b.stops=b.stops.filter(v=>v!==id)
+      dropEmptyBranches(p,r)
+    }
     if(r.skipped)setService(r,id,true)
   }
+  for(const s of Object.values(p.routeViews||{})){
+    if(s.hiddenStops){s.hiddenStops=s.hiddenStops.filter(k=>k!==id);if(!s.hiddenStops.length)delete s.hiddenStops}
+    if(s.shape?.[id]){delete s.shape[id];if(!Object.keys(s.shape).length)delete s.shape}
+    if(s.arrowShapes)for(const k of Object.keys(s.arrowShapes))if(k.split('@').slice(1).includes(id))delete s.arrowShapes[k]
+  }
   dropTransfers(p)
+}
+// A deleted stop's label anchor moves to the neighboring stop on the same side, or the label detaches.
+function moveAnchor(p:Project,n:Note,id:string){
+  const on=n.on!,r=p.routes.find(k=>k.id===on.route)
+  const line=r&&[r.stops,...(r.branches||[]).map(b=>[b.from,...b.stops])].find(l=>l.includes(on.from)&&l.includes(on.to))
+  const real=(k:string|undefined)=>k&&k!==id&&!p.stops.find(s=>s.id===k)?.bend?k:undefined
+  if(!line){delete n.on;return}
+  const i=line.indexOf(id),step=on.from===id?(line.indexOf(on.to)>i?-1:1):(line.indexOf(on.from)>i?-1:1)
+  let k=i+step
+  while(k>=0&&k<line.length&&!real(line[k]))k+=step
+  const next=real(line[k])
+  if(!next||next===on.from||next===on.to){delete n.on;return}
+  if(on.from===id)on.from=next;else on.to=next
+}
+// Branches left without a stop of their own go, and so do the branches that start from them.
+export function dropEmptyBranches(p:Project,r:Route){
+  if(!r.branches)return
+  const real=(k:string)=>{const s=p.stops.find(q=>q.id===k);return !!s&&!s.bend}
+  let list=r.branches.filter(b=>b.stops.some(real)&&real(b.from))
+  for(let again=true;again;){
+    const lines=new Map<string,string[]>([['',r.stops],...list.map(b=>[b.id,[b.from,...b.stops]] as [string,string[]])])
+    const next=list.filter(b=>lines.get(b.parent||'')?.includes(b.from))
+    again=next.length!==list.length;list=next
+  }
+  if(list.length)r.branches=list;else delete r.branches
 }
 export function bounds(pts:XY[]){
   const xs=pts.map(p=>p.x),ys=pts.map(p=>p.y)
@@ -232,7 +328,7 @@ export function isProject(v:Project):boolean{
       id(f.id)&&str(f.name)&&pos(f.label)&&f.points.every(pos)&&[f.color,f.outline,f.labelColor].every(color)))&&
     v.stops.every(s=>lettering(s)&&id(s.id)&&str(s.name)&&pos(s)&&pos(s.label)&&(!s.anchor||['start','middle','end'].includes(s.anchor))&&(s.trips===undefined||Number.isFinite(s.trips))&&(s.timepoint===undefined||typeof s.timepoint==='boolean'))&&
     v.routes.every(r=>id(r.id)&&str(r.name)&&str(r.code)&&modes.includes(r.mode)&&str(r.frequency)&&color(r.color)&&
-      r.days.every(str)&&r.stops.every(i=>ids.has(i))&&(!r.skipped||r.skipped.every(i=>r.stops.includes(i))))&&
+      r.days.every(str)&&r.stops.every(i=>ids.has(i))&&(!r.skipped||r.skipped.every(i=>treeStops(r).includes(i))))&&
     v.zones.every(z=>lettering(z)&&id(z.id)&&str(z.name)&&str(z.type)&&(z.days===undefined||Array.isArray(z.days)&&z.days.every(str))&&(z.opacity===undefined||zoneFills.includes(z.opacity))&&color(z.color)&&z.points.length>=3&&z.points.every(pos)&&pos(z.label))&&
     v.notes.every(n=>lettering(n)&&id(n.id)&&pos(n)&&str(n.text)&&Number.isFinite(n.size)&&color(n.color)&&
       (n.symbol===undefined||landmarks.includes(n.symbol)))&&
@@ -241,5 +337,45 @@ export function isProject(v:Project):boolean{
     (v.stamp===undefined||v.stamp==='draft'||v.stamp==='approved')&&
     (v.laneSwaps===undefined||Array.isArray(v.laneSwaps)&&v.laneSwaps.every(str))&&
     v.routes.every(r=>r.loop===undefined||typeof r.loop==='boolean')&&
+    v.routes.every(r=>validEnds(r.ends)&&(r.pattern===undefined||patterns.includes(r.pattern))&&validBranches(r,ids))&&
+    v.notes.every(n=>(n.italic===undefined||typeof n.italic==='boolean')&&(n.on===undefined||validAnchor(v,n.on)))&&
+    (v.routeViews===undefined||validViews(v,ids))&&
     [v.street.lat,v.street.lon,v.street.z,v.street.opacity].every(Number.isFinite)
+}
+const validCap=(c:unknown)=>c===undefined||caps.includes(c as Cap)
+const validEnds=(e:Route['ends'])=>e===undefined||!!e&&typeof e==='object'&&validCap(e.start)&&validCap(e.end)
+// A branch leaves from a stop on its parent's line, has a stop of its own and runs on some of its route's days.
+function validBranches(r:Route,ids:Set<string>){
+  if(r.branches===undefined)return true
+  if(!Array.isArray(r.branches)||r.loop&&r.branches.length)return false
+  const known=new Set<string>(),lines=new Map<string,string[]>([['',r.stops]])
+  // Parents come first so loops of parents can't validate.
+  let left=[...r.branches]
+  for(let pass=0;left.length&&pass<=r.branches.length;pass++){
+    left=left.filter(b=>{
+      const line=lines.get(b.parent||'')
+      if(!line)return true
+      if(!b||typeof b.id!=='string'||known.has(b.id)||!line.includes(b.from)||!Array.isArray(b.stops)||!b.stops.length||!b.stops.every(i=>ids.has(i))||b.stops.includes(b.from))return true
+      if(b.name!==undefined&&typeof b.name!=='string'||b.frequency!==undefined&&typeof b.frequency!=='string'||b.pattern!==undefined&&!patterns.includes(b.pattern)||!validCap(b.end))return true
+      if(b.days!==undefined&&(!Array.isArray(b.days)||!b.days.every(d=>r.days.includes(d))))return true
+      known.add(b.id);lines.set(b.id,[b.from,...b.stops])
+      return false
+    })
+  }
+  return !left.length
+}
+function validAnchor(p:Project,on:Anchor){
+  const r=p.routes.find(k=>k.id===on.route)
+  return !!r&&typeof on.from==='string'&&typeof on.to==='string'&&on.from!==on.to&&treeStops(r).includes(on.from)&&treeStops(r).includes(on.to)&&
+    (on.t===undefined||Number.isFinite(on.t)&&on.t>=0&&on.t<=1)&&(on.side===undefined||on.side==='left'||on.side==='right')&&(on.mark===undefined||typeof on.mark==='boolean')
+}
+const validTurns=(m:unknown,min:number,max:number)=>m===undefined||!!m&&typeof m==='object'&&!Array.isArray(m)&&
+  Object.values(m as Record<string,Turn>).every(t=>!!t&&Number.isInteger(t.turn)&&t.turn>=min&&t.turn<=max&&Number.isInteger(t.len)&&t.len>=1&&t.len<=8)
+function validViews(p:Project,ids:Set<string>){
+  const routes=new Set(p.routes.map(r=>r.id))
+  const list=(l:unknown,known:Set<string>)=>l===undefined||Array.isArray(l)&&l.every(i=>known.has(i))
+  return !!p.routeViews&&typeof p.routeViews==='object'&&!Array.isArray(p.routeViews)&&Object.entries(p.routeViews).every(([id,s])=>
+    routes.has(id)&&!!s&&typeof s==='object'&&list(s.routes,routes)&&!s.routes?.includes(id)&&list(s.arrows,routes)&&list(s.hiddenStops,ids)&&
+    (s.layout===undefined||layouts.includes(s.layout))&&(s.flipped===undefined||typeof s.flipped==='boolean')&&(s.connections===undefined||typeof s.connections==='boolean')&&
+    validTurns(s.shape,-2,2)&&validTurns(s.arrowShapes,-3,3))
 }

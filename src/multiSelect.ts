@@ -1,11 +1,12 @@
 // Selecting several items: shift-click, picking by touch and area selection, the panel of shared settings and
 // arrangement, merging stops, deleting them together and the outline drawn around each.
+import {hasStop,allStops} from './branches.ts'
 import {presets,canEdit,type Feature} from './features.ts'
 import {type Font,fonts} from './styles.ts'
-import {swapKey,bounds,modes,runsOn,setServiceDay,type ServiceDay,pt,scale,plus,minus,mean,removeStop,removeRoute,type Route,type Note,type Zone,type XY,type Stop} from './model.ts'
+import {type Pattern,patterns,dropEmptyBranches,swapKey,bounds,modes,runsOn,setServiceDay,type ServiceDay,pt,scale,plus,minus,mean,removeStop,removeRoute,type Route,type Note,type Zone,type XY,type Stop} from './model.ts'
 import {coord} from './geometry.ts'
 import {esc} from './render.ts'
-import {serviceControls,item,options} from './ui.ts'
+import {serviceControls,item,options,linePicker} from './ui.ts'
 import {resolve} from './contextMenu.ts'
 import {accent} from './tokens.ts'
 import {inspector} from './dom.ts'
@@ -75,6 +76,7 @@ function multiBody(){
     const mode=same(g.routes,r=>r.mode) as string|undefined,freq=same(g.routes,r=>r.frequency) as string|undefined
     body+=`<hr><label>Mode<select name="mmode">${mode?'':'<option value="" selected>Mixed</option>'}${options(modes,mode||'')}</select></label>
       <label>Frequency (min)<input name="mfreq" type="number" min="1" max="1440" value="${esc(freq??'')}" placeholder="Mixed"></label>
+      ${linePicker('mpattern',same(g.routes,r=>r.pattern??'') as Pattern|undefined,'currentColor')}
       <div class="quick">${item('multi-show','eye','Show routes')}${item('multi-hide','hide','Hide routes')}</div>`
   }
   const scheduled=[...g.routes,...g.zones.filter(z=>z.type==='Microtransit')]
@@ -93,6 +95,7 @@ export function openMulti(){
   inspect(plural(keep.size,'item')+' selected','',{live:true,reopen:openMulti,back:()=>{multi.clear();render()},apply:(fd,t)=>{
     const g=picked()
     if(t.name==='mmode'&&t.value)g.routes.forEach(r=>r.mode=t.value)
+    if(t.name==='mpattern')g.routes.forEach(r=>{if(patterns.includes(t.value as Pattern))r.pattern=t.value as Pattern;else delete r.pattern})
     if(t.name==='mfreq'&&t.value)g.routes.forEach(r=>r.frequency=t.value)
     if(t.name==='days')[...g.routes,...g.zones.filter(z=>z.type==='Microtransit')].forEach(r=>setServiceDay(r,t.value as ServiceDay,t.checked))
     if(t.name==='msize'&&Number(t.value)>=8&&Number(t.value)<=96)g.notes.forEach(n=>n.size=Number(t.value))
@@ -119,7 +122,7 @@ export function arrange(act:string){
 }
 // Merged stops become one station at their average position, served by every route that served any of them.
 export function mergeStops(list:Stop[]){
-  const routesAt=(s:Stop)=>p.routes.filter(r=>r.stops.includes(s.id)).length
+  const routesAt=(s:Stop)=>p.routes.filter(r=>hasStop(r,s.id)).length
   const keep=list.reduce((best,s)=>routesAt(s)>routesAt(best)?s:best)
   const gone=new Set(list.filter(s=>s!==keep).map(s=>s.id))
   checkpoint()
@@ -128,7 +131,9 @@ export function mergeStops(list:Stop[]){
   for(const r of p.routes){
     r.stops=r.stops.map(swap).filter((id,i,a)=>!i||id!==a[i-1])
     if(r.loop&&r.stops.length>1&&r.stops[0]===r.stops.at(-1))r.stops.pop()
-    if(r.skipped)r.skipped=[...new Set(r.skipped.map(swap))].filter(id=>r.stops.includes(id))
+    for(const b of r.branches||[]){b.from=swap(b.from);b.stops=b.stops.map(swap).filter((id,i,a)=>id!==b.from&&(!i||id!==a[i-1]))}
+    if(r.branches)dropEmptyBranches(p,r)
+    if(r.skipped)r.skipped=[...new Set(r.skipped.map(swap))].filter(id=>hasStop(r,id))
   }
   if(p.transfers){
     p.transfers=p.transfers.map(([a,b])=>[swap(a),swap(b)] as [string,string])
@@ -157,7 +162,7 @@ export function collectGroup(ids:Iterable<string>){
   for(const id of ids){
     const s=stop(id),r=p.routes.find(k=>k.id===id),n=p.notes.find(k=>k.id===id),z=chosenZone(id),f=terrain(id)
     if(s)refs.add(s)
-    if(r)for(const k of r.stops)refs.add(stop(k)!)
+    if(r)for(const k of allStops(r))refs.add(stop(k)!)
     if(n)refs.add(n)
     if(z)z.points.forEach(q=>refs.add(q))
     if(f&&!f.locked)f.points.forEach(q=>refs.add(q))

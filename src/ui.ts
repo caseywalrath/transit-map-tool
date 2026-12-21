@@ -7,15 +7,17 @@ import {
   Circle,MousePointerClick,FileImage,GitFork,MapPin,CornerDownLeft,Grid2X2,Pipette,
   ZoomIn,ZoomOut,BringToFront,SendToBack,SlidersHorizontal,Link2,Unlink2,MoveHorizontal,
   Ruler,TriangleRight,ArrowUpDown,Footprints,LayoutList,BoxSelect,AlignCenterHorizontal,AlignCenterVertical,
-  AlignHorizontalDistributeCenter,Merge,Move,Dices
+  AlignHorizontalDistributeCenter,Merge,Move,Dices,CornerUpLeft,CornerUpRight
 } from 'lucide'
 import {esc,sign,stopSymbol} from './render.ts'
 import {slider,colorField} from './baseUI.ts'
 import {routeInk,paperArt,shapedInterchange} from './bespoke.ts'
 import {fonts,landmarks,themes,themeFor,lineColor,modeStyle,fillOf,dashArray,inSeason,type Landmark,type ModeStyle,type MapTheme} from './styles.ts'
 import {colors} from './colorPicker.ts'
-import {type Project,type Route,type Settings,type Zone,type Lettering,serves,textColor,modes,serviceDays,runsOn,pt,zoneFills,laneGaps,laneGapNames} from './model.ts'
+import {viewSettings,type Project,type Route,type Settings,type Zone,type Lettering,type Cap,type Pattern,patterns,serves,textColor,modes,serviceDays,runsOn,pt,zoneFills,laneGaps,laneGapNames} from './model.ts'
 import {transfersAt,showConnections,type Transfer} from './connections.ts'
+import {branchOrder,branchName} from './branches.ts'
+import {arrowCandidates} from './diagram.ts'
 const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,moon:Moon,pointer:MousePointer2,styles:Palette,landmark:MapPin,line:Line,stop:Circle,text:Type,zone:Pentagon,erase:Eraser,undo:Undo2,redo:Redo2,
   saved:CloudCheck,unsaved:CloudOff,save:Save,download:Download,down:ChevronDown,right:ChevronRight,add:Plus,minus:Minus,fit:Maximize,eye:Eye,hide:EyeOff,more:Ellipsis,
   Bus:BusFront,
@@ -27,7 +29,7 @@ const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,m
   'zoom-in':ZoomIn,'zoom-out':ZoomOut,'to-front':BringToFront,'to-back':SendToBack,sliders:SlidersHorizontal,
   link:Link2,unlink:Unlink2,extend:MoveHorizontal,straighten:Ruler,angles:TriangleRight,swap:ArrowUpDown,
   transfer:Footprints,legend:LayoutList,select:BoxSelect,'align-h':AlignCenterHorizontal,'align-v':AlignCenterVertical,
-  distribute:AlignHorizontalDistributeCenter,merge:Merge,move:Move,dice:Dices}
+  distribute:AlignHorizontalDistributeCenter,'turn-left':CornerUpLeft,'turn-right':CornerUpRight,merge:Merge,move:Move,dice:Dices}
 export function icon(name:string,size=18){
   if(name==='saved')return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 19a7 7 0 1 1 7.8-10.1A5.1 5.1 0 1 1 17 19H7.5Z"/><path d="m8.5 12.7 2.3 2.3 4.5-4.6"/></svg>`
   // Route view: one line through two ring stops, framed in a panel, so it never reads as the More menu's three dots.
@@ -70,7 +72,7 @@ const layoutShapes:[Settings['layout'],string,string][]=[
   ['vertical','Vertical','<path d="M14 2V21"/><circle cx="14" cy="2.5" r="2"/><circle cx="14" cy="11.5" r="2"/><circle cx="14" cy="20.5" r="2"/>']]
 const layoutPicker=(layout:Settings['layout'],color:string)=>`<div class="segmented" role="radiogroup" aria-labelledby="layoutLabel">${layoutShapes.map(([value,name,art])=>
   `<label class="${layout===value?'on':''}"><input type="radio" name="layout" value="${value}" ${layout===value?'checked':''}><svg width="28" height="23" viewBox="0 0 28 23" aria-hidden="true" fill="white" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${art}</svg>${name}</label>`).join('')}</div>`
-export function side(p:Project,v:Settings,selected:string){
+export function side(p:Project,v:Settings,selected:string,fallback=''){
   const single=v.view==='route'
   function row(source:Route|Zone){
     const r='code' in source?{...source,color:lineColor(p,source)}:source
@@ -79,7 +81,7 @@ export function side(p:Project,v:Settings,selected:string){
     return `<div class="entry ${r.visible?'':'muted'} ${selected===r.id?'active':''}" data-id="${r.id}">
       <button data-act="${type}-edit" class="entryMain" aria-label="Edit ${esc(r.name)}">
       ${route?badge(r):`<span class="swatch" style="background:${r.color}20;border-color:${r.color}"></span>`}
-      <span class="entryText"><strong>${esc(r.name)}</strong><small>${route?esc(r.mode)+(r.hideCode?' · Badges hidden':''):esc(r.type)}</small></span></button>
+      <span class="entryText"><strong>${esc(r.name)}</strong><small>${route?esc(r.mode)+(r.branches?.length?' · '+r.branches.length+(r.branches.length===1?' branch':' branches'):'')+(r.hideCode?' · Badges hidden':''):esc(r.type)}</small></span></button>
       ${btn(type+'-eye',r.visible?'eye':'hide',(r.visible?'Hide ':'Show ')+r.name,'tiny')}
       ${btn(type+'-more','right',r.name+' options','tiny','',17)}
     </div>`
@@ -96,22 +98,47 @@ export function side(p:Project,v:Settings,selected:string){
   <div class="section"><h2>Service zones</h2>
   ${p.zones.filter(z=>runsOn(z,v.serviceDay)).map(row).join('')||(p.zones.length?'<p class="hint">No zones scheduled for this day.</p>':`<button class="empty" data-act="tool-zone">${icon('zone',17)}Draw your first zone</button>`) }</div>`
   // Each stop in Route view lists the routes a rider can change to there, as on the map.
-  const transfers=single&&original&&showConnections(v)?transfersAt(p,v,original):new globalThis.Map<string,Transfer[]>()
-  const chip=({r:k,walk}:Transfer)=>{const color=lineColor(p,k);return `<span class="chip${walk?' walk':''}" style="${walk?`border-color:${color};color:${color}`:`background:${color};color:${textColor(color)}`}" title="${esc((walk?'Walk to ':'Change to ')+k.code+' · '+k.name)}">${esc(k.code)}</span>`}
+  const view=single?viewSettings(p,v):v
+  const transfers=single&&original&&showConnections(view)?transfersAt(p,view,original,true):new globalThis.Map<string,Transfer[]>()
+  const arrowed=new Set(view.arrows||[])
+  // Tapping a chip switches that route between a chip and an arrow.
+  const chip=({r:k,walk}:Transfer)=>{const color=lineColor(p,k),arrow=arrowed.has(k.id);return `<span class="chip${walk?' walk':''}${arrow?' asArrow':''}" role="button" tabindex="-1" data-act="chip-arrow" data-route="${k.id}" style="${walk?`border-color:${color};color:${color}`:`background:${color};color:${textColor(color)}`}" title="${esc((walk?'Walk to ':'Change to ')+k.code+' · '+k.name+(arrow?' · drawn as an arrow':''))}">${arrow?'→':''}${esc(k.code)}</span>`}
   const chipsFor=(id:string)=>{
     const list=transfers.get(id)
     if(!list)return ''
     const walk=list.filter(t=>t.walk)
     return `<span class="stopChips">${list.filter(t=>!t.walk).map(chip).join('')}${walk.length?`<span class="walkChips" aria-label="Walking transfer">${icon('transfer',13)}${walk.map(chip).join('')}</span>`:''}</span>`
   }
+  const set=original?[original,...(view.routeIds||[]).map(id=>p.routes.find(k=>k.id===id)).filter((k):k is Route=>!!k)]:[]
+  const listed=new Set<string>()
+  const stopRows=(k:Route,ids:string[])=>ids.map(id=>p.stops.find(s=>s.id===id)!).filter(s=>s&&serves(k,s)&&!listed.has(s.id)).map(s=>{
+    listed.add(s.id)
+    const off=!!view.hiddenStops?.includes(s.id),color=lineColor(p,k)
+    return `<div class="stoprow${off?' off':''}" style="--line:${color}"><button class="liststop" data-id="${s.id}" data-act="show-stop" ${off?'disabled':''}><i></i><span class="stopName">${esc(s.name)}</span>${off?'':chipsFor(s.id)}</button>${btn('view-stop-eye',off?'hide':'eye',(off?'Show ':'Hide ')+s.name+' in Route view','tiny',`data-id="${s.id}"`)}</div>`}).join('')
+  // Stops by route: each route's main line, then each branch under its name.
+  const stopList=set.map((k,n)=>{
+    const flip=view.flipped&&view.layout!=='drawn'&&!n
+    const main=stopRows(k,flip?[...k.stops].reverse():k.stops)
+    const branches=branchOrder(k).map(b=>{const rows=stopRows(k,b.stops);return rows?`<h3 class="stopGroup">${esc(branchName(p,b))}</h3>${rows}`:''}).join('')
+    return (n&&main?`<h3 class="stopGroup">${esc(k.name)}</h3>`:'')+main+branches
+  }).join('')
+  const others=routes.filter(k=>!set.includes(k))
+  const candidates=original?arrowCandidates(p,view,set):[]
+  const connecting=showConnections(view)&&candidates.length?`<div class="connList">${candidates.map(k=>{const color=lineColor(p,k),arrow=arrowed.has(k.id);return `<div class="connRow">${badge({...k,color})}<span>${esc(k.name)}</span><div class="mini segmented" role="radiogroup" aria-label="Show ${esc(k.name)} as">
+    <label class="${arrow?'':'on'}"><input type="radio" name="conn-${k.id}" value="chip" data-conn="${k.id}" ${arrow?'':'checked'}>Chip</label><label class="${arrow?'on':''}"><input type="radio" name="conn-${k.id}" value="arrow" data-conn="${k.id}" ${arrow?'checked':''}>Arrow</label></div></div>`}).join('')}
+    <div class="quick">${item('all-chips','ring','All chips')}${item('all-arrows','arrow','All arrows')}</div></div>`:''
+  const shaped=!!view.shape&&Object.keys(view.shape).length||!!view.arrowShapes&&Object.keys(view.arrowShapes).length
   const route=r?`<div class="section single"><h2>Route</h2>${filter}<label class="pick">${badge(r)}<strong>${esc(r.name)}</strong>${icon('down')}<select aria-label="Choose route" id="pickRoute">${routes.map(k=>`<option value="${k.id}" ${k.id===r.id?'selected':''}>${esc(k.code)} · ${esc(k.name)}</option>`).join('')}</select></label>
-  <div class="layout"><span class="fieldlabel" id="layoutLabel">Layout</span>${layoutPicker(v.layout,r.color)}
+  ${set.length>1?`<div class="viewRoutes">${set.slice(1).map(k=>`<span class="viewRoute">${badge({...k,color:lineColor(p,k)})}<span>${esc(k.name)}</span>${btn('drop-view-route','close','Remove '+k.name+' from Route view','tiny',`data-id="${k.id}"`)}</span>`).join('')}</div>`:''}
+  ${others.length?`<label class="addRoute">${icon('add',16)}<span>Add route</span><select aria-label="Add a route to Route view" id="addRoute"><option value="" selected>Add route</option>${others.filter(k=>!set.includes(k)).map(k=>`<option value="${k.id}">${esc(k.code)} · ${esc(k.name)}</option>`).join('')}</select></label>`:''}
+  ${fallback?`<p class="hint">${esc(fallback)}.</p>`:''}
+  <div class="layout"><span class="fieldlabel" id="layoutLabel">Layout</span>${layoutPicker(view.layout,r.color)}
   ${(['sx','sy'] as const).map((axis,i)=>`<label>${i?'Height':'Width'}<output id="${axis}Out">${Math.round(v[axis]*100)}%</output></label><input type="range" min="20" max="200" step="5" value="${v[axis]*100}" id="${axis}">`).join('')}
-  <button data-act="reset-scale" class="link">${icon('reset',15)} Reset scale</button></div>
-  ${v.layout==='drawn'?'':`<div class="setting">Flip direction${toggle('flip-direction','Flip direction',!!v.flipped)}</div>`}
-  <div class="setting">Connecting routes${toggle('connections','Connecting routes',showConnections(v))}</div>
-  ${showConnections(v)&&!transfers.size?'<p class="hint">No visible routes connect on this day.</p>':''}</div>
-  <div class="section"><h2>Stops</h2>${(v.flipped&&v.layout!=='drawn'?[...r.stops].reverse():r.stops).map(id=>p.stops.find(s=>s.id===id)!).filter(s=>serves(r,s)).map(s=>{const off=!!v.hiddenStops?.includes(s.id);return `<div class="stoprow${off?' off':''}" style="--line:${r.color}"><button class="liststop" data-id="${s.id}" data-act="show-stop" ${off?'disabled':''}><i></i><span class="stopName">${esc(s.name)}</span>${off?'':chipsFor(s.id)}</button>${btn('view-stop-eye',off?'hide':'eye',(off?'Show ':'Hide ')+s.name+' in Route view','tiny',`data-id="${s.id}"`)}</div>`}).join('')}</div>`:''
+  <button data-act="reset-scale" class="link">${icon('reset',15)} Reset scale</button>${view.layout!=='drawn'&&shaped?` <button data-act="reset-shape" class="link">${icon('reset',15)} Reset shape</button>`:''}</div>
+  ${view.layout==='drawn'?'':`<div class="setting">Flip direction${toggle('flip-direction','Flip direction',!!view.flipped)}</div>`}
+  <div class="setting">Connecting routes${toggle('connections','Connecting routes',showConnections(view))}</div>
+  ${showConnections(view)&&!transfers.size&&!candidates.length?'<p class="hint">No visible routes connect on this day.</p>':''}${connecting}</div>
+  <div class="section"><h2>Stops</h2>${stopList}</div>`:''
   return `<div class="tabs"><button data-act="network" class="${single?'':'on'}">${icon('branch',17)}Network</button><button data-act="single" class="${single?'on':''}">${icon('strip',18)}Route view</button></div>
   <div class="scroll">${single?route:net}</div>
   <div class="foot">
@@ -135,7 +162,22 @@ export function routeForm(r:Route,theme:MapTheme){
     ${colors('Line color',r.color,theme)}
     <hr>
     <div class="row equal"><label>Mode<select name="mode">${options(modes,r.mode)}</select></label>${field('Frequency (min)','frequency',r.frequency,9,'type="number" min="1" max="1440"')}</div>
+    ${linePicker('pattern',r.pattern,r.color)}
+    ${capFields(r.ends?.start,r.ends?.end,!r.loop)}
     ${serviceControls([r])}`
+}
+// Line pattern as a segmented control: Mode default, then each pattern with a short sample. On a phone
+// only the samples show; each option keeps its name as its accessible label.
+export function linePicker(name:string,current:Pattern|undefined,color:string,inherit='Mode default'){
+  const choice=(value:string,label:string,art:string)=>`<label class="${(current??'')===value?'on':''}" aria-label="${esc(label)}"><input type="radio" name="${name}" value="${value}" ${(current??'')===value?'checked':''}>${art}<span class="lpName">${esc(label)}</span></label>`
+  const sample=(pattern:Pattern)=>`<svg width="34" height="12" viewBox="0 0 34 12" aria-hidden="true"><path d="M3 6H31" stroke="${color}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${dashArray(pattern,4)}"/></svg>`
+  const auto=`<svg width="34" height="12" viewBox="0 0 34 12" aria-hidden="true"><path d="M3 6H31" stroke="currentColor" stroke-opacity=".45" stroke-width="4" stroke-linecap="round" stroke-dasharray="2 6"/></svg>`
+  return `<span class="fieldlabel" id="${name}Label">Line</span><div class="segmented linePicker" role="radiogroup" aria-labelledby="${name}Label">${choice('',inherit,auto)}${patterns.map(k=>choice(k,k,sample(k))).join('')}</div>`
+}
+// Start and End caps: Terminus, or Arrow when the line carries on beyond the map. A branch has only an end.
+export function capFields(start:Cap|undefined,end:Cap|undefined,withStart=true){
+  const select=(name:string,label:string,value:Cap|undefined)=>`<label>${label}<select name="${name}">${(['Terminus','Arrow'] as const).map(c=>`<option value="${c.toLowerCase()}" ${(value??'terminus')===c.toLowerCase()?'selected':''}>${c}</option>`).join('')}</select></label>`
+  return `<div class="row equal">${withStart?select('capStart','Start',start):''}${select('capEnd','End',end)}</div>`
 }
 export const codeLink=(on:boolean)=>`<button type="button" class="ib codeLink ${on?'chosen':''}" data-act="code-link" aria-pressed="${on}" aria-label="Badge follows the name" data-tip="${on?'Badge follows the name':'Match the badge to the name'}">${icon(on?'link':'unlink',15)}</button>`
 export const codeHint=(on:boolean)=>on?'Badge follows the name until you edit it.':'Custom badge. The link button matches it to the name again.'

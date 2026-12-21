@@ -147,7 +147,9 @@ function heads(s:Slot,color:string,width:number):string[]{
 }
 function depart(s:Slot,progress=0){
   const id=s.route.id
-  const part:Part[]=[...document.querySelectorAll<SVGPathElement>(`#art [data-kind="route"][data-id="${id}"] path.track`)]
+  // A branch runs its own service along its own leg.
+  const [rid,bid]=id.split('/')
+  const part:Part[]=[...document.querySelectorAll<SVGPathElement>(bid?`#art [data-kind="route"][data-id="${rid}"][data-branch="${bid}"] path.legTrack`:`#art [data-kind="route"][data-id="${id}"] path.track`)]
     .map(path=>({path,len:path.getTotalLength()})).filter(x=>x.len>0)
   const distance=part.reduce((sum,p)=>sum+p.len,0)
   if(!distance){s.due=clock+3;s.ride=undefined;return}
@@ -554,7 +556,8 @@ export function traffic(p:Project,d:Drawing,scale:number){
   // A change of style restarts the rides, since each style draws its vehicles differently.
   if(next!==kind){for(const s of slots)s.ride?.node.remove();slots=[];project='';snow.clear();sparks=[];sparked.clear();host.querySelector('.sparks')?.remove()}
   kind=next
-  const routes=moving(p)&&(d.single||!p.hidden?.includes('transit'))?d.routes.filter(r=>d.runs.get(r.id)?.length):[]
+  const routes=moving(p)&&(d.single||!p.hidden?.includes('transit'))?d.legs.filter(l=>!l.connecting&&d.runs.get(l.id)?.length)
+    .map(l=>l.branch?{...l.r,id:l.id,loop:false,frequency:l.branch.frequency||l.r.frequency,stops:l.stops}:l.r):[]
   const key=p.id+(d.single?':'+d.routes[0]?.id:'')
   if(key!==project)snow.clear()
   const old=new Map((project===key?slots:[]).map(s=>[s.route.id,s]))

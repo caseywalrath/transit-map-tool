@@ -1,6 +1,7 @@
-import {pt,plus,minus,scale,length,unit,type Route,type XY} from './model.ts'
+import {pt,plus,minus,scale,length,unit,type Route,type Branch,type XY} from './model.ts'
 
-export type Segment={r:Route,index:number,a:XY,b:XY,lo:number,hi:number,axis:XY,peers:Segment[]}
+// leg is the lane's id: a route's main line keeps the route id, a branch is route id + '/' + branch id.
+export type Segment={r:Route,leg:string,branch?:Branch,index:number,a:XY,b:XY,lo:number,hi:number,axis:XY,peers:Segment[]}
 export type Band={ids:string[],axis:XY,total:number,gap:number,widths:Map<string,number>,offsets:Map<string,number>}
 type Span=Band & {links:Map<Span,number>,sign:number,approach:Map<string,number>,ends:string[]}
 type Piece={span:Span,a:XY,b:XY,dir:number}
@@ -32,7 +33,8 @@ function packLanes(ids:string[],weights:Map<string,number>,laneGap=0){
 // Split at actual overlap boundaries, including when an express skips a station.
 // served: the stop positions (pointKey) at which each route calls.
 // swaps: pairs of route ids (swapKey) whose lanes trade places wherever they share a bundle.
-export function corridors(segments:Map<string,Segment[]>,weights:Map<string,number>,served=new Map<string,Set<string>>(),swaps=new Set<string>(),laneGap=0){
+// leads: for a branch, the point on its parent just before the fork, so it leaves the band on its parent's side.
+export function corridors(segments:Map<string,Segment[]>,weights:Map<string,number>,served=new Map<string,Set<string>>(),swaps=new Set<string>(),laneGap=0,leads=new Map<string,XY>()){
   const rank=new Map([...segments.keys()].map((id,i)=>[id,i]))
   const spans=new Map<string,Span>(),pieces=new Map<string,Piece[]>(),bands=new Map<string,Band>()
   const tracks=new Map<string,XY[]>(),runs=new Map<string,Run[]>()
@@ -48,7 +50,7 @@ export function corridors(segments:Map<string,Segment[]>,weights:Map<string,numb
         const key=[pointKey(start),pointKey(end)].sort().join('|')
         let span=spans.get(key)
         if(!span){
-          const ids=[...new Set(shared.filter(s=>s.lo<mid&&s.hi>mid).map(s=>s.r.id))]
+          const ids=[...new Set(shared.filter(s=>s.lo<mid&&s.hi>mid).map(s=>s.leg))]
           span={axis,ids,...packLanes(ids,weights,laneGap),sign:0,links:new Map(),approach:new Map(),ends:[pointKey(start),pointKey(end)]}
           spans.set(key,span)
         }
@@ -76,6 +78,7 @@ export function corridors(segments:Map<string,Segment[]>,weights:Map<string,numb
     const before=list[i-1],after=list[i+1]
     let side=0
     if(before&&!span.links.has(before.span))side+=cross(span.axis,unit(minus(before.a,a)))
+    else if(!i&&leads.has(id))side+=cross(span.axis,unit(minus(leads.get(id)!,a)))
     if(after&&!span.links.has(after.span))side+=cross(span.axis,unit(minus(after.b,b)))
     // A branch joining an already occupied track needs the outermost lane.
     if(side)span.approach.set(id,(span.approach.get(id)||0)+side*span.ids.length)

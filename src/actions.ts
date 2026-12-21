@@ -4,12 +4,12 @@ import {harborScenery,type Kind,type Group} from './features.ts'
 import {moving} from './vehicles.ts'
 import {gridSizes,themeFor,chooseStyle} from './styles.ts'
 import {styleTransition,typeOut} from './ambient.ts'
-import {runsOn,type ServiceDay,setService,pt,plus,sample,blank,codeFrom,type Settings} from './model.ts'
+import {updateRouteView,type RouteView,type Route,runsOn,toggleCap,type ServiceDay,setService,pt,plus,sample,blank,codeFrom,type Settings} from './model.ts'
 import {showConnections} from './connections.ts'
 import {type Tool} from './ui.ts'
 import {stopName,rerollRoute} from './whimsy.ts'
 import {phone} from './breakpoints.ts'
-import {$,svg,dialog,menu,inspector,navigatorPanel,drawn,val} from './dom.ts'
+import {$,svg,dialog,menu,inspector,navigatorPanel,drawn,val,toast} from './dom.ts'
 import {setDrawer} from './sheet.ts'
 import {base,home,fitMap,flyTo,zoomBy} from './camera.ts'
 import {simplifying,simplifyPanel,refreshSimplify} from './simplifyPanel.ts'
@@ -19,8 +19,10 @@ import {exportDialog} from './exportDialog.ts'
 import {save,checkpoint,changed,historyChange,openProject,downloadProject,saveCopy,openList,filePrompt} from './projects.ts'
 import {closeMenu,projectMenu,hideTip} from './menus.ts'
 import {barMenu} from './bar.ts'
-import {cancel,finish,extend,use,segmentAt} from './drawing.ts'
-import {backToList,syncCodeLink,editStop,copyLabel,edit,remove,duplicate,swapPanel,editFeature,dropVertex,refresh,runStraighten,toggleSwap,toggleTransfer} from './editors.ts'
+import {cancel,finish,extend,addBranch,use,segmentAt,segmentList} from './drawing.ts'
+import {hasStop} from './branches.ts'
+import {arrowCandidates} from './diagram.ts'
+import {detachNote,editBranch,dropBranch,backToList,syncCodeLink,editStop,copyLabel,edit,remove,duplicate,swapPanel,editFeature,dropVertex,refresh,runStraighten,toggleSwap,toggleTransfer} from './editors.ts'
 import {changeView,selectedMode,setSelectedMode,modeSettings,styleSettings,styleGallery,customizeSettings,baseSettings,insetSettings,newFeature,changeGroup,legendHome,toggleLegend} from './panels.ts'
 import {picked,afterMulti,openMulti,arrange,mergeStops,deleteSelection,stopPicking} from './multiSelect.ts'
 import {viewDock,viewPanel,showViewPanel} from './viewDock.ts'
@@ -36,6 +38,17 @@ function focusProjectName(){
 }
 // Document-wide listeners for the buttons, switches and fields that carry a data-act or a data-* hook,
 // installed by app.ts in their place among the others.
+// A change to how Route view shows the route: saved with the project as one undo step.
+function viewChange(change:Partial<RouteView>,refit=false){
+  checkpoint()
+  updateRouteView(p,v,change)
+  changed()
+  if(refit)fitMap()
+}
+function toggleArrow(id:string){
+  const list=v.arrows||[]
+  viewChange({arrows:list.includes(id)?list.filter(k=>k!==id):[...list,id]})
+}
 export function installActions(){
   // A setting's whole row flips its switch, as in system settings, not only the small switch itself.
   document.addEventListener('click',e=>{
@@ -131,21 +144,25 @@ export function installActions(){
       case 'single':if(!single())changeView();break
       case 'isolate':changeView(id);break
       case 'flip-direction':
-        v.flipped=!v.flipped
-        render();fitMap()
+        viewChange({flipped:!v.flipped},true)
         navigatorPanel.querySelector<HTMLButtonElement>('[data-act="flip-direction"]')?.focus({preventScroll:true})
         break
-      case 'connections':v.connections=!showConnections(v);render();fitMap();break
+      case 'connections':viewChange({connections:!showConnections(v)},true);break
+      case 'drop-view-route':viewChange({routes:(v.routeIds||[]).filter(k=>k!==id)},true);break
+      case 'all-chips':viewChange({arrows:undefined});break
+      case 'all-arrows':{const set=[v.routeId,...(v.routeIds||[])].map(k=>route(k)).filter((k):k is Route=>!!k);viewChange({arrows:arrowCandidates(p,v,set).map(k=>k.id)});break}
+      case 'chip-arrow':toggleArrow(el.dataset.route!);break
+      case 'detach-note':{const n=p.notes.find(k=>k.id===(inspector.dataset.id||''));if(n)detachNote(n);break}
+      case 'reset-shape':viewChange({shape:undefined,arrowShapes:undefined},true);break
       case 'reset-scale':v.sx=v.sy=1;render();fitMap();break
       case 'show-stop':setSel({kind:'stop',id});draw(id);flyTo(d.stops.get(id)!,Math.max(base,camera.scale),360);setDrawer(false);break
       case 'route-edit':case 'zone-edit':case 'route-more':case 'zone-more':
         if(act==='route-edit'&&multi.size>1){multi.clear()}
         edit(id);break
       case 'view-stop-eye':{
-        const list=v.hiddenStops??=[],i=list.indexOf(id)
+        const list=[...(v.hiddenStops||[])],i=list.indexOf(id)
         if(i<0)list.push(id);else list.splice(i,1)
-        if(v.layout!=='drawn')fitMap()
-        render();break
+        viewChange({hiddenStops:list},v.layout!=='drawn');break
       }
       case 'route-eye':case 'zone-eye':{
         const q=r||z
@@ -156,7 +173,16 @@ export function installActions(){
         if(s){checkpoint();s.label=pt(0,-23);s.auto=true;delete s.anchor;changed()}
         break
       }
-      case 'from-stop':{const k=route(el.dataset.rid)!;extend(k,k.stops[0]===id&&k.stops.length>1);break}
+      case 'from-stop':{const k=route(el.dataset.rid)!;if(el.dataset.branch)extend(k,false,el.dataset.branch);else extend(k,k.stops[0]===id&&k.stops.length>1);break}
+      case 'edit-branch':{const k=route(inspector.dataset.id||''),b=k?.branches?.find(x=>x.id===el.dataset.branch);if(k&&b)editBranch(k,b);break}
+      case 'drop-branch':{const k=route(inspector.dataset.id||'');if(k&&el.dataset.branch)dropBranch(k,el.dataset.branch);break}
+      case 'add-branch':{
+        const k=route(el.dataset.rid)
+        if(!k)break
+        const parent=k.stops.includes(id)?undefined:k.branches?.find(b=>b.stops.includes(id))?.id
+        addBranch(k,id,parent);break
+      }
+      case 'cap-start':case 'cap-end':if(r){checkpoint();toggleCap(r,act==='cap-start'?'start':'end');refresh(r.id);changed()}break
       case 'extend':case 'prepend':if(r)extend(r,act==='prepend');break
       case 'vertices':cancel();setSel({id,kind:'zone'});render();break
       case 'duplicate':duplicate(id);break
@@ -295,10 +321,10 @@ export function installActions(){
     const t=e.target as HTMLInputElement
     if(t.dataset.service){
       const r=route(t.dataset.service)!,s=stop(t.dataset.stop!)!
-      const insert=!r.stops.includes(s.id)?segmentAt(s,r.id):undefined
-      if(!insert&&!r.stops.includes(s.id))return
+      const insert=!hasStop(r,s.id)?segmentAt(s,r.id):undefined
+      if(!insert&&!hasStop(r,s.id))return
       checkpoint()
-      if(insert)r.stops.splice(insert.index,0,s.id)
+      if(insert){const {list,at}=segmentList(insert);list.splice(at,0,s.id)}
       setService(r,s.id,t.checked)
       changed(s.id)
     }
@@ -325,9 +351,18 @@ export function installActions(){
       document.querySelector<HTMLInputElement>('[name=serviceDay]:checked')?.focus({preventScroll:true})
     }
     if(t.id==='pickRoute')changeView(t.value)
+    if(t.id==='addRoute'&&t.value){
+      const ids=[...(v.routeIds||[]),t.value]
+      viewChange({routes:ids},true)
+      if(d.fallback)toast(d.fallback)
+    }
+    if(t.dataset.conn){
+      const on=t.value==='arrow',list=(v.arrows||[]).filter(k=>k!==t.dataset.conn)
+      viewChange({arrows:on?[...list,t.dataset.conn]:list})
+    }
     if(t.name==='layout'&&t.type==='radio'){
       v.layout=t.value as Settings['layout']
-      fitMap();resetPanel()
+      viewChange({layout:v.layout},true);resetPanel()
       navigatorPanel.querySelector<HTMLInputElement>('input[name="layout"]:checked')?.focus({preventScroll:true})
     }
     if(t.id==='sx'||t.id==='sy'){
