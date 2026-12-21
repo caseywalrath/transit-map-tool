@@ -16,7 +16,7 @@ const VEHICLE=1.2
 const sizeAt=()=>clamp(zoom**-.5,.45,2.6)
 type Kind=NonNullable<Bespoke['vehicle']>|'dot'
 // Themed vehicles carry more detail than a dot, so they are drawn larger.
-const GROW:Partial<Record<Kind,number>>={pieces:1,knight:1.5,ring:1.6,pixel:1.5,train:1.5,pencil:1.4,sled:1.5,bat:1.6,petals:1.4,shapes:1.1}
+const GROW:Partial<Record<Kind,number>>={pieces:1,knight:1.5,ring:1.6,pixel:1.5,train:1.05,pencil:1.4,sled:1.5,bat:1.6,petals:1.4,shapes:1.1}
 // Train-car spaces along a track part, as distances along it, and the layers that draw the pieces set in them.
 type Part={path:SVGPathElement,len:number,trail?:SVGPathElement[],cars?:[number,number][],laid?:SVGPathElement[],drop?:SVGPathElement[]}
 // A knight's ride also lists where it lands, as distances in the direction of travel, and the dotted arcs of its
