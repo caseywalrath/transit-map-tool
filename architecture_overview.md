@@ -15,7 +15,7 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `index.html`, `styles.css`, `mark.svg` | Editor shell, responsive layout, animation and brand |
 | `src/model.ts` | Project schema, IDs, validation, route service, Harbor City and Juniper Bay examples |
 | `src/styles.ts` | Map presets and fixed styles, per-mode rendering rules, typefaces, palette generation, color resolution, landmark choices and grid sizes |
-| `src/bespoke.ts` | Drawing for the fixed styles: paper textures, line treatments (glow, gilt casing, frost, hand-drawn wobble, marker, pixel stair steps, blueprint dashes, train-car spaces), stop and badge shapes, the compass, title block, frame and board ornaments, map furniture including the destination-ticket panel, mountain peaks and hills, the blueprint dimension line and the Art Deco legend frame |
+| `src/bespoke.ts` | Drawing for the fixed styles: paper textures, line treatments (glow, gilt casing, frost, hand-drawn wobble, marker with hand-drawn lines and pen strokes, pixel stair steps, blueprint dashes, train-car spaces), stop and badge shapes (including scribbled Doodle stations), the compass, title block, frame and board ornaments, map furniture including the destination-ticket panel, mountain peaks and hills, the blueprint dimension line and the Art Deco legend frame |
 | `src/colorPicker.ts` | Swatches, native color selection, RGB and hex input, and synchronization with the sidebar form |
 | `src/geometry.ts` | Grid, octilinear segments, diagram layouts, label placement and map projection |
 | `src/badges.ts` | Automatic route badge placement along the lines for the current view, and the single start-of-line badge in Route view |

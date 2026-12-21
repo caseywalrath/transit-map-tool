@@ -6,7 +6,7 @@ import {normal,laneOffset,pointKey,type Band} from './corridors.ts'
 import {runsOn,type Lettering,type Note,type Stop,type XY,type Project,type Settings,type Route,pt,plus,minus,mean,scale,length,unit,textColor,clamp,anchorFor,zoneFill} from './model.ts'
 import {type Drawing,badgeWidth,rounded,coord,world} from './geometry.ts'
 import {placeBadges,endBadge,type BadgeView,type Rect} from './badges.ts'
-import {routeInk,shapedStop,shapedInterchange,squareEnds,badgeShape,dimensionLine,decoFrame,cityMark,chipPad,inside,type CarContext} from './bespoke.ts'
+import {routeInk,shapedStop,shapedInterchange,seedOf,scribbleCapsule,squareEnds,badgeShape,dimensionLine,decoFrame,cityMark,chipPad,inside,type CarContext} from './bespoke.ts'
 import {accent} from './tokens.ts'
 declare const FONT_DATA:string
 declare const EXTRA_FONTS:Record<string,string>
@@ -209,16 +209,17 @@ function station(d:Drawing,s:Stop,style:Theme,multi:boolean,band:Band|undefined,
     const edges=(band.widths.get(band.ids[0])!+band.widths.get(band.ids.at(-1)!)!)/2
     const height=Math.max(18,length(across)+edges+3)
     const rot=length(across)>.01?angle(across)-90:angle(a.axis)
+    if(style.stop==='scribble')return `<g transform="translate(${coord(centre)}) rotate(${rot})">${scribbleCapsule(style,seedOf(s.id),15,height)}</g>`
     return `<g transform="translate(${coord(centre)}) rotate(${rot})"><rect x="-7.5" y="${-height/2}" width="15" height="${height}" rx="${squareEnds(style)?2:7.5}" stroke="${ink}" stroke-width="3" fill="${fillOf(style)}"/></g>`
   }
   if(!multi){
     // Sit on the drawn line and follow its direction, including round corners.
     const id=[...served][0]
     const lane=band&&id&&band.ids.includes(id)?lanePoint(d,id,s,band,style.radius):undefined
-    const mark=stopSymbol(style,color,d.styles.get(id)?.stop,lane?lane.sharp&&style.stop==='square'?0:angle(lane.axis):rotation(band))
+    const mark=stopSymbol(style,color,d.styles.get(id)?.stop,lane?lane.sharp&&style.stop==='square'?0:angle(lane.axis):rotation(band),seedOf(s.id))
     return lane&&length(lane.at)>.01?`<g transform="translate(${coord(lane.at)})">${mark}</g>`:mark
   }
-  const shaped=shapedInterchange(style)
+  const shaped=shapedInterchange(style,seedOf(s.id))
   if(shaped)return shaped
   if(style.stop==='disc')return `<circle r="10" fill="${fillOf(style)}" stroke="${ink}" stroke-width="3"/>`
   const shape=style.stop==='square'?'rect x="-10.5" y="-10.5" width="21" height="21" rx="2"':'circle r="10.5"'
@@ -236,8 +237,8 @@ function stationCentre(d:Drawing,s:Stop,style:Theme,multi:boolean,band:Band|unde
   const id=[...served][0]
   return id&&band.ids.includes(id)?lanePoint(d,id,s,band,style.radius).at:pt(0,0)
 }
-export function stopSymbol(style:Theme,color:string,percent=100,turn=0){
-  const shaped=shapedStop(style,color)
+export function stopSymbol(style:Theme,color:string,percent=100,turn=0,seed=0){
+  const shaped=shapedStop(style,color,seed)
   if(shaped)return `<g transform="scale(${percent/100})">${shaped}</g>`
   const shape=style.stop==='square'?'rect x="-6.8" y="-6.8" width="13.6" height="13.6" rx="2"':'circle r="6.8"'
   const mark=style.stop==='tick'?`<path transform="rotate(${turn})" d="M0 -10V10" stroke="${color}" stroke-width="5"/>`:
@@ -303,7 +304,8 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
     const color=colors.get(r.id)!
     const selected=sel?.id===r.id
     // Car spaces stop short of each station the route serves; interchanges keep a wider berth.
-    const context:CarContext=cars?{terrain,stops:r.stops.flatMap(id=>{const q=d.stops.get(id);return q&&!q.bend?[{at:q as XY,clear:(d.counts.get(id)||0)>1?15:12}]:[]})}:{}
+    // Hand-drawn lines settle near the stations so their marks stay on the line.
+    const context:CarContext={terrain,stops:r.stops.flatMap(id=>{const q=d.stops.get(id);return q&&!q.bend?[{at:q as XY,clear:(d.counts.get(id)||0)>1?15:12}]:[]})}
     let ink=''
     for(const run of d.runs.get(r.id)!){
       const line=rounded(run.points,theme.radius)
@@ -352,8 +354,11 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
     // Corbusier labels hang from leader lines; Rohan labels open with an illuminated capital.
     if(theme.bespoke?.leaders&&!d.straight&&length(delta)>16)labels+=leader(s,delta,theme)
     const name=theme.bespoke?.initials&&s.name?`<tspan font-size="1.45em" fill="${theme.bespoke.accent||theme.ink}">${esc(s.name.slice(0,1))}</tspan>${esc(s.name.slice(1))}`:esc(s.name)
-    const place=`transform="${at(plus(s,delta))}${h?' rotate(-42)':''}"`
-    labels+=`<text class="label" ${data('label',s.id)} ${place} dy=".34em" text-anchor="${anchor}" fill="${multi&&theme.bespoke?.accent||theme.ink}" ${typeface(s,theme,multi?15:14,multi?780:theme.weight)} stroke="${theme.paper}" stroke-opacity=".86" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${name}</text>`
+    // A scrawled style tilts each name a little and lets it ride off the baseline, seeded by the stop.
+    const seed=theme.bespoke?.scrawl?seedOf(s.id):0
+    const tilt=seed?` rotate(${((seed%97)/97*3-1.5).toFixed(2)})`:''
+    const place=`transform="${at(plus(s,delta))}${h?' rotate(-42)':''}${tilt}"`
+    labels+=`<text class="label" ${data('label',s.id)} ${place} dy="${seed?(.34+((seed%53)/53-.5)*.12).toFixed(3):'.34'}em" text-anchor="${anchor}" fill="${multi&&theme.bespoke?.accent||theme.ink}" ${typeface(s,theme,multi?15:14,multi?780:theme.weight)} stroke="${theme.paper}" stroke-opacity=".86" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${name}</text>`
     if(!d.single&&p.codes&&d.passes.has(s.id)&&!hidden('badges',s)&&!hidden('badges',plus(s,delta)))service+=serviceCodes(s,d,served,plus(s,delta),anchor)
   }
   const key=!d.single&&p.legend?.on?legend(p,d,theme,linked.size>0,v):''

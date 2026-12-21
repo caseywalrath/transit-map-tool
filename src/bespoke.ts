@@ -13,14 +13,17 @@ function smooth(t:number,seed:number){
   const i=Math.floor(t),f=t-i,u=f*f*(3-2*f)
   return (hash(i+seed*57.3)*(1-u)+hash(i+1+seed*57.3)*u)*2-1
 }
+// A stable number from an id, to seed hand-drawn marks so they look the same on every redraw.
+export function seedOf(id:string){let n=7;for(const c of id)n=(n*31+c.charCodeAt(0))%9973;return n}
 
 // A polyline through the same corners rounded() draws, so later passes keep the bend radius.
-export function roundPoints(points:XY[],radius:number){
+// radius may vary by corner index.
+export function roundPoints(points:XY[],radius:number|((i:number)=>number)){
   if(points.length<3)return points
   const out:XY[]=[points[0]]
   for(let i=1;i<points.length-1;i++){
     const q=points[i],a=minus(points[i-1],q),b=minus(points[i+1],q)
-    const r=Math.min(radius,length(a)/2,length(b)/2)
+    const r=Math.min(typeof radius==='number'?radius:radius(i),length(a)/2,length(b)/2)
     if(r<.5){out.push(q);continue}
     const from=plus(q,scale(unit(a),r)),to=plus(q,scale(unit(b),r))
     for(let k=0;k<=6;k++){
@@ -49,6 +52,90 @@ export function wobble(points:XY[],amp:number,seed:number,step=8){
     }
   }
   return out
+}
+// A line drawn by hand: corners turned with uneven radii (but exact at stations, so their marks stay
+// on the line), and a sway of two frequencies that settles near stations, as a hand slows to hit a mark.
+export function handLine(points:XY[],radius:number,amp:number,seed:number,stops:XY[]=[]){
+  const atStop=(q:XY)=>stops.some(s=>length(minus(s,q))<1)
+  const corner=(i:number)=>{
+    if(atStop(points[i]))return radius
+    const h=hash(seed*13.1+i*7.7)
+    return radius*(h<.18?.3:.6+h*.65)
+  }
+  const q=roundPoints(points,corner),marks=stops.length?stops:[points[0],points.at(-1)!]
+  if(q.length<2)return q
+  const out:XY[]=[q[0]]
+  let dist=0
+  for(let i=1;i<q.length;i++){
+    const a=q[i-1],b=q[i],span=length(minus(b,a))
+    if(span<.01)continue
+    const dir=unit(minus(b,a)),n=pt(-dir.y,dir.x),pieces=Math.max(1,Math.round(span/6))
+    for(let k=1;k<=pieces;k++){
+      const v=plus(a,scale(minus(b,a),k/pieces))
+      dist+=span/pieces
+      if(i===q.length-1&&k===pieces){out.push(v);break}
+      const near=Math.min(...marks.map(m=>length(minus(m,v))))
+      const settle=Math.min(1,near/22)
+      out.push(plus(v,scale(n,amp*settle*(smooth(dist/26,seed)+.3*smooth(dist/7,seed+3)))))
+    }
+  }
+  return out
+}
+// A filled stroke that presses harder through the middle and lifts at the ends, with a slight
+// unevenness of pressure along the way.
+export function penStroke(q:XY[],width:number,seed:number){
+  if(q.length<2)return ''
+  const at:number[]=[0]
+  for(let i=1;i<q.length;i++)at.push(at[i-1]+length(minus(q[i],q[i-1])))
+  const total=at.at(-1)!,ease=Math.max(1,Math.min(total/3,width*2.4))
+  const half=(s:number)=>{
+    const e=Math.min(1,Math.min(s,total-s)/ease),u=e*e*(3-2*e)
+    return width/2*(.62+.38*u)*(1+.09*smooth(s/18,seed+5))
+  }
+  const left:XY[]=[],right:XY[]=[]
+  q.forEach((v,i)=>{
+    const a=q[Math.max(0,i-1)],b=q[Math.min(q.length-1,i+1)],d=length(minus(b,a))>.01?unit(minus(b,a)):pt(1,0)
+    const n=pt(-d.y,d.x),h=half(at[i])
+    left.push(plus(v,scale(n,h)));right.push(plus(v,scale(n,-h)))
+  })
+  const h0=fixed(half(0)),h1=fixed(half(total))
+  return 'M'+left.map(coord).join('L')+`A${h1} ${h1} 0 0 0 `+coord(right.at(-1)!)+'L'+right.reverse().map(coord).join('L')+`A${h0} ${h0} 0 0 0 `+coord(left[0])+'Z'
+}
+// A closed outline gone round by hand: it starts somewhere seeded, drifts in and out, and carries on
+// a little past where it began instead of closing neatly.
+export function scribble(outline:XY[],seed:number,amp:number){
+  const n=outline.length,c=scale(outline.reduce((a,v)=>plus(a,v),pt(0,0)),1/n)
+  const start=Math.floor(hash(seed)*n),extra=Math.round(n*(.14+hash(seed+1)*.14))
+  const out:XY[]=[]
+  for(let k=0;k<=n+extra;k++){
+    const v=outline[(start+k)%n],r=length(minus(v,c)),dir=r>.01?unit(minus(v,c)):pt(0,0)
+    // Each pass drifts outward a little, so the overrun sits beside the start rather than on it.
+    out.push(plus(v,scale(dir,amp*smooth(k/5,seed+2)+amp*1.6*k/n-amp*.5)))
+  }
+  return polyline(out)
+}
+const circleOutline=(r:number)=>Array.from({length:28},(_,i)=>pt(Math.cos(i/28*Math.PI*2)*r,Math.sin(i/28*Math.PI*2)*r))
+// A capsule centred on 0,0, long along y.
+function capsuleOutline(w:number,h:number){
+  const r=w/2,flat=Math.max(0,h/2-r),out:XY[]=[]
+  for(let i=0;i<=12;i++){const a=Math.PI+i/12*Math.PI;out.push(pt(Math.cos(a)*r,-flat+Math.sin(a)*r))}
+  for(let k=1;k<4;k++)out.push(pt(r,-flat+2*flat*k/4))
+  for(let i=0;i<=12;i++){const a=i/12*Math.PI;out.push(pt(Math.cos(a)*r,flat+Math.sin(a)*r))}
+  for(let k=1;k<4;k++)out.push(pt(-r,flat-2*flat*k/4))
+  return out
+}
+// A doodled station: a fill that misses the outline a little and a loop drawn round it by hand.
+export function scribbleStop(t:MapTheme,seed:number,big=false){
+  const r=big?10.5:6.8,fill=fillOf(t),dx=fixed(hash(seed+4)*2.4-1.2),dy=fixed(hash(seed+5)*2.4-1.2)
+  const loop=`<path d="${scribble(circleOutline(r),seed,big?1.4:1.1)}" fill="none" stroke="${t.ink}" stroke-width="${big?2.8:2.4}" stroke-linecap="round" stroke-linejoin="round"/>`
+  return `<circle cx="${dx}" cy="${dy}" r="${fixed(r*.92)}" fill="${fill}"/>`+loop+
+    (big?`<path d="${scribble(circleOutline(r-1.2),seed+11,.8)}" fill="none" stroke="${t.ink}" stroke-opacity=".55" stroke-width="1.3" stroke-linecap="round"/>`:'')
+}
+export function scribbleCapsule(t:MapTheme,seed:number,w:number,h:number){
+  const shape=capsuleOutline(w,h)
+  return `<rect x="${-w/2+.8}" y="${-h/2+.6}" width="${w}" height="${h}" rx="${w/2}" fill="${fillOf(t)}"/>`+
+    `<path d="${scribble(shape,seed,.9)}" fill="none" stroke="${t.ink}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>`+
+    `<path d="${scribble(capsuleOutline(w-2.4,h-2.4),seed+11,.8)}" fill="none" stroke="${t.ink}" stroke-opacity=".55" stroke-width="1.3" stroke-linecap="round"/>`
 }
 // Corners cut at 45°, as circuit traces turn: each corner is bevelled back by up to radius along both legs.
 export function chamfer(points:XY[],radius:number){
@@ -123,10 +210,15 @@ export function routeInk(t:MapTheme,points:XY[],color:string,width:number,dash:s
       return path(q,mix(color,t.paper,.62),width+3.6,dashed)+path(q,color,width,`${track} ${dashed}`)+path(q,mix(color,'#ffffff',.55),Math.max(.8,width*.22),`stroke-opacity=".6" ${dashed}`)
     }
     case 'marker':{
-      const q=roundPoints(points,t.radius)
-      return path(polyline(q),'#8b8b96',width*.9,'transform="translate(2.6 3.2)" stroke-opacity=".3" stroke-dasharray="1.3 2.3" stroke-linecap="butt"')+
-        path(polyline(wobble(q,1.4,index+1)),color,width,`${track} stroke-opacity=".9" ${dashed}`)+
-        path(polyline(wobble(q,1.9,index+40)),color,width*.5,`stroke-opacity=".38" ${dashed}`)
+      // The track follows the hand-drawn line; the ink itself is a filled pen stroke that tapers
+      // where the pen lands and lifts. Dashed lines keep a plain stroke so the dashes still show.
+      const q=handLine(points,t.radius,1.5,index+1,cars.stops?.map(s=>s.at))
+      const echo=handLine(points,t.radius,1.9,index+40,cars.stops?.map(s=>s.at))
+      const shadow=path(polyline(roundPoints(points,t.radius)),'#8b8b96',width*.9,'transform="translate(2.6 3.2)" stroke-opacity=".3" stroke-dasharray="1.3 2.3" stroke-linecap="butt"')
+      if(dashed)return shadow+path(polyline(q),color,width,`${track} stroke-opacity=".9" ${dashed}`)+path(polyline(echo),color,width*.5,`stroke-opacity=".38" ${dashed}`)
+      return shadow+path(polyline(q),color,width,`${track} stroke-opacity="0"`)+
+        `<path d="${penStroke(q,width,index+1)}" fill="${color}" fill-opacity=".9" stroke="none"/>`+
+        path(polyline(echo),color,width*.45,'stroke-opacity=".38"')
     }
   }
 }
@@ -216,9 +308,10 @@ function carTrack(t:MapTheme,points:XY[],color:string,width:number,ctx:CarContex
 
 // Station marks. Single-route stops draw at radius about 7, interchanges about 11.
 const hexPoints=(r:number)=>[0,1,2,3,4,5].map(k=>coord(pt(r*Math.cos(Math.PI/3*k+Math.PI/6),r*Math.sin(Math.PI/3*k+Math.PI/6)))).join(' ')
-export function shapedStop(t:MapTheme,color:string):string|undefined{
+export function shapedStop(t:MapTheme,color:string,seed=0):string|undefined{
   const fill=fillOf(t)
   switch(t.stop){
+    case 'scribble':return scribbleStop(t,seed)
     case 'hex':return `<polygon points="${hexPoints(7.6)}" fill="${fill}" stroke="${color}" stroke-width="2.6"/>`
     case 'cross':return `<circle r="4.8" fill="${t.paper}" stroke="${t.ink}" stroke-width="1.8"/><path d="M-10 0H-4.8M4.8 0H10M0 -10V-4.8M0 4.8V10" stroke="${t.ink}" stroke-width="1.5"/>`
     case 'diamond':return `<rect x="-5.4" y="-5.4" width="10.8" height="10.8" transform="rotate(45)" fill="${t.paper}" stroke="${t.bespoke?.gold||t.ink}" stroke-width="2.4"/>`
@@ -235,9 +328,10 @@ export function shapedStop(t:MapTheme,color:string):string|undefined{
     case 'pumpkin':return `<ellipse rx="8.2" ry="6.8" fill="#ff7518" stroke="#3a1600" stroke-width="1.6"/><path d="M-3 -6.3Q-5 0 -3 6.5M3 -6.3Q5 0 3 6.5" stroke="#b9470a" stroke-width="1.2" fill="none"/><path d="M0 -6.6Q.6 -9.6 2.8 -10.4" stroke="#5c8a1e" stroke-width="2.1" fill="none" stroke-linecap="round"/>`
   }
 }
-export function shapedInterchange(t:MapTheme):string|undefined{
+export function shapedInterchange(t:MapTheme,seed=0):string|undefined{
   const fill=fillOf(t),ink=t.ink
   switch(t.stop){
+    case 'scribble':return scribbleStop(t,seed,true)
     case 'hex':return `<polygon points="${hexPoints(11.8)}" fill="${fill}" stroke="${ink}" stroke-width="3"/>`
     case 'diamond':return `<rect x="-8.5" y="-8.5" width="17" height="17" transform="rotate(45)" fill="${t.paper}" stroke="${t.bespoke?.gold||ink}" stroke-width="3"/>`
     case 'block':return `<rect x="-10" y="-10" width="20" height="20" fill="${fill}" stroke="${ink}" stroke-width="3.4" shape-rendering="crispEdges"/>`
