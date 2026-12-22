@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- In a horizontal or vertical Route view, a connecting route's arrow can turn straight back to run beside the line, and does so by itself when the route runs back along the line on the map. A saved arrow turn can now be −4 (180°) as well as −3 to 3; older projects open unchanged, but earlier versions reject a project that uses it.
 - An arrow at a route's end can run on any distance past its last stop: drag the plus handle beyond the arrow on the network map, and back onto the stop to return it to its usual length. The saved project shape is unchanged.
 - Bring to front and Send to back in a route's menu choose which line is drawn on top where routes cross, without reordering the route list. Saved as an optional `layer` on each route; older projects open unchanged.
 - Route view badges can be dragged to a new place, and hidden from their menu (Hide badge), with Delete, or from the new Route badge switch in the Route section, which also brings them back. Reset position in the menu returns a badge to its usual place. Saved as an optional `badges` map in each route's `routeViews` setup; older projects open unchanged.

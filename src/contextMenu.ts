@@ -245,8 +245,8 @@ export function contextMenu(p:Project,d:Drawing,t:MenuTarget|undefined,c:MenuCon
     if(s){
       // A stop's stretch, or an arrow, turns and grows from here; the arrow keys do the same.
       // A bend's turns shift the line beyond it; Remove bend takes the place of Straighten here.
-      const shape=[entry('ctx-shape','turn-left','Turn left',{hint:'←',data:'data-way="left"',disabled:s.turn<=s.min}),
-        entry('ctx-shape','turn-right','Turn right',{hint:'→',data:'data-way="right"',disabled:s.turn>=s.max}),
+      const shape=[entry('ctx-shape','turn-left','Turn left',{hint:'←',data:'data-way="left"',disabled:s.kind!=='arrow'&&s.turn<=s.min}),
+        entry('ctx-shape','turn-right','Turn right',{hint:'→',data:'data-way="right"',disabled:s.kind!=='arrow'&&s.turn>=s.max}),
         entry('ctx-shape','add','Longer',{hint:'↑',data:'data-way="longer"',disabled:s.len>=8}),
         entry('ctx-shape','minus','Shorter',{hint:'↓',data:'data-way="shorter"',disabled:s.len<=1}),
         s.kind==='bend'?entry('ctx-remove-dbend','trash','Remove bend',{hint:del()}):entry('ctx-straighten-here','straighten','Straighten here')]

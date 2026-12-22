@@ -235,3 +235,32 @@ test('the undo pill names branch changes',()=>{
   r.branches!.push({id:'y',from:ids.b,stops:[ids.f]})
   assert.equal(describeChange(again,p)?.label,'Added branch To F')
 })
+test('an arrow back along its line runs beside it, by itself and when dragged there',()=>{
+  const {p}=forked(),r=p.routes[0],k=newRoute(1)
+  delete r.branches
+  const out=stopAt(pt(96,200),'Out');p.stops.push(out)
+  // From D the other route follows Main back toward C, then leaves it at a bend.
+  const bend=stopAt(pt(228,4),'Bend');bend.bend=true;p.stops.push(bend)
+  k.stops=[r.stops.at(-1)!,bend.id,out.id];p.routes.push(k)
+  updateRouteView(p,routeView(p,r.id,'horizontal'),{arrows:[k.id]})
+  const see=()=>{const v=routeView(p,r.id,'horizontal'),d=layout(p,v);return {v,d,a:d.plan!.arrows[0]}}
+  let {v,d,a}=see()
+  assert.equal(a.dir,(a.base+4)%8)
+  const line=d.tracks.get(a.key)!,main=d.tracks.get(r.id)!
+  assert.ok(line.every(q=>Math.abs(q.y-line[0].y)<.1),'level')
+  assert.ok(Math.abs(line[0].y-main.at(-1)!.y)>4,'in a lane of its own')
+  // Dragged off and back: straight back is allowed, valid when saved, and turns pass through it.
+  const target=()=>{const s=see();return {...s,s:shapeTarget(s.d,s.v,{kind:'arrow',id:s.a.key})!}}
+  let t=target()
+  assert.deepEqual(shapeAt(t.d,t.v,t.s,pt(t.s.pivot.x-3*t.d.plan!.unit,t.s.pivot.y)),{turn:-4,len:3})
+  setShape(p,t.v,t.s,{turn:3,len:2});t=target()
+  assert.deepEqual(nudge(t.v,t.s,'right'),{turn:-4,len:2})
+  setShape(p,t.v,t.s,{turn:-4,len:2});t=target()
+  assert.ok(isProject(JSON.parse(JSON.stringify(p))))
+  assert.equal(nudge(t.v,t.s,'left').turn,3)
+  assert.equal(nudge(t.v,t.s,'right').turn,-3)
+  // A route that only heads roughly that way keeps to a free direction.
+  updateRouteView(p,t.v,{arrowShapes:undefined})
+  bend.x=200;bend.y=60
+  assert.notEqual(see().a.dir,(a.base+4)%8)
+})

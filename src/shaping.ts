@@ -12,7 +12,8 @@ export type ShapeTarget={kind:'stop'|'arrow'|'bend',key:string,stop:string,piece
   pivot:XY,base:number,turn:number,len:number,saved:boolean,min:number,max:number}
 const mod8=(n:number)=>((n%8)+8)%8
 // Turns run −4..3 from the base. A stretch may turn up to 90° either way; one that turns off a line
-// that carries on, and an arrow, up to 135°, so only straight back along the line is out of reach.
+// that carries on, up to 135°, so only straight back along the line is out of reach. An arrow turns all
+// the way round: straight back (−4), it runs beside the line.
 // A piece after a bend turns up to 90°.
 const relative=(dir:number,base:number)=>mod8(dir-base+4)-4
 
@@ -56,7 +57,7 @@ export function shapeTarget(d:Drawing,v:Settings,t:{kind:string,id:string}|undef
     const a=plan.arrows.find(k=>k.key===t.id),pivot=a&&mapPos(plan,v,a.at)
     if(!a||!pivot)return
     const turn=relative(a.dir,a.base)
-    return {kind:'arrow',key:a.key,stop:a.at,piece:0,pieces:[{turn,len:a.len}],pivot,base:a.base,turn,len:a.len,saved:a.saved,min:-3,max:3}
+    return {kind:'arrow',key:a.key,stop:a.at,piece:0,pieces:[{turn,len:a.len}],pivot,base:a.base,turn,len:a.len,saved:a.saved,min:-4,max:3}
   }
 }
 // The turn and length for a pointer at q: the angle from the pivot snaps to 45°, the distance
@@ -73,7 +74,9 @@ export function shapeAt(d:Drawing,v:Settings,s:ShapeTarget,q:XY):Turn|undefined{
 // Turn left or right, or grow or shrink, one step. Left and right are as seen on the map.
 export function nudge(v:Settings,s:ShapeTarget,change:'left'|'right'|'longer'|'shorter'):Turn{
   const way=(change==='right'?1:change==='left'?-1:0)*(v.flipped?-1:1)
-  return {turn:clamp(s.turn+way,s.min,s.max),len:clamp(s.len+(change==='longer'?1:change==='shorter'?-1:0),1,8)}
+  // An arrow goes on round past straight back.
+  const turn=s.kind==='arrow'?relative(s.turn+way,0):clamp(s.turn+way,s.min,s.max)
+  return {turn,len:clamp(s.len+(change==='longer'?1:change==='shorter'?-1:0),1,8)}
 }
 // Writes a stretch's pieces back as its saved turn.
 function savePieces(p:Project,v:Settings,n:string,list:Piece[]){
@@ -162,8 +165,9 @@ export function usualLengths(v:Settings,d:Drawing){
     shape[n]=entry
   }
   for(const [k,t] of Object.entries(v.arrowShapes||{})){
-    if(t.len!==2)changed=true
-    arrowShapes[k]={turn:t.turn,len:2}
+    const len=plan.arrows.find(a=>a.key===k)?.natural??2
+    if(t.len!==len)changed=true
+    arrowShapes[k]={turn:t.turn,len}
   }
   return changed?{shape:v.shape&&shape,arrowShapes:v.arrowShapes&&arrowShapes}:undefined
 }

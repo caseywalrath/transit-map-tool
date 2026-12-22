@@ -412,5 +412,5 @@ function validViews(p:Project,ids:Set<string>){
   return !!p.routeViews&&typeof p.routeViews==='object'&&!Array.isArray(p.routeViews)&&Object.entries(p.routeViews).every(([id,s])=>
     routes.has(id)&&!!s&&typeof s==='object'&&list(s.routes,routes)&&!s.routes?.includes(id)&&list(s.arrows,routes)&&list(s.hiddenStops,ids)&&
     (s.layout===undefined||layouts.includes(s.layout))&&(s.flipped===undefined||typeof s.flipped==='boolean')&&(s.connections===undefined||typeof s.connections==='boolean')&&
-    validTurns(s.shape,-3,3,true)&&validTurns(s.arrowShapes,-3,3)&&validBadges(s.badges,routes))
+    validTurns(s.shape,-3,3,true)&&validTurns(s.arrowShapes,-4,3)&&validBadges(s.badges,routes))
 }

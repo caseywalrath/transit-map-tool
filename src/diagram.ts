@@ -24,7 +24,7 @@ export type Stretch={parent:string,base:number,dir:number,turn:number,len:number
 // A diagram bend's node id: its stretch's stop and its place among the stretch's bends, from 1.
 export const bendNode=(n:string,k:number)=>n+'~'+k
 export function parseBend(id:string){const i=id.lastIndexOf('~');return i<0?undefined:{stop:id.slice(0,i),k:Number(id.slice(i+1))}}
-export type ArrowPlan={key:string,route:Route,at:string,toward:string,dir:number,base:number,len:number,tip:string,saved:boolean}
+export type ArrowPlan={key:string,route:Route,at:string,toward:string,dir:number,base:number,len:number,natural:number,tip:string,saved:boolean}
 export type Plan={
   pos:Map<string,XY>,legStops:Map<string,string[]>,extra:Map<string,Stop>,labels:Map<string,LabelSpot>,
   connecting:DrawnLeg[],arrows:ArrowPlan[],spine:string[],anchor:string,stretches:Map<string,Stretch>,
@@ -292,6 +292,23 @@ function connectingArrows(p:Project,v:Settings,routes:Route[],all:Map<string,Sto
     while(out.at(-1)!==a)out.push(prev.get(out.at(-1)!)!)
     return out.reverse()
   }
+  // Whether a connecting route leaves a stop back along the diagram's own line there, as on the map:
+  // the two set off the same way and stay within a grid step until the nearer one's next point.
+  const runsBack=(k:Route,sid:string,other:string,node:string)=>{
+    const up=parent.get(node)?.split('-visit-')[0]
+    if(!up)return false
+    const at=real(sid)
+    // The point after sid on the way to a stop, for every line of a route that joins the two.
+    const toward=(r:Route,to:string)=>journeys(r,v.serviceDay).flatMap(j=>{
+      const a=j.stops.indexOf(sid),b=j.stops.indexOf(to)
+      return a<0||b<0?[]:[real(j.stops[a+Math.sign(b-a)])]
+    })
+    return toward(k,other).some(a=>routes.some(r=>toward(r,up).some(b=>{
+      const [near,far]=length(minus(a,at))<length(minus(b,at))?[a,b]:[b,a]
+      const u=minus(near,at),w=minus(far,at),l=length(w)
+      return length(u)>p.grid&&u.x*w.x+u.y*w.y>0&&Math.abs(u.x*w.y-u.y*w.x)/l<=p.grid
+    })))
+  }
   for(const id of v.arrows){
     const k=p.routes.find(r=>r.id===id)
     if(!k||inSet.has(id)||!k.visible||!runsOn(k,v.serviceDay))continue
@@ -320,6 +337,8 @@ function connectingArrows(p:Project,v:Settings,routes:Route[],all:Map<string,Sto
           const base=lineDir(node)
           let dir:number
           if(saved)dir=mod8(base+saved.turn)
+          // A route that runs back along the line on the map runs beside it here.
+          else if(runsBack(k,sid,other,node))dir=mod8(base+4)
           else{
             // Turn the real direction by the angle between the line's real heading and its diagram direction.
             const rot=angle(DIRS[base])-angle(realHeading(node))
@@ -336,8 +355,11 @@ function connectingArrows(p:Project,v:Settings,routes:Route[],all:Map<string,Sto
             }
           }
           take(node,dir)
+          // Usually two steps. Beside the line, on past the line's corner, or short of the stop before.
+          const into=dir===mod8(base+4)?stretches.get(node):undefined,last=into?.pieces.at(-1)!.len||0
+          const natural=!into?2:into.pieces.length>1?Math.min(8,last+2):Math.max(1,Math.min(2,last-1))
           const tip='arrow:'+key
-          arrows.push({key,route:k,at:node,toward:other,dir,base,len:saved?.len??2,tip,saved:!!saved})
+          arrows.push({key,route:k,at:node,toward:other,dir,base,len:saved?.len??natural,natural,tip,saved:!!saved})
           extra.set(tip,{...all.get(sid)!,id:tip,bend:true})
         }
       })
