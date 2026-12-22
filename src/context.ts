@@ -4,10 +4,10 @@ import {canEdit,minimum} from './features.ts'
 import {pt,mean,clamp,toggleCap,setBadgeSpot,restack,type XY} from './model.ts'
 import {contextMenu,resolve,type Draft,type MenuTarget} from './contextMenu.ts'
 import {svg,menu,toast,mac} from './dom.ts'
-import {place,flyTo,zoomBy} from './camera.ts'
+import {place} from './camera.ts'
 import {checkpoint,changed,historyChange} from './projects.ts'
 import {asSheet,hideTip} from './menus.ts'
-import {gridPoint,use,placeStop,insertBend,addStopOnRoute,segmentAt,touchInput} from './drawing.ts'
+import {gridPoint,use,placeStop,insertBend,addStopOnRoute,segmentAt,lanesAt,touchInput} from './drawing.ts'
 import {startPicking} from './multiSelect.ts'
 import {editBranch,detachNote,addVertex,addZoneVertex,closeEditor,editNote,editable,owner,dropVertex,refresh,runStraighten,toggleSwap,reorder} from './editors.ts'
 import {legendHome} from './panels.ts'
@@ -69,8 +69,12 @@ export function openContext(t:Target|undefined,x:number,y:number,keyboard=false)
   const shape=shaping&&{kind:shaping.kind,name:shapeName(p,shaping),turn:shaping.turn,len:shaping.len,min:shaping.min,max:shaping.max,saved:shaping.saved}
   const seg=o?.type==='route'&&t?.kind==='route'?segmentAt(place({clientX:x,clientY:y}),o.obj.id):undefined
   const branch=seg?.branch&&{id:seg.branch.id}
+  // A route's menu acts on the end nearer the pointer, and swaps lanes only with the routes beside it there.
+  const at=place({clientX:x,clientY:y})
+  const end=o?.type==='route'?nearerEnd(o.obj.stops,at):undefined
+  const lanes=o?.type==='route'&&t?.kind==='route'&&!keyboard?lanesAt(at,o.obj.id):undefined
   const history={undo:undo.length?describeChange(undo.at(-1)!,p)?.label??'last change':undefined,redo:redo.length?describeChange(p,redo.at(-1)!)?.label??'last change':undefined,mod:mac?'⌘':'Ctrl '}
-  const body=contextMenu(p,d,t,{single:single(),tool,draft,others,touch:touchInput,shape,branch,history,addBend:lineSpot?canBend(d,lineSpot):undefined,badge:badgeMenu||undefined})
+  const body=contextMenu(p,d,t,{single:single(),tool,draft,others,touch:touchInput,shape,branch,history,addBend:lineSpot?canBend(d,lineSpot):undefined,badge:badgeMenu||undefined,end,lanes})
   menu.className='ctx';menu.setAttribute('role','menu');menu.setAttribute('aria-label',o?'Item actions':'Map actions')
   menu.tabIndex=-1;menu.innerHTML=body
   setCtx({t,q:place({clientX:x,clientY:y}),x,y})
@@ -83,6 +87,11 @@ export function openContext(t:Target|undefined,x:number,y:number,keyboard=false)
   const first=menu.querySelector<HTMLButtonElement>('button:enabled')
   if(keyboard&&first)first.focus({preventScroll:true})
   else menu.focus({preventScroll:true})
+}
+function nearerEnd(ids:string[],q:XY):'start'|'end'{
+  const a=stop(ids[0]),b=stop(ids.at(-1)!)
+  if(!a||!b)return 'end'
+  return Math.hypot(a.x-q.x,a.y-q.y)<Math.hypot(b.x-q.x,b.y-q.y)?'start':'end'
 }
 function screenPoint(q:XY){
   const r=svg.getBoundingClientRect()
@@ -154,9 +163,6 @@ export function contextAction(act:string,el:HTMLElement,keyboard:boolean){
       if(editable('labels'))editNote(gridPoint(c.q),undefined,act==='ctx-landmark')
       break
     case 'ctx-select-more':startPicking();break
-    case 'ctx-center':flyTo(c.q,camera.scale,300);break
-    case 'ctx-zoom-in':zoomBy(1.5,c.q);break
-    case 'ctx-zoom-out':zoomBy(1/1.5,c.q);break
     case 'ctx-add-stop':addStopOnRoute(c.q,id);break
     case 'ctx-undo':case 'ctx-redo':historyChange(act==='ctx-undo');break
     case 'ctx-branch':{const b=r?.branches?.find(k=>k.id===el.dataset.branch);if(r&&b)editBranch(r,b);break}
@@ -189,9 +195,6 @@ export function contextAction(act:string,el:HTMLElement,keyboard:boolean){
     case 'ctx-stack':if(r){checkpoint();restack(p,r,el.dataset.to==='back'?'back':'front');refresh(id);changed()}break
     case 'ctx-swap':if(r&&el.dataset.with)toggleSwap(r.id,el.dataset.with);break
     case 'ctx-legend-reset':if(p.legend){checkpoint();Object.assign(p.legend,legendHome());changed()}break
-    case 'ctx-badges':
-      if(r){checkpoint();const show=r.hideCode||!p.codes;r.hideCode=!show;if(show)p.codes=true;refresh(id);changed()}
-      break
     case 'ctx-stop-label':
       if(s){checkpoint();s.hidden=!s.hidden;if(!s.hidden)p.labels=true;refresh(id);changed()}
       break
@@ -213,7 +216,6 @@ export function contextAction(act:string,el:HTMLElement,keyboard:boolean){
     case 'ctx-zone-add':if(z){checkpoint();addZoneVertex({kind:'zoneMid',id,i},c.q);changed()}break
     case 'ctx-add-vertex':if(f){checkpoint();addVertex({kind:'midpoint',id,i},c.q);changed()}break
     case 'ctx-drop-vertex':if(f){setCorner(i);dropVertex(f)}break
-    case 'ctx-export':if(f){checkpoint();f.exported=!f.exported;refresh(id);changed()}break
     case 'ctx-feature-lock':case 'ctx-feature-hide':{
       if(!f)break
       const lock=act==='ctx-feature-lock'

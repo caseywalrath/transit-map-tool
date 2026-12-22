@@ -62,10 +62,12 @@ test('Bring to front and Send to back change which crossing route is drawn on to
     await page.mouse.click(q.x,q.y,{button:'right'})
     return page.locator('#menu .item',{hasText:label})
   }
-  await expect(await menu(.4,.5,'Send to back')).toBeDisabled()
+  // A move that would change nothing is left out of the menu.
+  await expect(await menu(.4,.5,'Send to back')).toHaveCount(0)
   await (await menu(.4,.5,'Bring to front')).click()
   await expect.poll(order).toEqual([second,first])
-  await expect(await menu(.4,.5,'Bring to front')).toBeDisabled()
+  await expect(await menu(.4,.5,'Bring to front')).toHaveCount(0)
+  await expect(page.locator('#menu .item',{hasText:'Send to back'})).toBeEnabled()
   await page.keyboard.press('Escape')
   await (await menu(.54,.62,'Bring to front')).click()
   await expect.poll(order).toEqual([first,second])

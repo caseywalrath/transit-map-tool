@@ -49,6 +49,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- Right-click menus are shorter. The map's menu no longer repeats Center, Zoom in, Zoom out, Fit map, Show grid, Snap to grid or Layers, which have their own controls; Route view menus drop the camera items too. A route's menu offers Extend and the arrow for the end nearer the pointer, named by its end stop, lists Swap lanes only for the routes beside it there, and leaves out Show route badges (in Route settings) and Open in route view (on the route bar). Include in exports moves to a basemap feature's settings, and Duplicate label to the bar's More menu for stops and to the zone's name for zones. Entries that could not act at that spot, such as Send to back for a route already at the back or Remove corner on a three-cornered zone, are left out instead of greyed.
+
 - Shared track looks more even. Lines are thinned to no less than 75% of their width, so a busy corridor widens instead. A line no longer tapers along a straight stretch or into a bend: each straight leg keeps one width, and the change goes under the station mark where the line joins or leaves other lines, along the short diagonal where it moves into its lane, or around the curve of a corner. The saved project shape is unchanged.
 - On the network map, corners of different routes that nearly meet are drawn as one point, so the routes share track instead of running slightly apart. Saved bend positions are unchanged.
 - Lines sharing track keep one width through the whole shared stretch instead of thinning and widening at each merge, so merges no longer show notches or gaps between lanes.

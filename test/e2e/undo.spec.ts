@@ -26,5 +26,8 @@ test('a map edit shows the undo pill, and the map menu leads with Undo and Redo'
   await expect(pill).toContainText('Undid · Moved Maple St')
   await page.mouse.click(canvas.x+90,canvas.y+60,{button:'right'})
   await expect(page.locator('#menu .item',{hasText:'Redo moved Maple St'})).toBeVisible()
+  // Camera and grid controls live in their own panels, not the map menu.
+  await expect(page.locator('#menu .item',{hasText:/Zoom|Center|Fit map|grid|Layers/})).toHaveCount(0)
+  await expect(page.locator('#menu .item',{hasText:'Add Stop'})).toBeVisible()
   expect(errors).toEqual([])
 })

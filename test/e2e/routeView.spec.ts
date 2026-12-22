@@ -57,8 +57,13 @@ test.describe('desktop',()=>{
     await openApp(page);await settled(page)
     const [a,b]=[await stopAt(page,'Museum'),await stopAt(page,'Central')]
     await page.mouse.click(a.x+(b.x-a.x)*.25,a.y+(b.y-a.y)*.25,{button:'right'})
-    await page.locator('#menu .item',{hasText:'Arrow at end'}).click()
-    await expect.poll(async()=>(await routeNamed(page,'Crosstown'))?.ends?.end).toBe('arrow')
+    // The menu offers the arrow for the end nearer the pointer, named by its end stop.
+    const cap=page.locator('#menu [data-act="ctx-cap"]')
+    await expect(cap).toHaveCount(1)
+    await expect(cap).toContainText(/^Arrow at /)
+    const end=await cap.getAttribute('data-end') as 'start'|'end'
+    await cap.click()
+    await expect.poll(async()=>(await routeNamed(page,'Crosstown'))?.ends?.[end]).toBe('arrow')
     await expect(page.locator('#canvas .arrowCap, #canvas [class*="arrow"]').first()).toBeAttached()
     expect(errors).toEqual([])
   })

@@ -21,7 +21,9 @@ export type MenuContext={single:boolean,tool:Tool,draft?:Draft,others:MenuTarget
   // On a route's badge in Route view: whether it has been moved from its usual place.
   badge?:{id:string,moved:boolean},
   // The branch under the pointer, on a route's line.
-  branch?:{id:string}}
+  branch?:{id:string},
+  // On a route: the end nearer the pointer, and the routes sharing the stretch under it.
+  end?:'start'|'end',lanes?:string[]}
 
 const kinds:Record<string,Resolved['type']>={route:'route',badge:'route',extend:'route',stop:'stop',label:'stop',zone:'zone',vertex:'zone',zoneMid:'zone',zoneLabel:'zone',
   note:'note',feature:'feature',corner:'feature',midpoint:'feature',geoLabel:'feature'}
@@ -64,10 +66,6 @@ function markOf(p:Project,o:Resolved){
 }
 const nameOf=(o:Resolved)=>o.type==='note'?o.obj.text:o.type==='stop'&&o.obj.bend?'Route bend':o.obj.name
 
-function viewItems(){
-  return [entry('ctx-center','locate','Center'),entry('ctx-zoom-in','zoom-in','Zoom in',{hint:'+'}),
-    entry('ctx-zoom-out','zoom-out','Zoom out',{hint:'−'}),entry('fit','fit','Fit map',{hint:'0'})]
-}
 // Undo and Redo where the pointer already is, each naming its change.
 function historyItems(c:MenuContext){
   const h=c.history,key=h?.mod
@@ -82,10 +80,7 @@ function mapMenu(p:Project,c:MenuContext){
     c.touch&&c.tool==='pointer'?[entry('ctx-select-more','select','Select items')]:[],
     [entry('ctx-route','line','Draw Route',{disabled:!transit}),entry('ctx-zone','zone','Draw Zone',{disabled:!zones}),
       entry('ctx-stop','stop','Add Stop',{disabled:!transit}),
-      entry('ctx-label','text','Add Label',{disabled:!labels}),entry('ctx-landmark','landmark','Add Landmark',{disabled:!labels})],
-    viewItems(),
-    [entry('dots','grid','Show grid',{checked:p.dots}),entry('snap','magnet','Snap to grid',{checked:p.snap})],
-    [entry('basemap','layers','Layers')])
+      entry('ctx-label','text','Add Label',{disabled:!labels}),entry('ctx-landmark','landmark','Add Landmark',{disabled:!labels})])
 }
 // Routes that share a corridor with r somewhere on the map.
 export function lanePartners(p:Project,d:Drawing,r:Route){
@@ -93,27 +88,32 @@ export function lanePartners(p:Project,d:Drawing,r:Route){
   for(const band of d.bands.values())if(band.ids.includes(r.id))for(const id of band.ids)if(id!==r.id)ids.add(id)
   return p.routes.filter(k=>ids.has(k.id))
 }
-function routeMenu(p:Project,d:Drawing,r:Route,t:MenuTarget,top:string[],branch?:MenuContext['branch']){
-  const n=r.stops.length,onLine=t.kind==='route'
-  const partners=lanePartners(p,d,r).slice(0,6),stack=drawOrder(p.routes.filter(k=>k.visible||k===r))
+function routeMenu(p:Project,d:Drawing,r:Route,t:MenuTarget,top:string[],c:MenuContext){
+  const n=r.stops.length,onLine=t.kind==='route',branch=c.branch
+  // Swap lanes names only the routes beside this one where the menu opened, when that is known.
+  const here=c.lanes&&new Set(c.lanes)
+  const partners=lanePartners(p,d,r).filter(k=>!here||here.has(k.id)).slice(0,4)
+  const stack=drawOrder(p.routes.filter(k=>k.visible||k===r))
   return title(routeBadge(p,r),r.name,`${r.mode} · ${plural(servedStops(p,r),'stop')}${r.branches?.length?' · '+r.branches.length+(r.branches.length===1?' branch':' branches'):''}`)+sections(top,
     onLine&&branch?[entry('ctx-branch','settings','Branch settings',{data:`data-branch="${branch.id}"`})]:[],
     onLine?[entry('ctx-add-stop','stop','Add stop'),entry('ctx-add-bend','bend','Add bend'),entry('ctx-add-label','text','Add label here')]:[],
-    [entry('ctx-badges','eye','Show route badges',{checked:!r.hideCode&&p.codes})],
-    [entry('prepend','backward','Extend start',{disabled:!n||!!r.loop}),entry('extend','forward',n?'Extend end':'Draw route',{disabled:!!r.loop})],
-    r.loop||n<2?[]:endItems(r),
-    [entry('ctx-straighten','straighten','Straighten route',{disabled:n<2})],
-    [entry('ctx-stack','to-front','Bring to front',{data:'data-to="front"',disabled:stack.at(-1)===r}),
-      entry('ctx-stack','to-back','Send to back',{data:'data-to="back"',disabled:stack[0]===r})],
+    [...r.loop?[]:endItems(p,r,c.end),...n<2?[]:[entry('ctx-straighten','straighten','Straighten route')]],
+    // Only a move that changes something is offered.
+    [...stack.at(-1)===r?[]:[entry('ctx-stack','to-front','Bring to front',{data:'data-to="front"'})],
+      ...stack[0]===r?[]:[entry('ctx-stack','to-back','Send to back',{data:'data-to="back"'})]],
     partners.map(k=>entry('ctx-swap','swap','Swap lanes with '+k.name,{checked:!!p.laneSwaps?.includes(swapKey(r.id,k.id)),data:`data-with="${k.id}"`})),
-    [entry('isolate','strip','Open in route view'),entry('duplicate','copy','Duplicate',{hint:mod('D')}),
-      entry('route-eye','hide','Hide route')],
+    [entry('duplicate','copy','Duplicate',{hint:mod('D')}),entry('route-eye','hide','Hide route')],
     [entry('remove','trash','Delete route',{hint:del(),danger:true})])
 }
-// Arrow at start and Arrow at end, under an Ends heading; phone sheets list them as plain rows.
-export function endItems(r:Route){
-  return ['<div class="menu-label" role="presentation">Ends</div>',entry('ctx-cap','arrow','Arrow at start',{checked:r.ends?.start==='arrow',data:'data-end="start"'}),
-    entry('ctx-cap','arrow','Arrow at end',{checked:r.ends?.end==='arrow',data:'data-end="end"'})]
+// Extend and the arrow for the end of the route nearer the pointer, named by its end stop.
+// The other end's are a right-click near it away, and the route bar's More menu has both arrows.
+export function endItems(p:Project,r:Route,near:'start'|'end'='end'){
+  const n=r.stops.length
+  if(n<2)return [entry('extend','forward',n?'Extend route':'Draw route')]
+  const id=near==='start'?r.stops[0]:r.stops[n-1],s=p.stops.find(k=>k.id===id)
+  const name=s&&!s.bend&&s.name?s.name:near==='start'?'start':'end'
+  return [entry(near==='start'?'prepend':'extend',near==='start'?'backward':'forward','Extend from '+name),
+    entry('ctx-cap','arrow','Arrow at '+name,{checked:r.ends?.[near]==='arrow',data:`data-end="${near}"`})]
 }
 // Nearby stations a walking transfer could join, and the ones already joined.
 export function transferOptions(p:Project,s:Stop){
@@ -144,7 +144,7 @@ function stopMenu(p:Project,s:Stop,top:string[]){
       ...branchItems(p,s,routes),
       entry('ctx-route-from','line','Draw Route from here',{disabled:!canEdit(p,'transit')})],
     [entry('ctx-stop-label',s.hidden?'eye':'hide',s.hidden?'Show label':'Hide label'),
-      entry('reset-label','reset','Reset label position',{disabled:!!s.auto}),entry('copy-label','copy','Duplicate label',{hint:mod('D')})],
+      ...s.auto?[]:[entry('reset-label','reset','Reset label position')]],
     routes.length?[entry('make-bend','bend','Convert to bend')]:[],
     routes.length?transfers(p,s):[],
     [entry('remove','trash','Delete stop',{hint:del(),danger:true})])
@@ -162,16 +162,17 @@ function stopEndItems(p:Project,s:Stop,routes:Route[]){
     }
     const line=b?b.stops:r.stops
     if(!line.includes(s.id))continue
-    const {ids,limit}=trimStops(p,e),ok=ids.includes(s.id)
-    out.push(entry('end-here','cut',(e.end==='start'?'Start ':'End ')+name+' here',{data:data(e),disabled:!ok||!canEdit(p,'transit'),
-      hint:ok?'':limit==='branch'?'Branch beyond':'Too short'}))
+    // Offered only where the route can end: a branch beyond the stop, or fewer than two stations left, rule it out.
+    if(!trimStops(p,e).ids.includes(s.id))continue
+    out.push(entry('end-here','cut',(e.end==='start'?'Start ':'End ')+name+' here',{data:data(e),disabled:!canEdit(p,'transit')}))
   }
   return out
 }
 // Add branch for each route through the stop, named by route when there are several.
 export function branchItems(p:Project,s:Stop,routes:Route[]){
-  return routes.slice(0,4).map(r=>entry('add-branch','branch',routes.length>1?'Add branch to '+r.name:'Add branch',
-    {data:`data-rid="${r.id}"`,disabled:!!r.loop||!canEdit(p,'transit'),hint:r.loop?'Not on loops':''}))
+  const open=routes.filter(r=>!r.loop)
+  return open.slice(0,4).map(r=>entry('add-branch','branch',open.length>1?'Add branch to '+r.name:'Add branch',
+    {data:`data-rid="${r.id}"`,disabled:!canEdit(p,'transit')}))
 }
 function transfers(p:Project,s:Stop){
   const {linked,near}=transferOptions(p,s)
@@ -185,9 +186,10 @@ function legendMenu(){
 function zoneMenu(z:Zone,t:MenuTarget,top:string[]){
   const label=t.kind==='zoneLabel'
   return title(swatch(z.color),z.name,z.type)+sections(top,
-    t.kind==='vertex'?[entry('ctx-zone-vertex','minus','Remove corner',{data:`data-i="${t.i}"`,disabled:z.points.length<=3})]:
+    t.kind==='vertex'&&z.points.length>3?[entry('ctx-zone-vertex','minus','Remove corner',{data:`data-i="${t.i}"`})]:
       t.kind==='zoneMid'?[entry('ctx-zone-add','add','Add corner here',{data:`data-i="${t.i}"`})]:[],
-    [entry('duplicate','copy','Duplicate',{hint:label?'':mod('D')}),entry('copy-label','copy','Duplicate label',{hint:label?mod('D'):''}),
+    // On the zone's name, Duplicate label takes the shortcut; elsewhere only the zone is duplicated.
+    [entry('duplicate','copy','Duplicate',{hint:label?'':mod('D')}),...label?[entry('copy-label','copy','Duplicate label',{hint:mod('D')})]:[],
       entry('zone-eye','hide','Hide zone')],
     [entry('remove','trash','Delete zone',{hint:del(),danger:true})])
 }
@@ -201,16 +203,17 @@ function noteMenu(n:Note,top:string[]){
 }
 function featureMenu(p:Project,f:Feature,t:MenuTarget,top:string[]){
   const i=p.features.indexOf(f),last=p.features.length-1,kind=f.kind.toLowerCase()
-  const order=(to:string,ic:string,label:string,disabled:boolean)=>entry('ctx-order',ic,label,{data:`data-to="${to}"`,disabled})
+  const order=(to:string,ic:string,label:string)=>entry('ctx-order',ic,label,{data:`data-to="${to}"`})
+  const vertex=t.kind==='corner'&&f.points.length>minimum(f.kind)
   return title(mark(glyph(f.kind)),f.name,f.kind+' · '+plural(f.points.length,'point'))+sections(top,
-    [...t.kind==='corner'?[entry('ctx-drop-vertex','minus','Remove vertex',{hint:del(),data:`data-i="${t.i}"`,disabled:f.points.length<=minimum(f.kind)})]:[],
+    [...vertex?[entry('ctx-drop-vertex','minus','Remove vertex',{hint:del(),data:`data-i="${t.i}"`})]:[],
       ...t.kind==='midpoint'?[entry('ctx-add-vertex','add','Add vertex here',{data:`data-i="${t.i}"`})]:[]],
-    [order('front','to-front','Bring to front',i===0),order('forward','up','Bring forward',i===0),
-      order('backward','down','Send backward',i===last),order('back','to-back','Send to back',i===last)],
-    [...presets[f.kind].area?[]:[entry('ctx-reverse','reverse','Reverse path')],entry('duplicate','copy','Duplicate',{hint:mod('D')}),
-      entry('ctx-export','image','Include in exports',{checked:f.exported})],
+    // Only the moves that change the order are offered.
+    [...i===0?[]:[order('front','to-front','Bring to front'),order('forward','up','Bring forward')],
+      ...i===last?[]:[order('backward','down','Send backward'),order('back','to-back','Send to back')]],
+    [...presets[f.kind].area?[]:[entry('ctx-reverse','reverse','Reverse path')],entry('duplicate','copy','Duplicate',{hint:mod('D')})],
     [entry('ctx-feature-lock','locked','Lock '+kind),entry('ctx-feature-hide','hide','Hide '+kind)],
-    [entry('remove','trash','Delete '+kind,{hint:t.kind==='corner'?'':del(),danger:true})])
+    [entry('remove','trash','Delete '+kind,{hint:vertex?'':del(),danger:true})])
 }
 function draftMenu(p:Project,x:Draft){
   if(x.kind==='route'){
@@ -248,13 +251,13 @@ export function contextMenu(p:Project,d:Drawing,t:MenuTarget|undefined,c:MenuCon
         entry('ctx-shape','minus','Shorter',{hint:'↓',data:'data-way="shorter"',disabled:s.len<=1}),
         s.kind==='bend'?entry('ctx-remove-dbend','trash','Remove bend',{hint:del()}):entry('ctx-straighten-here','straighten','Straighten here')]
       const detail={stop:'Stretch before this stop',bend:'Bend',arrow:'Arrow'}[s.kind]
-      return title(mark(s.kind==='arrow'?'arrow':s.kind==='bend'?'bend':'stop'),s.name,detail)+sections(shape,viewItems())
+      return title(mark(s.kind==='arrow'?'arrow':s.kind==='bend'?'bend':'stop'),s.name,detail)+sections(shape)
     }
     const owner=c.badge&&p.routes.find(k=>k.id===c.badge!.id)
     if(owner&&c.badge)return title(routeBadge(p,owner),owner.name,'Badge in Route view')+
-      sections([entry('ctx-hide-badge','hide','Hide badge'),entry('ctx-reset-badge','reset','Reset position',{disabled:!c.badge.moved})],viewItems())
+      sections([entry('ctx-hide-badge','hide','Hide badge'),...c.badge.moved?[entry('ctx-reset-badge','reset','Reset position')]:[]])
     const bend=c.addBend===undefined?[]:[entry('ctx-add-dbend','bend','Add bend',{disabled:!c.addBend})]
-    return (r?title(routeBadge(p,r),r.name,'Route view'):'')+sections(bend,historyItems(c),viewItems(),[entry('network','branch','Back to network')])
+    return (r?title(routeBadge(p,r),r.name,'Route view'):'')+sections(bend,historyItems(c),[entry('network','branch','Back to network')])
   }
   if(t?.kind==='legend')return `<div class="ctxBody" role="none">${legendMenu()}</div>`
   const o=t&&resolve(p,t)
@@ -262,7 +265,7 @@ export function contextMenu(p:Project,d:Drawing,t:MenuTarget|undefined,c:MenuCon
   // Touch has no Shift key, so the menu starts picking several items instead.
   const top=c.touch&&c.tool==='pointer'?[entry('ctx-select-more','select','Select more')]:[]
   if(o&&t)switch(o.type){
-    case 'route':body=routeMenu(p,d,o.obj,t,top,c.branch);break
+    case 'route':body=routeMenu(p,d,o.obj,t,top,c);break
     case 'stop':body=stopMenu(p,o.obj,top);break
     case 'zone':body=zoneMenu(o.obj,t,top);break
     case 'note':body=noteMenu(o.obj,top);break
