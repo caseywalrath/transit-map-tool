@@ -15,7 +15,7 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `index.html`, `styles.css`, `mark.svg` | Editor shell, responsive layout, animation and brand |
 | `src/model.ts` | Project schema, IDs, validation, route service, Harbor City and Juniper Bay examples |
 | `src/styles.ts` | Map presets and fixed styles, per-mode rendering rules, typefaces, palette generation, color resolution, landmark choices and grid sizes |
-| `src/bespoke.ts` | Drawing for the fixed styles: paper textures, line treatments (glow, gilt casing, frost, hand-drawn wobble, marker with hand-drawn lines and pen strokes, pixel stair steps, blueprint dashes, train-car spaces), stop and badge shapes (including scribbled Doodle stations), the compass, title block, frame and board ornaments, map furniture including the destination-ticket panel, mountain peaks and hills, the blueprint dimension line and the Art Deco legend frame |
+| `src/bespoke.ts` | Drawing for the fixed styles: paper textures, line treatments (glow, gilt casing, frost, hand-drawn wobble, marker with hand-drawn lines and pen strokes, pixel stair steps, blueprint dashes, train-car spaces, each split into edgings drawn under every route and the line on top), stop and badge shapes (including scribbled Doodle stations), the compass, title block, frame and board ornaments, map furniture including the destination-ticket panel, mountain peaks and hills, the blueprint dimension line and the Art Deco legend frame |
 | `src/colorPicker.ts` | Swatches, native color selection, RGB and hex input, and synchronization with the sidebar form |
 | `src/geometry.ts` | Grid, octilinear segments, laying out each route's legs (main line and branches) for the network and Route view, arrowheads at route ends, label placement and map projection |
 | `src/branches.ts` | A route as a tree: its legs, journeys, stops and edges, branch order and names, and end caps |
@@ -81,6 +81,7 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `test/tools.test.ts` | Editing tools: the 45° lock, straightening, loops, lane swaps and transfer validation |
 | `test/junctions.test.ts` | Joining and detaching bends and running routes together from a junction in Route view |
 | `test/routeEnds.test.ts` | Trimming, moving and detaching route ends, branch limits and stops leaving a route |
+| `test/routeInk.test.ts` | Fixed-style line ink split into edgings and the line |
 | `test/whimsy.test.ts` | Names for new stops and routes, color-name changes, failure messages and vehicle pacing |
 | `test/e2e/` | Playwright browser tests and accessibility checks |
 | `src/breakpoints.ts` | Screen-width breakpoints shared by TypeScript; they must match the media queries in `styles.css` |

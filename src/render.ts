@@ -7,7 +7,7 @@ import {runsOn,type Lettering,type Note,type Stop,type XY,type Project,type Sett
 import {type Drawing,badgeWidth,rounded,coord,world,ARROW_HEAD} from './geometry.ts'
 import {placeSegmentLabels} from './segmentLabels.ts'
 import {placeBadges,endBadges,type BadgeView,type Rect} from './badges.ts'
-import {routeInk,shapedStop,shapedInterchange,seedOf,scribbleCapsule,scrawlZone,squareEnds,badgeShape,dimensionLine,decoFrame,cityMark,chipPad,inside,type CarContext} from './bespoke.ts'
+import {routeInk,routeLayers,shapedStop,shapedInterchange,seedOf,scribbleCapsule,scrawlZone,squareEnds,badgeShape,dimensionLine,decoFrame,cityMark,chipPad,inside,type CarContext} from './bespoke.ts'
 import {accent} from './tokens.ts'
 declare const FONT_DATA:string
 declare const EXTRA_FONTS:Record<string,string>
@@ -320,6 +320,8 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
     for(const n of p.notes)if(!n.on)texts+=drawNote(n,theme)
   }
   // Lines are drawn in stacking order so a route brought to front covers the others where they cross; connecting routes go last.
+  // Casings, halos and pads of every line, bottom layer first, drawn beneath all lines (see routeLayers).
+  const casings:string[]=[]
   const rank=new Map(drawOrder(p.routes).map((r,i)=>[r.id,i]))
   const stacked=d.legs.map((leg,i)=>({leg,i})).sort((a,b)=>+!!a.leg.connecting-+!!b.leg.connecting||(rank.get(a.leg.r.id)??0)-(rank.get(b.leg.r.id)??0)||a.i-b.i).map(o=>o.leg)
   if(show('transit'))for(const leg of stacked){
@@ -329,20 +331,23 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
     // Hand-drawn lines settle near the stations so their marks stay on the line.
     const context:CarContext={terrain,stops:leg.stops.flatMap(id=>{const q=d.stops.get(id);return q&&!q.bend?[{at:q as XY,clear:(d.counts.get(id)||0)>1?15:12}]:[]})}
     let ink=''
+    const under:string[]=[]
     const style=d.styles.get(leg.id)!
     for(const run of d.runs.get(leg.id)||[]){
       const line=rounded(run.points,theme.radius)
       if(edit&&!leg.connecting)hits+=`<path data-hit="${r.id}" ${leg.branch?`data-branch="${leg.branch.id}"`:''} ${selected&&!d.single?'class="moveRoute"':''} fill="none" d="${line}" stroke="${selected?color:'transparent'}" stroke-opacity=".20" stroke-width="19"/>`
       const dash=dashArray(style.pattern,run.width)
-      const drawn=routeInk(theme,run.points,color,run.width,dash,p.routes.indexOf(r),context)
+      const drawn=routeLayers(theme,run.points,color,run.width,dash,p.routes.indexOf(r),context)
+      drawn.under.forEach((k,i)=>under[i]=(under[i]||'')+k)
       // Vehicles follow the main line's track; branches and connecting routes draw the same ink without it.
-      ink+=leg.branch||leg.connecting?drawn.replaceAll('class="track"','class="legTrack"'):drawn
+      ink+=leg.branch||leg.connecting?drawn.over.replaceAll('class="track"','class="legTrack"'):drawn.over
     }
     for(const c of d.caps)if(c.id===leg.id){
       ink+=arrowCap(theme,c,color,dashArray(style.pattern,c.width),p.routes.indexOf(r))
       if(edit&&!leg.connecting)hits+=`<path data-hit="${r.id}" ${leg.branch?`data-branch="${leg.branch.id}"`:''} fill="none" d="M${coord(c.from)}L${coord(c.tip)}" stroke="transparent" stroke-width="19"/>`
     }
     const kind=leg.connecting?'data-kind="connection" data-id="'+r.id+'"':data('route',r.id)
+    under.forEach((k,i)=>casings[i]=(casings[i]||'')+`<g ${peers.has(leg.id)?'opacity=".42" ':''}stroke-linecap="round" stroke-linejoin="round" fill="none">${k}</g>`)
     paths+=`<g ${kind} ${leg.branch?`data-branch="${leg.branch.id}"`:''} ${edit&&selected&&!d.single?'class="moveRoute"':''} ${peers.has(leg.id)?'opacity=".42"':''} stroke-linecap="round" stroke-linejoin="round" fill="none">${ink}</g>`
   }
   // A connecting route drawn as an arrow carries its badge at the tip.
@@ -408,7 +413,7 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
   const ends=d.legs.filter(l=>!l.connecting).flatMap(r=>{const at=r.stops.map(id=>d.stops.get(id)).filter(s=>s&&!s.bend);return at.length>1?[at[0]!,at.at(-1)!]:[]})
   const dimension=!d.single&&show('transit')&&theme.bespoke?.furniture?.includes('dimension')?dimensionLine(theme,ends,p.grid,Math.min(...[...d.stops.values()].filter(s=>!s.bend&&d.counts.get(s.id)).map(s=>s.y-(p.labels?18:0)))):''
   return {
-    base:layer('zones',zones)+layer('transit',hits+paths+stops)+layer('labels',texts),
+    base:layer('zones',zones)+layer('transit',hits+(casings.length?`<g class="casings" pointer-events="none">${casings.join('')}</g>`:'')+paths+stops)+layer('labels',texts),
     labels:layer('labels',labels),service:layer('labels',service),badges:layer('labels',codes),
     overlay:layer('labels',dimension+key)+handles
   }
