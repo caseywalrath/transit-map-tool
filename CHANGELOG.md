@@ -89,6 +89,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- A right-click in the first moments after the page loads opens the menu instead of being ignored.
 - Hiding a stop in Route view no longer breaks a connecting route's line there into two arrows.
 - In Moderne, Wien, Flux, Solstice, Chiba, Hallows and Doodle, a line's edging, halo or pad no longer covers part of the line beside it in a shared corridor: edgings are drawn under all the lines, so every lane shows at its full width.
 - A project with a branch turned past 90° in Route view was rejected when reopened or imported; saved turns may now reach 135°.

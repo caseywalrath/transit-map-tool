@@ -96,3 +96,13 @@ test('Style by mode sets the badge of a mode, and undo restores it',async({page}
   await expect.poll(badge).toBe(undefined)
   expect(errors).toEqual([])
 })
+
+test('a right-click opens the menu as soon as the page has loaded',async({page},info)=>{
+  test.skip(isPhone(info),'Right-click')
+  // A slowed clock keeps the click within the first moments after loading on any machine.
+  await page.addInitScript(()=>{const now=performance.now.bind(performance);performance.now=()=>now()/1000})
+  await openApp(page)
+  const box=(await page.locator('#canvas').boundingBox())!
+  await page.mouse.click(box.x+box.width/2,box.y+box.height/2,{button:'right'})
+  await expect(page.locator('#menu .item').first()).toBeVisible()
+})
