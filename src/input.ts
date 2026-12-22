@@ -21,7 +21,7 @@ import {streetAdjust,endStreetAdjust,zoomStreet} from './streetAdjust.ts'
 import {showHelp} from './modal.ts'
 import {save,checkpoint,changed,historyChange} from './projects.ts'
 import {closeMenu,dismissMenu,setHeldOpen} from './menus.ts'
-import {touchInput,setTouchInput,reach,gridPoint,bendSpot,preview,cancel,finish,extend,use,placeStop,insertBend,endStop,segmentAt} from './drawing.ts'
+import {touchInput,setTouchInput,reach,gridPoint,bendSpot,forgetBend,mayJoin,preview,cancel,finish,extend,use,placeStop,insertBend,endStop,segmentAt} from './drawing.ts'
 import {openLeg,addVertex,addZoneVertex,closeEditor,backToList,editStop,editNote,copyLabel,editable,edit,remove,duplicate,setRange,dropVertex} from './editors.ts'
 import {insetSettings,legendSettings} from './panels.ts'
 import {selectable,toggleMulti,deleteSelection,collectGroup,selectArea,pick as pickItem,stopPicking} from './multiSelect.ts'
@@ -135,7 +135,7 @@ function shapeDrag(s:ShapeTarget,t:Target,q:XY){
     if(shift.x||shift.y){camera.center=plus(camera.center,shift);moved()}
     Object.assign(s,next)
   }
-  const text=describe(turn)
+  const text=describe(turn,s.kind)
   if(text!==lastTurn){lastTurn=text;toast(text);navigator.vibrate?.(8)}
 }
 // A label on a stretch of line slides along it and switches sides as the pointer crosses the line.
@@ -174,6 +174,7 @@ export function installInput(){
   // is zoomed. On touch the snapping and closing distances grow too.
   for(const type of ['pointerdown','pointermove'] as const)svg.addEventListener(type,e=>{if(type==='pointerdown'||e.pointerType==='mouse')setTouchInput(e.pointerType!=='mouse')},{capture:true})
   svg.addEventListener('pointerdown',e=>{
+    forgetBend()
     const dismiss=!fingers.size&&drawerOpen()
     // A tap on a moving vehicle makes it jump; the tap still does whatever it would have done.
     if(!fingers.size&&e.button===0)poke(place(e))
@@ -217,7 +218,7 @@ export function installInput(){
     const unselectedBend=tool==='bend'&&target?.kind==='stop'&&!!stop(target.id)?.bend&&!selected
     // While drawing a route, the stop just placed can be dragged into place; any other drag pans the map.
     const last=tool==='line'&&e.button===0&&!space&&target?.kind==='stop'&&target.id===endStop()?.id?stop(target.id):undefined
-    // In a horizontal or vertical Route view a mouse drags any stop, or an arrow's badge, to shape the
+    // In a horizontal or vertical Route view a mouse drags any stop, or an arrow's or loop's badge, to shape the
     // diagram; a finger needs the item selected first, so that one finger still pans.
     const shaping=single()&&e.button===0&&!space&&target&&(e.pointerType==='mouse'||target.id===sel?.id)?shapeTarget(d,v,target):undefined
     // Dragging a selected route's end handle moves the end; a click still extends from it.
@@ -269,7 +270,7 @@ export function installInput(){
         checkpoint();setSel(t)
         // Alt-drag on a junction pulls one route off it: the one whose lane the press was on.
         if(t.kind==='stop'&&e.altKey&&isJunction(p,t.id)){
-          const own=detachBend(p,laneAt(drag.start,t.id),t.id)
+          const own=detachBend(p,laneAt(drag.start,t.id),t.id,stop(t.id))
           if(own){t={kind:'stop',id:own.id,i:0};drag.target=t;drag.original=pt(own.x,own.y);setSel(t)}
         }
         if(t.kind==='midpoint')drag.original=addVertex(t,drag.start)
@@ -370,7 +371,7 @@ export function installInput(){
       // A bend let go on another route's bend joins it in a junction.
       const moved=t?.kind==='stop'?stop(t.id):undefined
       const onto=moved?.bend?joinableBend(p,moved,.01,moved.id):undefined
-      if(onto&&joinBends(p,moved!.id,onto.id)){setSel({kind:'stop',id:onto.id});changed(onto.id);return}
+      if(onto&&mayJoin(onto.id)&&joinBends(p,moved!.id,onto.id)){setSel({kind:'stop',id:onto.id});changed(onto.id);return}
       changed(t?.kind==='stop'?t.id:undefined);return
     }
     if(space||e.button===1)return

@@ -160,21 +160,23 @@ function renderHeader(undoable:boolean,redoable:boolean){
 export function extendHandles(r:Route,enter:boolean){
   const ids=r.stops
   if(!ids.length||isLoop(r))return ''
-  const spots:{i:number,at:XY,name:string,branch?:string}[]=[]
+  const spots:{i:number,at:XY,name:string,arrow:boolean,branch?:string}[]=[]
   const capAt=(leg:string,q:XY)=>d.caps.find(c=>c.id===leg&&length(minus(c.from,q))<40)
+  // Past the last stop of a pulled-out arrow the end is a bend, so the handle takes that stop's name.
+  const named=(list:string[],end:number)=>(end?[...list].reverse():list).map(id=>stop(id)).find(s=>s&&!s.bend)?.name||''
   const place=(leg:string,list:string[],end:number,i:number,branch?:string)=>{
     const a=d.stops.get(end?list.at(-1)!:list[0]),b=d.stops.get(end?list.at(-2)!:list[1])
     if(!a)return
     const cap=capAt(leg,a)
     const away=cap?cap.dir:b?unit(minus(a,b)):pt(end?1:-1,0)
-    spots.push({i,at:plus(cap?cap.tip:a,scale(away,cap?20:28)),name:stop(end?list.at(-1)!:list[0])?.name||'',branch})
+    spots.push({i,at:plus(cap?cap.tip:a,scale(away,cap?20:28)),name:named(list,end),arrow:!!cap,branch})
   }
   const forked=new Set((r.branches||[]).map(b=>b.from))
   place(r.id,ids,0,0)
   if(ids.length>1&&!forked.has(ids.at(-1)!))place(r.id,ids,1,1)
   branchOrder(r).forEach((b,k)=>{if(!(r.branches||[]).some(c=>c.parent===b.id&&c.from===b.stops.at(-1)))place(r.id+'/'+b.id,[b.from,...b.stops],1,k+2,b.id)})
   const kept=touchInput?spots.filter((q,k)=>!spots.slice(0,k).some(o=>length(minus(o.at,q.at))*camera.scale<44)):spots
-  return kept.map(({i,at,name})=>`<g data-kind="extend" data-id="${r.id}" data-i="${i}" transform="translate(${coord(at)})" role="button" aria-label="Extend from ${esc(name)}"><title>Extend from ${esc(name)}</title>
+  return kept.map(({i,at,name,arrow})=>`<g data-kind="extend" data-id="${r.id}" data-i="${i}" transform="translate(${coord(at)})" role="button" aria-label="Extend from ${esc(name)}"><title>${arrow?'Click to extend from '+esc(name)+', or drag to set the arrow’s length':'Extend from '+esc(name)}</title>
       <g class="extendHandle${enter?' enter':''}"><circle r="${touchInput?22:16}" fill="transparent"/><circle r="11" fill="${accent}" stroke="white" stroke-width="2.4"/><path d="M-4.6 0H4.6M0 -4.6V4.6" stroke="white" stroke-width="2.2" stroke-linecap="round"/></g></g>`).join('')
 }
 export function refreshBar(){

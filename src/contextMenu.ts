@@ -15,7 +15,7 @@ export type Draft={kind:'route',obj:Route,ready:boolean,undo:boolean,bend:boolea
 export type MenuContext={single:boolean,tool:Tool,draft?:Draft,others:MenuTarget[],touch?:boolean,
   // What Undo and Redo would change, named, when there is history to walk.
   history?:{undo?:string,redo?:string,mod:string},
-  shape?:{kind:'stop'|'arrow'|'bend',name:string,turn:number,len:number,min:number,max:number,saved:boolean},
+  shape?:{kind:'stop'|'arrow'|'bend'|'detour',name:string,turn:number,len:number,min:number,max:number,saved:boolean},
   // On a shaped diagram's line: whether a bend fits where the menu opened.
   addBend?:boolean,
   // On a route's badge in Route view: whether it has been moved from its usual place.
@@ -242,11 +242,16 @@ export function contextMenu(p:Project,d:Drawing,t:MenuTarget|undefined,c:MenuCon
   if(c.single){
     const r=p.routes.find(k=>k.id===d.routes[0]?.id)
     const s=c.shape
+    if(s?.kind==='detour')return title(mark('stop'),s.name,'Between two stops')+sections(
+      [entry('ctx-detour','bend','Own path',{checked:!!s.len,data:'data-way="own"'}),entry('ctx-detour','line','Along the line',{checked:!s.len,data:'data-way="line"'})],
+      s.len?[entry('ctx-shape','add','Farther out',{hint:'↑',data:'data-way="longer"',disabled:Math.abs(s.len)>=8}),entry('ctx-shape','minus','Closer in',{hint:'↓',data:'data-way="shorter"'}),
+        entry('ctx-detour','swap','Switch side',{data:'data-way="flip"'})]:[],
+      s.saved?[entry('ctx-straighten-here','reset','Reset path')]:[])
     if(s){
       // A stop's stretch, or an arrow, turns and grows from here; the arrow keys do the same.
       // A bend's turns shift the line beyond it; Remove bend takes the place of Straighten here.
-      const shape=[entry('ctx-shape','turn-left','Turn left',{hint:'←',data:'data-way="left"',disabled:s.turn<=s.min}),
-        entry('ctx-shape','turn-right','Turn right',{hint:'→',data:'data-way="right"',disabled:s.turn>=s.max}),
+      const shape=[entry('ctx-shape','turn-left','Turn left',{hint:'←',data:'data-way="left"',disabled:s.kind!=='arrow'&&s.turn<=s.min}),
+        entry('ctx-shape','turn-right','Turn right',{hint:'→',data:'data-way="right"',disabled:s.kind!=='arrow'&&s.turn>=s.max}),
         entry('ctx-shape','add','Longer',{hint:'↑',data:'data-way="longer"',disabled:s.len>=8}),
         entry('ctx-shape','minus','Shorter',{hint:'↓',data:'data-way="shorter"',disabled:s.len<=1}),
         s.kind==='bend'?entry('ctx-remove-dbend','trash','Remove bend',{hint:del()}):entry('ctx-straighten-here','straighten','Straighten here')]

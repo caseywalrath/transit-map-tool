@@ -95,8 +95,8 @@ test('a line changes width only where it changes direction',()=>{
   assert.equal(curved[0].width,9.5);assert.equal(curved.at(-1)!.width,7)
   assert.ok(curved.slice(1,-1).every(r=>r.points.every(q=>near(q,0,100,18))))
   assert.deepEqual(curved[0].points.at(-1),pt(0,82))
-  // In a square-cornered style it steps at the corner.
-  assert.deepEqual(legRuns(straight,[false,false,false],[9.5,7],0).map(r=>[r.width,r.points.at(-1)]),[[9.5,pt(0,100)],[7,pt(100,100)]])
+  // In a square-cornered style it steps at the corner, the wider line ending half the difference short.
+  assert.deepEqual(legRuns(straight,[false,false,false],[9.5,7],0).map(r=>[r.width,r.points.at(-1)]),[[9.5,pt(0,98.75)],[7,pt(100,100)]])
   // Along a straight leg the whole leg takes the narrower width, unless a station mark covers the change.
   const flat=[pt(0,0),pt(100,0),pt(200,0)]
   assert.deepEqual(legRuns(flat,[false,false,false],[9.5,7],18).map(r=>r.width),[7])

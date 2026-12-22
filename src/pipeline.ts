@@ -1,6 +1,7 @@
 import {type Project,type XY,pt} from './model.ts'
 import {planStops,simplifyStops} from './simplify.ts'
 import {straightenNetwork,gridLayout,compact} from './schematic.ts'
+import {alignToGrid} from './gridAlign.ts'
 import {radialCompress,radialMap,fitScale,bandCompress,shortenRuns,closeGaps,mapSpan,typicalGap,areaIndex,trafficCentre,carrier,positions,type Radial} from './compress.ts'
 
 // The Simplify network steps in order: stops, then compression, then lines.
@@ -41,7 +42,7 @@ export class SimplifyRun{
   }
   resetCentre(){this.centre=trafficCentre(this.source)}
   private keys(s:SimplifySettings){
-    const stops=s.detail+'|'+s.thin
+    const stops=[s.detail,s.thin,this.source.grid,this.source.snap].join('|')
     const squeeze=[stops,s.outskirts,s.core,s.gaps,s.runs,this.centre.x,this.centre.y].join('|')
     return {stops,squeeze,lines:[squeeze,s.lines,s.close].join('|')}
   }
@@ -78,11 +79,17 @@ export class SimplifyRun{
       let failed=0,closed=0
       if(s.lines==='straight')straightenNetwork(project)
       if(s.lines==='grid')failed=gridLayout(project).failed
+      if(s.lines==='geo')this.align(project,s)
       const grid=project.grid||12
       if(s.close&&s.lines!=='geo')closed=closeGaps(project,2*grid,grid)
       this.laid={key,project,ms:performance.now()-start,failed,closed}
     }
     return this.laid
+  }
+  // Compression alone would leave stops between grid points and tilt straight lines. While the map snaps
+  // to its grid, geographic lines go back on it; the 45° layouts already place stops on it.
+  private align(project:Project,s:SimplifySettings){
+    if(project.snap&&(s.outskirts||s.gaps||s.runs<runsOff))alignToGrid(this.stops!.project,project)
   }
   // Whether the lines step already has a result for these settings.
   ready(s:SimplifySettings){return this.laid?.key===this.keys(s).lines}
@@ -91,6 +98,7 @@ export class SimplifyRun{
     const stops=this.stageStops(s),squeezed=this.stageSqueeze(s)
     const laid=lines?this.stageLines(s):undefined
     const project=structuredClone((laid||squeezed).project)
+    if(!laid&&s.lines==='geo')this.align(project,s)
     // Until the lines are laid out, show the stops at the scale the layout will use.
     if(!laid&&s.lines!=='geo')compact(project,(s.lines==='grid'?6:4)*(project.grid||12))
     if(s.lines!=='geo'||s.outskirts||s.gaps||s.runs<runsOff)project.street.on=false

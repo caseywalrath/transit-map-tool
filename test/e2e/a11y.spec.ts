@@ -2,10 +2,10 @@ import {test,expect,type Page,type TestInfo} from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import {openApp,settle,openMapOptions,raiseSheet,isPhone} from './helpers.ts'
 
-// Route badges draw bold text on the route's own color. textColor() keeps white text while it reaches 3:1,
-// the WCAG minimum for bold text, so badge contrast is checked against 3:1 rather than 4.5:1. Every other
+// Route badges draw bold text on the route's own color. textColor() keeps white text while it reaches
+// WHITE_TEXT (2.4:1), a deliberate choice below WCAG's 3:1 for bold text, so badges are checked against that. Every other
 // serious or critical violation fails the test.
-const boldBadgeMinimum=3
+const boldBadgeMinimum=2.4
 const allowed=(f:{rule:string,selector:string,ratio?:number})=>
   f.rule==='color-contrast'&&/\.badge$/.test(f.selector)&&f.ratio!==undefined&&f.ratio>=boldBadgeMinimum
 

@@ -1,8 +1,10 @@
 // Dragging a route's end handle moves where the route ends: back along its own line to an earlier
-// stop, onto another stop, or to a new spot. A click on the handle still extends the route.
-import {type Route,type XY,pt,minus,length} from './model.ts'
+// stop, onto another stop, or to a new spot. An arrow is pulled out past its last stop instead, to any
+// length. A click on the handle still extends the route.
+import {type Route,type XY,pt,plus,minus,scale,unit,length} from './model.ts'
 import {branchOrder,branchName} from './branches.ts'
-import {nearest,coord} from './geometry.ts'
+import {nearest,coord,elbow,ARROW_HEAD} from './geometry.ts'
+import {rayPoint} from './straighten.ts'
 import {lineColor} from './styles.ts'
 import {accent} from './tokens.ts'
 import {toast} from './dom.ts'
@@ -10,9 +12,9 @@ import {p,camera,stop} from './state.ts'
 import {reach,gridPoint} from './drawing.ts'
 import {stopName} from './whimsy.ts'
 import {checkpoint,changed} from './projects.ts'
-import {type EndRef,endStopId,trimStops,trimTo,trimmed,moveEnd,lineBack,beforeEnd,shared} from './routeEnds.ts'
+import {type EndRef,endStopId,trimStops,trimTo,trimmed,moveEnd,lineBack,beforeEnd,shared,arrowEnd,pullArrow} from './routeEnds.ts'
 
-export type EndCandidate={kind:'trim',stop:string,why?:string}|{kind:'stop',stop:string}|{kind:'point',at:XY}|{kind:'none',why?:string}
+export type EndCandidate={kind:'trim',stop:string,why?:string}|{kind:'stop',stop:string}|{kind:'point',at:XY}|{kind:'pull',at:XY}|{kind:'none',why?:string}
 
 // The end a handle stands for: data-i 0 is the start, 1 the end, 2 onward each branch's end.
 export function endRef(r:Route,i:number):EndRef|undefined{
@@ -22,6 +24,13 @@ export function endRef(r:Route,i:number):EndRef|undefined{
   return b&&{route:r.id,end:'end',branch:b.id}
 }
 const limitWhy=(limit?:string)=>limit==='branch'?'A branch leaves from this line, so it stops there':'A route keeps at least two stops'
+// Where a line's stopless end goes: on a 45° line from the point before it when close to one or when
+// drawing is locked to them, so an arrow runs straight on, otherwise on the grid.
+function tailPoint(from:XY|undefined,q:XY){
+  if(!from)return gridPoint(q)
+  const ray=rayPoint(from,q,p.snap?p.grid:0)
+  return p.angles||length(minus(rayPoint(from,q,0),q))*camera.scale<reach(12)?ray:gridPoint(q)
+}
 // What letting go at q would do.
 export function endCandidate(ref:EndRef,q:XY):EndCandidate{
   const end=endStopId(p,ref),{ids,limit}=trimStops(p,ref)
@@ -47,13 +56,19 @@ export function endCandidate(ref:EndRef,q:XY):EndCandidate{
     }
     if(!s.bend&&!along.has(s.id))along.set(s.id,run)
   })
-  if(best*camera.scale<reach(12)){
+  // On the stretch past the last station, the end slides along the line rather than snapping to a station.
+  const own=stop(end),first=[...along][0]
+  if(best*camera.scale<reach(12)&&!(own?.bend&&first&&at<first[1])){
     const near=[...along].sort((a,b)=>Math.abs(a[1]-at)-Math.abs(b[1]-at))[0]
     if(near)return toward(near[0])
   }
-  const spot=gridPoint(q),own=stop(end)
+  const pull=!own?.bend&&arrowEnd(p,ref)
+  const spot=pull?tailPoint(own,q):own?.bend?tailPoint(beforeEnd(p,ref),q):gridPoint(q)
   if(own&&length(minus(own,spot))<1e-6)return {kind:'none'}
-  return {kind:'point',at:spot}
+  // Pushed all the way back onto its last station, the stretch goes.
+  const last=own?.bend&&first&&stop(first[0])
+  if(last&&length(minus(last,spot))<1e-6)return toward(last.id)
+  return {kind:pull?'pull':'point',at:spot}
 }
 // The preview while dragging: the stretch that goes, struck through, and the new last stretch.
 export function endPreview(ref:EndRef,c:EndCandidate){
@@ -65,6 +80,15 @@ export function endPreview(ref:EndRef,c:EndCandidate){
   if(c.kind==='trim'){
     const pts=trimmed(p,ref,c.stop).map(id=>stop(id)).filter(s=>!!s)
     return strike(pts)+(pts[0]?ring(pts[0]):'')
+  }
+  // An arrow shows its head where the line will end.
+  if(c.kind==='pull'||c.kind==='point'&&arrowEnd(p,ref)&&stop(endStopId(p,ref)||'')?.bend){
+    const end=stop(endStopId(p,ref)||''),from=c.kind==='pull'?end:beforeEnd(p,ref)
+    if(!from||!end)return ''
+    const pts=[from,...(ref.end==='start'?elbow(c.at,from):elbow(from,c.at)),c.at]
+    const dir=unit(minus(c.at,pts.at(-2)!)),n=pt(-dir.y*8*u,dir.x*8*u),tip=plus(c.at,scale(dir,8*ARROW_HEAD*u))
+    return (c.kind==='point'?strike([from,end]):'')+
+      `<path d="M${line(pts)}" fill="none" stroke="${color}" stroke-width="${6*u}" stroke-linecap="round" opacity=".6"/><path d="M${line([plus(c.at,n),tip,minus(c.at,n)])}Z" fill="${color}"/>`
   }
   const from=beforeEnd(p,ref),end=stop(endStopId(p,ref)||''),to=c.kind==='stop'?stop(c.stop):c.at
   if(!to)return ''
@@ -82,11 +106,12 @@ export function applyEnd(ref:EndRef,c:EndCandidate){
   let why=''
   if(c.kind==='trim')why=trimTo(p,ref,c.stop)?'':'This end can’t move there'
   else if(c.kind==='stop')why=moveEnd(p,ref,{stop:c.stop})
+  else if(c.kind==='pull')why=pullArrow(p,ref,c.at)?'':'This end can’t move there'
   else why=moveEnd(p,ref,{at:pt(c.at.x,c.at.y),name:shared(p,ref)?stopName(p):undefined})
   changed()
   if(why&&why!=='unchanged'){toast(why);return false}
   const now=stop(endStopId(p,ref)||'')
   if(c.kind==='trim'&&c.why)toast(c.why)
-  else if(c.kind!=='point'&&now)toast(`${name} now ${ref.end==='start'?'starts':'ends'} at ${now.name}`)
+  else if((c.kind==='trim'||c.kind==='stop')&&now)toast(`${name} now ${ref.end==='start'?'starts':'ends'} at ${now.name}`)
   return true
 }

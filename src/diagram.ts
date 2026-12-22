@@ -6,6 +6,7 @@ import {serves,pt,plus,minus,scale,unit,length,type XY,type Route,type Stop,type
 import {journeys,legs as routeLegs,visibleLegs,path,hasStop,allStops} from './branches.ts'
 import type {DrawnLeg,LabelSpot} from './geometry.ts'
 import {junctionsAmong} from './junctions.ts'
+import {type DetourPlan,detourKey,strays,sideOf,loop,USUAL_OUT} from './detours.ts'
 
 // The eight directions, clockwise on screen (y grows downward) from east.
 export const DIRS=[pt(1,0),pt(1,1),pt(0,1),pt(-1,1),pt(-1,0),pt(-1,-1),pt(0,-1),pt(1,-1)]
@@ -24,10 +25,10 @@ export type Stretch={parent:string,base:number,dir:number,turn:number,len:number
 // A diagram bend's node id: its stretch's stop and its place among the stretch's bends, from 1.
 export const bendNode=(n:string,k:number)=>n+'~'+k
 export function parseBend(id:string){const i=id.lastIndexOf('~');return i<0?undefined:{stop:id.slice(0,i),k:Number(id.slice(i+1))}}
-export type ArrowPlan={key:string,route:Route,at:string,toward:string,dir:number,base:number,len:number,tip:string,saved:boolean}
+export type ArrowPlan={key:string,route:Route,at:string,toward:string,dir:number,base:number,len:number,natural:number,tip:string,saved:boolean}
 export type Plan={
   pos:Map<string,XY>,legStops:Map<string,string[]>,extra:Map<string,Stop>,labels:Map<string,LabelSpot>,
-  connecting:DrawnLeg[],arrows:ArrowPlan[],spine:string[],anchor:string,stretches:Map<string,Stretch>,
+  connecting:DrawnLeg[],arrows:ArrowPlan[],detours:DetourPlan[],spine:string[],anchor:string,stretches:Map<string,Stretch>,
   unit:number,flipped:boolean,forward:number,chips:Map<string,XY>,
   // Each bent stretch's bend nodes, from its parent end, keyed by the stretch's stop.
   bends:Map<string,string[]>,
@@ -91,7 +92,7 @@ export function diagram(p:Project,v:Settings,routes:Route[],all:Map<string,Stop>
     for(let i=1;i<list.length;i++)link(list[i-1],list[i],id.split('/')[0]===routes[0]?.id)
   }
   const nodes=[...adj.keys()]
-  const empty:Plan={pos:new Map(),legStops,extra,labels:new Map(),connecting:[],arrows:[],spine:[],anchor:'',stretches:new Map(),unit:unitOf(v),flipped:!!v.flipped,forward:forwardOf(v),chips:new Map(),bends:new Map(),junctions}
+  const empty:Plan={pos:new Map(),legStops,extra,labels:new Map(),connecting:[],arrows:[],detours:[],spine:[],anchor:'',stretches:new Map(),unit:unitOf(v),flipped:!!v.flipped,forward:forwardOf(v),chips:new Map(),bends:new Map(),junctions}
   if(!nodes.length)return empty
   // A tree has one fewer edge than stops; more means routes split and rejoin.
   const seen=new Set<string>(),queue=[nodes[0]]
@@ -226,8 +227,8 @@ export function diagram(p:Project,v:Settings,routes:Route[],all:Map<string,Stop>
   }
   const plan:Plan={...empty,spine,anchor,stretches}
   for(const [n,s] of stretches)if(s.pieces.length>1)plan.bends.set(n,s.pieces.slice(1).map((_,k)=>bendNode(n,k+1)))
-  const arrows=connectingArrows(p,v,routes,all,legStops,adj,stretches,grid,anchor,parent,real,geoSide,lateral)
-  plan.connecting=arrows.legs;plan.arrows=arrows.arrows
+  const arrows=connectingArrows(p,v,routes,all,legStops,adj,plan,grid,anchor,parent,real,geoSide,lateral)
+  plan.connecting=arrows.legs;plan.arrows=arrows.arrows;plan.detours=arrows.detours
   for(const [id,s] of arrows.extra)extra.set(id,s)
   for(const a of arrows.arrows)grid.set(a.tip,plus(grid.get(a.at)!,scale(DIRS[a.dir],a.len)))
   // Flip direction mirrors the diagram along its axis, then the reading end moves to the origin.
@@ -261,10 +262,10 @@ function crossing(order:string[],stretches:Map<string,Stretch>,grid:Map<string,X
 // Connecting routes set to Arrow: a lane where they run between two diagram stops, and an arrow toward
 // each of their stops beyond the diagram.
 function connectingArrows(p:Project,v:Settings,routes:Route[],all:Map<string,Stop>,legStops:Map<string,string[]>,adj:Map<string,Set<string>>,
-  stretches:Map<string,Stretch>,grid:Map<string,XY>,anchor:string,parent:Map<string,string>,real:(id:string)=>XY,
+  plan:Plan,grid:Map<string,XY>,anchor:string,parent:Map<string,string>,real:(id:string)=>XY,
   geoSide:(a:string,b:string)=>number,lateral:(d:number)=>number){
-  const legs:DrawnLeg[]=[],arrows:ArrowPlan[]=[],extra=new Map<string,Stop>()
-  if(v.connections===false||!v.arrows?.length)return {legs,arrows,extra}
+  const legs:DrawnLeg[]=[],arrows:ArrowPlan[]=[],detours:DetourPlan[]=[],extra=new Map<string,Stop>(),{stretches}=plan
+  if(v.connections===false||!v.arrows?.length)return {legs,arrows,detours,extra}
   const inSet=new Set(routes.map(r=>r.id))
   const nodeOf=new Map<string,string>()
   for(const list of legStops.values())for(const id of list)if(!nodeOf.has(id.split('-visit-')[0]))nodeOf.set(id.split('-visit-')[0],id)
@@ -292,13 +293,65 @@ function connectingArrows(p:Project,v:Settings,routes:Route[],all:Map<string,Sto
     while(out.at(-1)!==a)out.push(prev.get(out.at(-1)!)!)
     return out.reverse()
   }
+  // Whether a connecting route leaves a stop back along the diagram's own line there, as on the map:
+  // the two set off the same way and stay within a grid step until the nearer one's next point.
+  const runsBack=(k:Route,sid:string,other:string,node:string)=>{
+    const up=parent.get(node)?.split('-visit-')[0]
+    if(!up)return false
+    const at=real(sid)
+    // The point after sid on the way to a stop, for every line of a route that joins the two.
+    const toward=(r:Route,to:string)=>journeys(r,v.serviceDay).flatMap(j=>{
+      const a=j.stops.indexOf(sid),b=j.stops.indexOf(to)
+      return a<0||b<0?[]:[real(j.stops[a+Math.sign(b-a)])]
+    })
+    return toward(k,other).some(a=>routes.some(r=>toward(r,up).some(b=>{
+      const [near,far]=length(minus(a,at))<length(minus(b,at))?[a,b]:[b,a]
+      const u=minus(near,at),w=minus(far,at),l=length(w)
+      return length(u)>p.grid&&u.x*w.x+u.y*w.y>0&&Math.abs(u.x*w.y-u.y*w.x)/l<=p.grid
+    })))
+  }
+  // Where a connecting route runs between two diagram stops: a loop beside the line when it strays from it
+  // on the map or one was set by hand, one step further out for each loop already there.
+  const detourOn=(k:Route,run:string[])=>{
+    const [from,to]=[run[0],run.at(-1)!],[a,b]=[from,to].map(id=>id.split('-visit-')[0])
+    const nodes=run.flatMap((id,i)=>i?[...bendsBetween(plan,run[i-1],id),id]:[id]).map(id=>grid.get(id)!)
+    const line=nodes.filter((q,i)=>{
+      if(!i||i===nodes.length-1)return true
+      const u=unit(minus(q,nodes[i-1])),w=unit(minus(nodes[i+1],q))
+      return Math.abs(u.x*w.y-u.y*w.x)>1e-6
+    })
+    const {side,sign,mid,piece}=sideOf(line,v.layout==='vertical')
+    const key=detourKey(k.id,a,b),saved=v.detours?.[key]
+    if(detours.some(t=>t.key===key))return
+    let auto=0
+    const off=strays(p,k,routes,a,b,v.serviceDay)
+    if(off){
+      // On the side it lies in the network, as branches are; a line drawn the other way about falls back to travel.
+      const [first,second]=v.layout==='vertical'?[side.x,off.x]:[side.y,off.y]
+      const way=Math.abs(first)>1e-6&&Math.abs(second)>1e-6?Math.sign(first*second):Math.sign(side.x*off.x+side.y*off.y)||-1
+      const beside=detours.filter(t=>Math.sign(t.out)===way&&(t.a===from||t.b===from||t.a===to||t.b===to)).length
+      auto=way*(USUAL_OUT+beside)
+    }
+    let out=saved??auto,pts:XY[]|undefined
+    while(out&&!(pts=loop(line,sign,out)))out-=Math.sign(out)
+    const name=(n:string|number)=>'detour:'+key+':'+n
+    const via=(pts||[]).map((q,i)=>{grid.set(name(i),q);return name(i)})
+    grid.set(name('mid'),mid)
+    // Its badge goes at the middle of the loop's own side.
+    const across=out&&pts?plus(mid,scale(side,out)):mid
+    grid.set(name('badge'),across)
+    const t:DetourPlan={key,route:k,a:from,b:to,out,auto,saved:saved!==undefined,via,mid:name('mid'),badge:name('badge'),side,span:length(minus(line[piece],line[piece-1])),label:!!out||saved!==undefined}
+    detours.push(t)
+    return t
+  }
+  // A connecting route passes a stop hidden here as if it weren't on the line.
   for(const id of v.arrows){
     const k=p.routes.find(r=>r.id===id)
     if(!k||inSet.has(id)||!k.visible||!runsOn(k,v.serviceDay))continue
     const lanes:string[][]=[]
     const done=new Set<string>()
     for(const j of journeys(k,v.serviceDay)){
-      const list=j.stops.filter(s=>{const q=all.get(s);return !!q&&!q.bend&&serves(k,q)})
+      const list=j.stops.filter(s=>{const q=all.get(s);return !!q&&!q.bend&&serves(k,q)&&!v.hiddenStops?.includes(s)})
       list.forEach((sid,i)=>{
         const node=nodeOf.get(sid)
         if(!node)return
@@ -311,7 +364,11 @@ function connectingArrows(p:Project,v:Settings,routes:Route[],all:Map<string,Sto
             if(done.has(pair))continue
             done.add(pair)
             const run=pathBetween(node,next)
-            if(run)lanes.push(step>0?run:run.reverse())
+            if(!run)continue
+            if(step<0)run.reverse()
+            const detour=detourOn(k,run)
+            // A loop passes the stops between without calling at them.
+            lanes.push(detour?.out?[run[0],run.at(-1)!]:run)
             continue
           }
           const key=k.id+'@'+sid+'@'+other
@@ -320,6 +377,8 @@ function connectingArrows(p:Project,v:Settings,routes:Route[],all:Map<string,Sto
           const base=lineDir(node)
           let dir:number
           if(saved)dir=mod8(base+saved.turn)
+          // A route that runs back along the line on the map runs beside it here.
+          else if(runsBack(k,sid,other,node))dir=mod8(base+4)
           else{
             // Turn the real direction by the angle between the line's real heading and its diagram direction.
             const rot=angle(DIRS[base])-angle(realHeading(node))
@@ -336,22 +395,29 @@ function connectingArrows(p:Project,v:Settings,routes:Route[],all:Map<string,Sto
             }
           }
           take(node,dir)
+          // Usually two steps. Beside the line, on past the line's corner, or short of the stop before.
+          const into=dir===mod8(base+4)?stretches.get(node):undefined,last=into?.pieces.at(-1)!.len||0
+          const natural=!into?2:into.pieces.length>1?Math.min(8,last+2):Math.max(1,Math.min(2,last-1))
           const tip='arrow:'+key
-          arrows.push({key,route:k,at:node,toward:other,dir,base,len:saved?.len??2,tip,saved:!!saved})
+          arrows.push({key,route:k,at:node,toward:other,dir,base,len:saved?.len??natural,natural,tip,saved:!!saved})
           extra.set(tip,{...all.get(sid)!,id:tip,bend:true})
         }
       })
     }
+    // A route with no arrow to carry its badge has it on its first loop, or else on its longest stretch.
+    const mine=detours.filter(t=>t.route===k)
+    if(mine.length&&!mine.some(t=>t.label)&&!arrows.some(a=>a.route===k))mine.sort((a,b)=>b.span-a.span)[0].label=true
+    const via=new Map(mine.filter(t=>t.out).flatMap(t=>[[t.a+'|'+t.b,t.via],[t.b+'|'+t.a,[...t.via].reverse()]] as [string,string[]][]))
     // Lanes joined end to end into as few legs as possible.
     const chains:string[][]=[]
     for(const run of lanes){
       const join=chains.find(c=>c.at(-1)===run[0])
       if(join)join.push(...run.slice(1));else chains.push([...run])
     }
-    chains.forEach((stops,i)=>legs.push({id:k.id+'#'+i,r:k,stops,connecting:true}))
+    chains.forEach((stops,i)=>legs.push({id:k.id+'#'+i,r:k,stops,connecting:true,via}))
     for(const a of arrows)if(a.route===k)legs.push({id:a.key,r:k,stops:[a.at,a.tip],connecting:true,arrow:true})
   }
-  return {legs,arrows,extra}
+  return {legs,arrows,detours,extra}
 }
 // Each stop's label takes the first side its lines and arrows leave free; stops away from the main line
 // label outward. Connection chips go on the opposite side.
@@ -370,6 +436,15 @@ function labelSpots(v:Settings,plan:Plan,adj:Map<string,Set<string>>,grid:Map<st
   const add=(n:string,q:XY)=>{const d=dirOf(q);if(d<0)return;if(!used.has(n))used.set(n,new Set());used.get(n)!.add(d)}
   const dirOf=(q:XY)=>{const l=length(q);if(l<1e-9)return -1;const a=Math.atan2(q.y,q.x);return mod8(Math.round(a/(Math.PI/4)))}
   for(const [n,list] of adj)for(const k of list)add(n,minus(grid.get(bendsBetween(plan,n,k)[0]||k)!,grid.get(n)!))
+  // A loop passing a stop keeps the label on the other side.
+  for(const t of plan.detours)if(t.out){
+    const off=minus(grid.get(t.badge)!,grid.get(t.mid)!),u=unit(off),line=[grid.get(t.a)!,grid.get(t.b)!]
+    for(const n of adj.keys()){
+      const q=grid.get(n)!,along=(k:XY)=>k.x*-u.y+k.y*u.x
+      const lo=Math.min(...line.map(along)),hi=Math.max(...line.map(along)),away=minus(q,grid.get(t.mid)!)
+      if(along(q)>lo+1e-6&&along(q)<hi-1e-6&&Math.abs(away.x*u.x+away.y*u.y)<1e-6)add(n,off)
+    }
+  }
   for(const a of plan.arrows)add(a.at,minus(grid.get(a.tip)!,grid.get(a.at)!))
   const centre=grid.get(anchor)!
   for(const n of adj.keys()){
@@ -410,7 +485,7 @@ export function drawnArrows(p:Project,v:Settings,routes:Route[],all:Map<string,S
     if(!k||inSet.has(id)||!k.visible||!runsOn(k,v.serviceDay))continue
     let lane=0
     for(const l of routeLegs(k)){
-      const list=l.stops.filter(s=>{const q=all.get(s);return !!q&&!q.bend&&serves(k,q)})
+      const list=l.stops.filter(s=>{const q=all.get(s);return !!q&&!q.bend&&serves(k,q)&&!v.hiddenStops?.includes(s)})
       let run:string[]=[]
       const flush=()=>{if(run.length>1)legs.push({id:k.id+'#'+lane++,r:k,stops:run,connecting:true});run=[]}
       list.forEach((sid,i)=>{

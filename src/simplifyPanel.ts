@@ -21,7 +21,7 @@ import {render} from './hooks.ts'
 // original back.
 type Simplifying={source:Project,run:SimplifyRun,settings:SimplifySettings,camera:Camera,
   stats?:RunStats,handle?:{at:XY,ring:XY[]},timer:number,frame:number,slow:boolean,busy:boolean,
-  comparing?:Camera,drag?:{at:XY,carry:(q:XY)=>XY},dragged?:boolean}
+  comparing?:Camera,drag?:{at:XY,carry:(q:XY)=>XY},dragged?:boolean,regrid?:boolean}
 export let simplifying:Simplifying|undefined
 const sliderKeys=['detail','outskirts','core','gaps','runs'] as const
 export function simplifyPanel(){
@@ -42,6 +42,7 @@ export function simplifyPanel(){
       clearTimeout(state.timer);cancelAnimationFrame(state.frame)
       if(simplifying===state)simplifying=undefined
       setP(state.source);Object.assign(camera,state.camera)
+      if(state.regrid)changed()
     },
     guide:()=>simplifyGuide(state)})
   simplifying=state
@@ -134,6 +135,13 @@ function showSimplify(state:Simplifying,lines:boolean,refit:boolean){
   render()
   if(refit)fitMap()
   simplifyStats(state)
+}
+// The Grid panel stays open beside this one: a new size, or Snap, belongs to the map itself, so it
+// outlasts the preview, and the preview follows it.
+export function simplifyGrid(state:Simplifying,change:Partial<Pick<Project,'grid'|'snap'>>){
+  for(const q of [p,state.source,state.run.source])Object.assign(q,change)
+  state.regrid=true
+  refreshSimplify(state,true)
 }
 function simplifyStats(state:Simplifying){
   const st=state.stats,set=(id:string,text:string)=>{const el=document.getElementById(id);if(el)el.textContent=text}

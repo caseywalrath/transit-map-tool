@@ -5,7 +5,9 @@ export {palette}
 export type XY = {x:number,y:number}
 export type Lettering = {font?:Font,size?:number,bold?:boolean}
 // trips and timepoint come from a GTFS import and feed stop simplification.
-export type Stop = XY & Lettering & {id:string, name:string, label:XY, hidden?:boolean, bend?:boolean, auto?:boolean, anchor?:'start'|'middle'|'end', trips?:number, timepoint?:boolean}
+export type Stop = XY & Lettering & {id:string, name:string, label:XY, hidden?:boolean, bend?:boolean, auto?:boolean, anchor?:'start'|'middle'|'end', trips?:number, timepoint?:boolean,
+  // A bend detached from a junction, drawn where it is even close to another route's corner.
+  apart?:boolean}
 // How a line ends: at a terminus, or with an arrow that says it continues beyond the map.
 export type Cap = 'terminus'|'arrow'
 export const caps:Cap[]=['terminus','arrow']
@@ -27,6 +29,8 @@ export type Route = {
 export const zoneFills=[10,20,30,45,60]
 export const zoneFill=(z:{opacity?:number})=>(z.opacity??zoneFills[0])/100
 // Space between routes sharing a corridor, as a share of the lane width there: None, Small and Medium.
+// How often a route repeats its badge on the network map; unset is the usual spacing.
+export type BadgeEvery='fewer'|'one'
 export const laneGaps=[0,.3,.6],laneGapNames=['None','Small','Medium']
 export type Zone = Lettering & {days?:string[],id:string, name:string, type:string, color:string, opacity?:number, points:XY[], visible:boolean, label:XY}
 // A label can sit on a stretch of a route's line between two of its stops, and follows it into Route view.
@@ -38,7 +42,7 @@ export const insetVisibility=['hideStopLabels','hideBadges','hideSourceStopLabel
 export type Inset=Partial<Record<typeof insetVisibility[number],boolean>>&{showSource?:boolean,style?:typeof insetStyles[number],center:XY,frame:XY,width:number,height:number,zoom:number,visible:boolean}
 export type Project = {
   version:1, id:string, name:string, routes:Route[], stops:Stop[], zones:Zone[], notes:Note[],
-  insets?:Inset[],badgeScale?:number,laneGap?:number,grid:number, dots:boolean, snap:boolean, labels:boolean, codes:boolean, scenery:boolean, street:Street, style?:string,
+  insets?:Inset[],badgeScale?:number,badgeEvery?:BadgeEvery,badgeMerge?:boolean,laneGap?:number,grid:number, dots:boolean, snap:boolean, labels:boolean, codes:boolean, scenery:boolean, street:Street, style?:string,
   features:Feature[],stamp?:'draft'|'approved',locked?:Group[],hidden?:Group[],vehicles?:boolean,dark?:boolean,mods?:StyleMods,savedMods?:Record<string,StyleMods>
   modeHierarchy?:boolean,modeStyles?:Record<string,ModeStyle>
   legend?:Legend, transfers?:[string,string][], laneSwaps?:string[], angles?:boolean,
@@ -49,17 +53,18 @@ export type Project = {
 // to the piece before it.
 export type Turn = {turn:number, len:number, bends?:{turn:number,len:number}[]}
 export const maxBends=6
-// How Route view shows a route, saved with the project per route.
+// How Route view shows a route (detours: how far each connecting route's loop between two stops stands
+// off the line, see DetourPlan; 0 keeps it along the line), saved with the project per route.
 export type RouteView = {
   routes?:string[], arrows?:string[], layout?:Settings['layout'], flipped?:boolean, hiddenStops?:string[],
-  connections?:boolean, shape?:Record<string,Turn>, arrowShapes?:Record<string,Turn>, badges?:Record<string,BadgeSpot>
+  connections?:boolean, shape?:Record<string,Turn>, arrowShapes?:Record<string,Turn>, badges?:Record<string,BadgeSpot>, detours?:Record<string,number>
 }
 // A route's badge at its end of a Route view: hidden, or moved from where it is placed. A moved badge
 // keeps its place relative to the line's end: along runs outward from the end and across to its left,
 // so it follows the end when the diagram is reshaped or flipped.
 export type BadgeSpot = {hidden?:boolean, along?:number, across?:number}
 export const BADGE_REACH=600
-export const viewKeys=['routes','arrows','layout','flipped','hiddenStops','connections','shape','arrowShapes','badges'] as const
+export const viewKeys=['routes','arrows','layout','flipped','hiddenStops','connections','shape','arrowShapes','badges','detours'] as const
 export type Legend={on:boolean,x:number,y:number,title?:string,byMode?:boolean,symbols?:boolean,zones?:boolean}
 // A lane swap applies wherever two routes share a corridor; the key is order independent.
 export const swapKey=(a:string,b:string)=>[a,b].sort().join('|')
@@ -68,17 +73,17 @@ export function dropTransfers(p:Project){
   if(p.transfers)p.transfers=p.transfers.filter(([a,b])=>a!==b&&ids.has(a)&&ids.has(b))
 }
 export type Settings = {view:'network'|'route', routeId:string, serviceDay?:ServiceDay, flipped?:boolean, connections?:boolean, layout:'drawn'|'horizontal'|'vertical', sx:number, sy:number, hiddenStops?:string[],
-  routeIds?:string[], arrows?:string[], shape?:Record<string,Turn>, arrowShapes?:Record<string,Turn>, badges?:Record<string,BadgeSpot>}
+  routeIds?:string[], arrows?:string[], shape?:Record<string,Turn>, arrowShapes?:Record<string,Turn>, badges?:Record<string,BadgeSpot>, detours?:Record<string,number>}
 export const layouts:Settings['layout'][]=['drawn','horizontal','vertical']
 // The settings Route view draws with: the session's, with the route's saved setup over them. A route
 // with no saved setup keeps the session's layout, direction and connections.
 export function viewSettings(p:Project,v:Settings):Settings{
   if(v.view!=='route')return v
   const saved=p.routeViews?.[v.routeId]
-  const out:Settings={...v,routeIds:undefined,arrows:undefined,shape:undefined,arrowShapes:undefined,hiddenStops:undefined,badges:undefined}
+  const out:Settings={...v,routeIds:undefined,arrows:undefined,shape:undefined,arrowShapes:undefined,hiddenStops:undefined,badges:undefined,detours:undefined}
   if(!saved)return out
   return {...out,layout:saved.layout??v.layout,flipped:saved.flipped??v.flipped,connections:saved.connections??v.connections,
-    hiddenStops:saved.hiddenStops,routeIds:saved.routes,arrows:saved.arrows,shape:saved.shape,arrowShapes:saved.arrowShapes,badges:saved.badges}
+    hiddenStops:saved.hiddenStops,routeIds:saved.routes,arrows:saved.arrows,shape:saved.shape,arrowShapes:saved.arrowShapes,badges:saved.badges,detours:saved.detours}
 }
 // Writes a change to a route's saved setup, starting it from the session's settings.
 export function updateRouteView(p:Project,v:Settings,change:Partial<RouteView>){
@@ -151,12 +156,13 @@ export const luminance = (color:string)=>{
   const [r,g,b]=[1,3,5].map(i=>{const c=parseInt(color.slice(i,i+2),16)/255;return c<=.03928?c/12.92:((c+.055)/1.055)**2.4})
   return .2126*r+.7152*g+.0722*b
 }
-// Text on a route or marker color: white while it keeps at least 3:1 contrast, the WCAG minimum for
-// bold text (badge codes are bold), otherwise dark. Picking the higher contrast outright would put
-// dark text on reds and oranges, where white reads better than the formula suggests.
+// The least contrast white text may have on a route or marker color. It is below WCAG's 3:1 for bold
+// text on purpose, so mid-tone greens, oranges and pinks keep white, as transit signs do.
+export const WHITE_TEXT=2.4
+// Text on a route or marker color: white unless the color is too light for it, such as amber, then dark.
 export const textColor = (color:string)=>{
   const l=luminance(color)
-  return Number.isNaN(l)||1.05/(l+.05)>=3?'#fff':'#182134'
+  return Number.isNaN(l)||1.05/(l+.05)>=WHITE_TEXT?'#fff':'#182134'
 }
 export function sample():Project {
   const p=blank('Harbor City')
@@ -260,6 +266,7 @@ export function removeRoute(p:Project,r:Route){
     for(const s of Object.values(p.routeViews)){
       for(const key of ['routes','arrows'] as const)if(s[key]){s[key]=s[key].filter(id=>id!==r.id);if(!s[key].length)delete s[key]}
       if(s.arrowShapes)for(const k of Object.keys(s.arrowShapes))if(k.startsWith(r.id+'@'))delete s.arrowShapes[k]
+      if(s.detours){for(const k of Object.keys(s.detours))if(k.startsWith(r.id+'@'))delete s.detours[k];if(!Object.keys(s.detours).length)delete s.detours}
       if(s.badges?.[r.id]){delete s.badges[r.id];if(!Object.keys(s.badges).length)delete s.badges}
     }
   }
@@ -284,6 +291,7 @@ export function forgetInView(s:RouteView,id:string){
   if(s.hiddenStops){s.hiddenStops=s.hiddenStops.filter(k=>k!==id);if(!s.hiddenStops.length)delete s.hiddenStops}
   if(s.shape?.[id]){delete s.shape[id];if(!Object.keys(s.shape).length)delete s.shape}
   if(s.arrowShapes)for(const k of Object.keys(s.arrowShapes))if(k.split('@').slice(1).includes(id))delete s.arrowShapes[k]
+  if(s.detours){for(const k of Object.keys(s.detours))if(k.split('@').slice(1).includes(id))delete s.detours[k];if(!Object.keys(s.detours).length)delete s.detours}
 }
 // A deleted stop's label anchor moves to the neighboring stop on the same side, or the label detaches.
 function moveAnchor(p:Project,n:Note,id:string){
@@ -348,6 +356,7 @@ export function isProject(v:Project):boolean{
     (v.insets===undefined||Array.isArray(v.insets)&&v.insets.every(i=>i&&insetVisibility.every(k=>i[k]===undefined||typeof i[k]==='boolean')&&(i.showSource===undefined||typeof i.showSource==='boolean')&&(i.style===undefined||insetStyles.includes(i.style))&&pos(i.center)&&pos(i.frame)&&typeof i.visible==='boolean'&&
       Number.isFinite(i.width)&&i.width>=120&&i.width<=600&&Number.isFinite(i.height)&&i.height>=100&&i.height<=480&&Number.isFinite(i.zoom)&&i.zoom>=1&&i.zoom<=5))&&
     (v.laneGap===undefined||[0,1,2].includes(v.laneGap))&&
+    (v.badgeEvery===undefined||v.badgeEvery==='fewer'||v.badgeEvery==='one')&&(v.badgeMerge===undefined||typeof v.badgeMerge==='boolean')&&
     (v.badgeScale===undefined||Number.isFinite(v.badgeScale)&&v.badgeScale>=60&&v.badgeScale<=150)&&
     (v.mods===undefined||validMods(v.mods))&&
     (v.modeHierarchy===undefined||typeof v.modeHierarchy==='boolean')&&
@@ -357,7 +366,7 @@ export function isProject(v:Project):boolean{
     [v.locked,v.hidden].every(list=>list===undefined||Array.isArray(list)&&list.every(g=>groups.includes(g)))&&
     (v.features===undefined||Array.isArray(v.features)&&v.features.every(f=>validFeature(f)&&lettering(f)&&
       id(f.id)&&str(f.name)&&pos(f.label)&&f.points.every(pos)&&[f.color,f.outline,f.labelColor].every(color)))&&
-    v.stops.every(s=>lettering(s)&&id(s.id)&&str(s.name)&&pos(s)&&pos(s.label)&&(!s.anchor||['start','middle','end'].includes(s.anchor))&&(s.trips===undefined||Number.isFinite(s.trips))&&(s.timepoint===undefined||typeof s.timepoint==='boolean'))&&
+    v.stops.every(s=>lettering(s)&&id(s.id)&&str(s.name)&&pos(s)&&pos(s.label)&&(!s.anchor||['start','middle','end'].includes(s.anchor))&&(s.trips===undefined||Number.isFinite(s.trips))&&(s.timepoint===undefined||typeof s.timepoint==='boolean')&&(s.apart===undefined||typeof s.apart==='boolean'))&&
     v.routes.every(r=>id(r.id)&&str(r.name)&&str(r.code)&&modes.includes(r.mode)&&str(r.frequency)&&color(r.color)&&
       r.days.every(str)&&r.stops.every(i=>ids.has(i))&&(!r.skipped||r.skipped.every(i=>treeStops(r).includes(i))))&&
     v.zones.every(z=>lettering(z)&&id(z.id)&&str(z.name)&&str(z.type)&&(z.days===undefined||Array.isArray(z.days)&&z.days.every(str))&&(z.opacity===undefined||zoneFills.includes(z.opacity))&&color(z.color)&&z.points.length>=3&&z.points.every(pos)&&pos(z.label))&&
@@ -412,5 +421,6 @@ function validViews(p:Project,ids:Set<string>){
   return !!p.routeViews&&typeof p.routeViews==='object'&&!Array.isArray(p.routeViews)&&Object.entries(p.routeViews).every(([id,s])=>
     routes.has(id)&&!!s&&typeof s==='object'&&list(s.routes,routes)&&!s.routes?.includes(id)&&list(s.arrows,routes)&&list(s.hiddenStops,ids)&&
     (s.layout===undefined||layouts.includes(s.layout))&&(s.flipped===undefined||typeof s.flipped==='boolean')&&(s.connections===undefined||typeof s.connections==='boolean')&&
-    validTurns(s.shape,-3,3,true)&&validTurns(s.arrowShapes,-3,3)&&validBadges(s.badges,routes))
+    validTurns(s.shape,-3,3,true)&&validTurns(s.arrowShapes,-4,3)&&validBadges(s.badges,routes)&&
+    (s.detours===undefined||!!s.detours&&typeof s.detours==='object'&&!Array.isArray(s.detours)&&Object.values(s.detours).every(n=>Number.isInteger(n)&&Math.abs(n)<=8)))
 }

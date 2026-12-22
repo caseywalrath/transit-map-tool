@@ -1,7 +1,7 @@
 // Drawing for the fixed map styles: paper textures, line treatments, stop and
 // badge shapes, and frame ornaments. Everything is plain SVG, so it exports as drawn.
 import {type XY,type Project,pt,plus,minus,scale,length,unit,textColor} from './model.ts'
-import {mix,fillOf,fonts,lineColor,themeFor,type MapTheme} from './styles.ts'
+import {mix,fillOf,fonts,lineColor,themeFor,type MapTheme,type BadgeKind} from './styles.ts'
 import {rounded,coord} from './geometry.ts'
 
 export type Box={x:number,y:number,w:number,h:number}
@@ -413,38 +413,52 @@ export function chipPad(t:MapTheme,wide:number,long:number){
 // The interchange capsule over shared lanes keeps square ends for angular styles.
 export const squareEnds=(t:MapTheme)=>['square','block','hex','cross','diamond'].includes(t.stop)
 
-// A route badge centred on 0,0. Returns the shape and the color and offset for its code.
-export function badgeShape(t:MapTheme,w:number,h:number,color:string,index:number,outline=''){
-  const rect=(extra='')=>`<rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="${t.badge}" fill="${color}" ${extra}/>`
-  const edge=outline?`stroke="${outline}" stroke-width="2"`:''
-  switch(t.bespoke?.badge){
-    case 'chip':{
-      const c=h*.32,x=w/2,y=h/2
-      return {shape:`<polygon points="${-x+c},${-y} ${x},${-y} ${x},${y-c} ${x-c},${y} ${-x},${y} ${-x},${-y+c}" fill="${color}" ${edge}/>`,text:textColor(color),dy:0}
-    }
+// A route badge centred on 0,0. Returns the shape and the color and offset for its code. An outlined
+// badge is hollow, and a lined one has a line inside its edge.
+export function badgeShape(t:MapTheme,w:number,h:number,color:string,index:number,outline='',kind:BadgeKind='Solid'){
+  const edge=outline?`stroke="${outline}" stroke-width="2"`:'',k=h/26,style=t.bespoke?.badge
+  const box=(inset:number,paint:string,radius=t.badge)=>`<rect x="${fixed(-w/2+inset)}" y="${fixed(-h/2+inset)}" width="${fixed(w-inset*2)}" height="${fixed(h-inset*2)}" rx="${fixed(Math.max(0,Math.min(radius,h/2)-inset))}" ${paint}/>`
+  // The body in the route color, then its hollow center or inner line. The outline covers half its width.
+  const body=(draw:(inset:number,paint:string)=>string,paint=edge,over='',dy=0)=>{
+    const lap=paint?1:0,ink=textColor(color)
+    const inner=kind==='Outlined'?draw((3+lap)*k,`fill="${fillOf(t)}"`):kind==='Lined'?draw((2.4+lap)*k,`fill="none" stroke="${ink}" stroke-width="${fixed(1.5*k)}"`):''
+    return {shape:draw(0,`fill="${color}" ${paint}`)+inner+(kind==='Solid'?over:''),text:kind==='Outlined'?t.ink:ink,dy}
+  }
+  switch(style){
+    case 'chip':
+      return body((inset,paint)=>{
+        const x=w/2-inset,y=h/2-inset,c=h*.32-inset*.586
+        return `<polygon points="${[[-x+c,-y],[x,-y],[x,y-c],[x-c,y],[-x,y],[-x,-y+c]].map(q=>q.map(fixed).join()).join(' ')}" ${paint}/>`
+      })
     case 'outline':
-      return {shape:`<rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="${t.badge}" fill="${fillOf(t)}" stroke="${color}" stroke-width="2.2"/>`,text:color,dy:0}
+      return body(box)
     case 'ic':{
       // A chip package: a black body with tinned pins above and below, a pin-1 dot and the code in the route's color.
       const n=Math.max(2,Math.round(w/7)),pitch=w/n
       const pins=Array.from({length:n},(_,i)=>{const px=fixed(-w/2+(i+.5)*pitch-1.2);return `<rect x="${px}" y="${fixed(-h/2-3.2)}" width="2.4" height="3.6" fill="#c9cfd3"/><rect x="${px}" y="${fixed(h/2-.4)}" width="2.4" height="3.6" fill="#c9cfd3"/>`}).join('')
-      return {shape:`${pins}<rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="1.5" fill="#15181a" stroke="#3a4044" stroke-width="1"/><circle cx="${fixed(-w/2+3.4)}" cy="${fixed(h/2-3.4)}" r="1.3" fill="#4a5256"/>`,text:color,dy:0}
+      const inner=kind==='Lined'?box(3.2*k,`fill="none" stroke="${color}" stroke-width="${fixed(1.4*k)}"`,2):kind==='Outlined'?box(1.2*k,`fill="${t.paper}" stroke="${color}" stroke-width="${fixed(2.4*k)}"`,2):`<circle cx="${fixed(-w/2+3.4)}" cy="${fixed(h/2-3.4)}" r="1.3" fill="#4a5256"/>`
+      return {shape:`${pins}${box(0,'fill="#15181a" stroke="#3a4044" stroke-width="1"',1.5)}${inner}`,text:color,dy:0}
     }
-    case 'car':{
+    case 'car':
       // A painted train-car piece: the route color, an ink edge and a highlight along its top.
-      return {shape:`<rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="${fixed(Math.min(4,h*.18))}" fill="${color}" stroke="${t.ink}" stroke-width="1.4"/><path d="M${fixed(-w/2+4)} ${fixed(-h/2+2.8)}H${fixed(w/2-4)}" stroke="#ffffff" stroke-opacity=".45" stroke-width="1.5" stroke-linecap="round"/>`,text:textColor(color),dy:0}
+      return body((inset,paint)=>box(inset,paint,Math.min(4,h*.18)),`stroke="${t.ink}" stroke-width="1.4"`,
+        `<path d="M${fixed(-w/2+4)} ${fixed(-h/2+2.8)}H${fixed(w/2-4)}" stroke="#ffffff" stroke-opacity=".45" stroke-width="1.5" stroke-linecap="round"/>`)
+    case 'pixel':{
+      const b=body((inset,paint)=>box(inset,paint+' shape-rendering="crispEdges"'),'')
+      return {...b,shape:`<rect x="${-w/2+3}" y="${-h/2+3}" width="${w}" height="${h}" fill="${mix(color,'#000000',.55)}" shape-rendering="crispEdges"/>${b.shape}`}
     }
-    case 'pixel':
-      return {shape:`<rect x="${-w/2+3}" y="${-h/2+3}" width="${w}" height="${h}" fill="${mix(color,'#000000',.55)}" shape-rendering="crispEdges"/><rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" fill="${color}" shape-rendering="crispEdges"/>`,text:textColor(color),dy:0}
     case 'shapes':{
-      const s=Math.max(w,h)
-      if(index%3===0)return {shape:`<circle r="${s/2+1}" fill="${color}" ${edge}/>`,text:textColor(color),dy:0}
-      if(index%3===1)return {shape:`<rect x="${-s/2}" y="${-s/2}" width="${s}" height="${s}" fill="${color}" ${edge}/>`,text:textColor(color),dy:0}
-      const side=s*1.55,top=-side*.6
-      return {shape:`<polygon points="0,${fixed(top)} ${fixed(side/2)},${fixed(top+side*.866)} ${fixed(-side/2)},${fixed(top+side*.866)}" fill="${color}" ${edge}/>`,text:textColor(color),dy:s*.16}
+      // These shapes have room for the inner line without the extra width.
+      const s=Math.max(kind==='Lined'?w-8*k:w,h)
+      if(index%3===0)return body((inset,paint)=>`<circle r="${fixed(s/2+1-inset)}" ${paint}/>`)
+      if(index%3===1)return body((inset,paint)=>`<rect x="${fixed(-s/2+inset)}" y="${fixed(-s/2+inset)}" width="${fixed(s-inset*2)}" height="${fixed(s-inset*2)}" ${paint}/>`)
+      return body((inset,paint)=>{
+        const side=s*1.55-inset*3.464,top=-s*.93+inset*2
+        return `<polygon points="0,${fixed(top)} ${fixed(side/2)},${fixed(top+side*.866)} ${fixed(-side/2)},${fixed(top+side*.866)}" ${paint}/>`
+      },edge,'',s*.16)
     }
   }
-  return {shape:rect(edge),text:textColor(color),dy:0}
+  return body(box)
 }
 
 // A small noise tile, drawn once per color, gives paper its grain.

@@ -222,19 +222,25 @@ function nearestSlot(color:string){
   return best
 }
 
-export type ModeStyle = {width:number,stop:number,pattern:'Solid'|'Dashed'|'Dotted'}
+export const badgeKinds=['Solid','Lined','Outlined'] as const
+export type BadgeKind=typeof badgeKinds[number]
+export type ModeStyle = {width:number,stop:number,pattern:'Solid'|'Dashed'|'Dotted',badge?:BadgeKind}
 export function modeStyle(p:Project,mode:string):ModeStyle{
   if(p.modeHierarchy!==false){
     const custom=p.modeStyles?.[mode]
     if(custom)return custom
-    if(mode==='Bus')return {width:75,stop:85,pattern:'Solid'}
   }
   return {width:100,stop:100,pattern:'Solid'}
+}
+// Badges tell modes apart: a white center for buses and ferries, an inner line for BRT, solid for the rest.
+export function badgeKind(p:Project,mode:string):BadgeKind{
+  if(p.modeHierarchy===false)return 'Solid'
+  return p.modeStyles?.[mode]?.badge??(mode==='BRT'?'Lined':mode==='Bus'||mode==='Ferry'?'Outlined':'Solid')
 }
 export function validModeStyle(style:ModeStyle){
   return !!style&&Number.isFinite(style.width)&&style.width>=40&&style.width<=140&&
     Number.isFinite(style.stop)&&style.stop>=60&&style.stop<=135&&
-    ['Solid','Dashed','Dotted'].includes(style.pattern)
+    ['Solid','Dashed','Dotted'].includes(style.pattern)&&(style.badge===undefined||badgeKinds.includes(style.badge))
 }
 // Round line caps extend half a stroke into each end of the gap.
 export function dashArray(pattern:ModeStyle['pattern'],width:number){

@@ -33,6 +33,9 @@ function packLanes(ids:string[],weights:Map<string,number>,laneGap=0){
     widths:new Map(ids.map(id=>[id,weights.get(id)!*ratio]))}
 }
 
+// How much the side a route approaches from counts at a stop, against 1 at an open junction.
+const HIDDEN=.1
+
 // Split at actual overlap boundaries, including when an express skips a station.
 // served: the stop positions (pointKey) at which each route calls.
 // swaps: pairs of route ids (swapKey) whose lanes trade places wherever they share a bundle.
@@ -76,13 +79,19 @@ export function corridors(segments:Map<string,Segment[]>,weights:Map<string,numb
   }
   // Sort once per connected bundle using the side that each branch approaches
   // from. A through train or a terminating service gets a neutral score.
+  // Where two routes must cross, an end at a stop both call at counts for less, so the lanes follow the
+  // open end and the crossing falls under the stop's mark.
+  const covered=(id:string,span:Span,q:XY)=>{
+    const k=pointKey(q)
+    return !!served.get(id)?.has(k)&&span.ids.some(n=>n!==id&&served.get(n)?.has(k))
+  }
   for(const [id,list] of pieces)list.forEach(({a,b,span},i)=>{
     if(span.ids.length<2)return
     const before=list[i-1],after=list[i+1]
     let side=0
-    if(before&&!span.links.has(before.span))side+=cross(span.axis,unit(minus(before.a,a)))
+    if(before&&!span.links.has(before.span))side+=cross(span.axis,unit(minus(before.a,a)))*(covered(id,span,a)?HIDDEN:1)
     else if(!i&&leads.has(id))side+=cross(span.axis,unit(minus(leads.get(id)!,a)))
-    if(after&&!span.links.has(after.span))side+=cross(span.axis,unit(minus(after.b,b)))
+    if(after&&!span.links.has(after.span))side+=cross(span.axis,unit(minus(after.b,b)))*(covered(id,span,b)?HIDDEN:1)
     // A branch joining an already occupied track needs the outermost lane.
     if(side)span.approach.set(id,(span.approach.get(id)||0)+side*span.ids.length)
   })
@@ -270,7 +279,11 @@ export function legRuns(path:XY[],covered:boolean[],widths:number[],radius=0):Ru
     if(covered[v]){
       const h=Math.min(UNDER_MARK,(enter[v]-leave[leg.from])*.45,(enter[next.to]-leave[v])*.45)
       changes.push({a:enter[v]-h,b:leave[v]+h,from:leg.width,to:next.width})
-    }else changes.push({a:enter[v],b:leave[v],from:leg.width,to:next.width})
+    }else{
+      // At a square corner the wider line starts just short of it, so its rounded end stays inside the corner.
+      const by=leave[v]>enter[v]?0:Math.min(Math.abs(next.width-leg.width)/2,(enter[v]-leave[leg.from])*.45,(enter[next.to]-leave[v])*.45)*Math.sign(next.width-leg.width)
+      changes.push({a:enter[v]+by,b:leave[v]+by,from:leg.width,to:next.width})
+    }
   }
   // Constant stretches take their leg's width; a change of zero length is a step at its corner.
   const runs:Run[]=[]
@@ -322,11 +335,107 @@ function skipperSides(queue:Span[],scores:Map<string,number>,served:Map<string,S
   return sides
 }
 
+// For drawing only: parallel lines of different routes too close together for their lanes to fit side by
+// side are drawn on one line, so they get lanes of one corridor. A line that runs through a station, an
+// arrow tip or a detached bend stays; one shaped by bends alone moves over to it, keeping the angles of
+// the lines it meets where it can. Points move in place; returns how far, like snapNear. width gives a
+// route's line width, and most how wide a corridor gets.
+export function joinClose(pieces:(SnapPiece&{lane:string})[],width:(lane:string)=>number,most:number){
+  type V={at:XY,fixed:boolean,next:Set<V>,to?:XY}
+  type Edge={a:V,b:V,lane:string}
+  type Line={u:XY,off:number,verts:Set<V>,edges:Edge[],fixed:boolean,done?:boolean}
+  const verts=new Map<string,V>(),edges:Edge[]=[]
+  const vert=(q:XY,fixed:boolean)=>{
+    const k=pointKey(q),v=verts.get(k)||{at:pt(q.x,q.y),fixed:false,next:new Set<V>()}
+    verts.set(k,v);v.fixed||=fixed
+    return v
+  }
+  for(const pc of pieces)for(let j=0;j<pc.pts.length;j++){
+    const b=vert(pc.pts[j],pc.fixed[j])
+    if(!j)continue
+    const a=vert(pc.pts[j-1],pc.fixed[j-1])
+    if(a===b)continue
+    a.next.add(b);b.next.add(a);edges.push({a,b,lane:pc.lane})
+  }
+  // Edges on one infinite line that touch or overlap make one line of the drawing.
+  const axes=new Map<string,{u:XY,list:{e:Edge,off:number,lo:number,hi:number}[]}>()
+  for(const e of edges){
+    let u=unit(minus(e.b.at,e.a.at))
+    if(u.x<-1e-6||Math.abs(u.x)<=1e-6&&u.y<0)u=scale(u,-1)
+    const k=Math.round(u.x*1000)+','+Math.round(u.y*1000),group=axes.get(k)||{u,list:[]}
+    axes.set(k,group)
+    const s=dot(e.a.at,group.u),t=dot(e.b.at,group.u)
+    group.list.push({e,off:cross(group.u,e.a.at),lo:Math.min(s,t),hi:Math.max(s,t)})
+  }
+  for(const {u,list} of axes.values()){
+    list.sort((a,b)=>Math.round(a.off*100)-Math.round(b.off*100)||a.lo-b.lo)
+    const lines:Line[]=[]
+    let end=-Infinity
+    for(const {e,off,lo,hi} of list){
+      let line=lines.at(-1)
+      if(!line||Math.abs(line.off-off)>.02||lo>end+.01){line={u,off,verts:new Set(),edges:[],fixed:false};lines.push(line);end=-Infinity}
+      line.edges.push(e);line.verts.add(e.a).add(e.b);line.fixed||=e.a.fixed||e.b.fixed
+      end=Math.max(end,hi)
+    }
+    const along=(e:Edge)=>{const s=dot(e.a.at,u),t=dot(e.b.at,u);return [Math.min(s,t),Math.max(s,t)]}
+    // The widest the lines are where they run beside each other for a while, or undefined when they fit,
+    // when a route is on both, or when they only pass.
+    const clash=(m:Line,n:Line)=>{
+      const d=Math.abs(m.off-n.off)
+      for(const e of m.edges)for(const f of n.edges){
+        const [lo,hi]=along(e),[lo2,hi2]=along(f),from=Math.max(lo,lo2),to=Math.min(hi,hi2)
+        if(to-from<BESIDE)continue
+        const mid=(from+to)/2,lanes=(l:Line)=>new Set(l.edges.filter(k=>{const [s,t]=along(k);return s<mid&&t>mid}).map(k=>k.lane))
+        const a=lanes(m),b=lanes(n),wide=(set:Set<string>)=>Math.min(most,[...set].reduce((k,id)=>k+width(id),0))
+        if([...a].some(id=>b.has(id)))return false
+        if(d<(wide(a)+wide(b))/2-.5)return true
+      }
+      return false
+    }
+    const pairs:{from:Line,onto:Line,d:number}[]=[]
+    lines.forEach((m,i)=>{
+      for(let j=i+1;j<lines.length&&lines[j].off-m.off<most;j++){
+        const n=lines[j],d=n.off-m.off
+        if(d<.02||m.fixed&&n.fixed||!clash(m,n))continue
+        // The line with fewer routes moves, when either could.
+        const [from,onto]=m.fixed||!n.fixed&&m.edges.length>=n.edges.length?[n,m]:[m,n]
+        pairs.push({from,onto,d})
+      }
+    })
+    for(const {from,onto} of pairs.sort((a,b)=>a.d-b.d)){
+      if(from.done||onto.done||[...from.verts].some(v=>v.to))continue
+      const by=scale(normal(u),onto.off-from.off),to=new Map<V,XY>()
+      for(const v of from.verts){
+        let q=plus(v.at,by)
+        // Slide along the one line it meets, so that line keeps its angle, but never past its far end.
+        const others=[...v.next].filter(n=>!from.verts.has(n))
+        if(others.length===1){
+          const w=minus(others[0].at,v.at),det=cross(u,w),t=det?(onto.off-from.off)/det:0
+          const slid=plus(v.at,scale(w,t))
+          if(det&&t<=1.0001&&length(minus(slid,v.at))<=1.5*length(by))q=slid
+        }
+        to.set(v,q)
+      }
+      // A line too short to move without turning back on itself stays.
+      if(from.edges.some(e=>dot(minus(to.get(e.b)!,to.get(e.a)!),minus(e.b.at,e.a.at))<=0))continue
+      for(const [v,q] of to)v.to=q
+      from.done=onto.done=true
+    }
+  }
+  const moved=new Map<string,XY>()
+  for(const [k,v] of verts)if(v.to&&length(minus(v.to,v.at))>1e-6)moved.set(k,v.to)
+  for(const pc of pieces)for(const q of pc.pts){const to=moved.get(pointKey(q));if(to){q.x=to.x;q.y=to.y}}
+  return moved
+}
+// How far two lines must run beside each other to be drawn as one.
+const BESIDE=12
+
 // For drawing only: corners of different routes that nearly meet, closer than `tol`, are drawn as one
 // point, and a corner close to another route's line is drawn on it, so the routes share track there
-// instead of overlapping a little apart. Stations never move. Points move in place; returns how far
+// instead of overlapping a little apart. Stations never move, and a piece
+// at a detached bend (apart) neither moves nor draws others to it. Points move in place; returns how far
 // each moved point went, keyed by its old pointKey.
-export type SnapPiece={route:string,pts:XY[],fixed:boolean[]}
+export type SnapPiece={route:string,pts:XY[],fixed:boolean[],apart?:boolean}
 export function snapNear(pieces:SnapPiece[],tol:number){
   type V={at:XY,routes:Set<string>,fixed:boolean,to?:V,onto?:XY}
   const verts=new Map<string,V>()
@@ -361,7 +470,7 @@ export function snapNear(pieces:SnapPiece[],tol:number){
   // in coarser cells, by points along them, each cell also holding the lines that pass beside it.
   const lineCell=cell*4,lineKey=(x:number,y:number)=>x+','+y
   const segs=new Map<string,{a:XY,b:XY,route:string}[]>()
-  for(const pc of pieces)for(let j=1;j<pc.pts.length;j++){
+  for(const pc of pieces)if(!pc.apart)for(let j=1;j<pc.pts.length;j++){
     const a=pc.pts[j-1],b=pc.pts[j],seg={a,b,route:pc.route}
     const n=Math.ceil(length(minus(b,a))/(lineCell/2))
     for(let i=0;i<=n;i++){

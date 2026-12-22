@@ -1,8 +1,9 @@
 // Junctions: a bend that several routes share. Bends snap together into one when they meet, so the
 // routes turn as one there and Route view keeps them running side by side through it; detaching gives
 // one route its own bend again.
-import {type Project,type Route,type Stop,type XY,stopAt,forgetInView,pt,length,minus} from './model.ts'
-import {hasStop} from './branches.ts'
+import {type Project,type Route,type Stop,type XY,stopAt,forgetInView,pt,length,minus,plus,scale,unit} from './model.ts'
+import {nearest} from './geometry.ts'
+import {hasStop,legs} from './branches.ts'
 
 // Every stop list of the route: its main line and each branch's own stops.
 const lists=(r:Route)=>[r.stops,...(r.branches||[]).map(b=>b.stops)]
@@ -35,14 +36,42 @@ export function joinBends(p:Project,from:string,into:string){
   if(!canJoin(p,from,into))return false
   for(const r of p.routes)for(const list of lists(r))list.forEach((k,i)=>{if(k===from)list[i]=into})
   p.stops=p.stops.filter(s=>s.id!==from)
+  delete p.stops.find(s=>s.id===into)!.apart
   for(const v of Object.values(p.routeViews||{}))forgetInView(v,from)
   return true
 }
-// Route `routeId` leaves the junction: it gets a bend of its own at `at`, or at the junction.
+// A free point beside `s` for a detached bend or end of route `routeId`, far enough off to be seen and
+// to stay apart: two grid steps, or more on a fine grid. ways are the directions to try, best first; one
+// that comes out on a stop or on another route's line is passed over.
+export function clearSpot(p:Project,s:XY,routeId:string,ways:XY[],most=Infinity){
+  const g=p.grid||24,all=new Map(p.stops.map(k=>[k.id,k]))
+  const lines=p.routes.filter(r=>r.id!==routeId).flatMap(r=>legs(r).flatMap(l=>l.stops.slice(1).map((b,i)=>[all.get(l.stops[i])!,all.get(b)!])))
+  const steps=Math.max(1,Math.min(Math.max(2,Math.ceil(24/g)),Math.floor(most/g)))
+  let best:XY|undefined,room=-1
+  for(const way of ways){
+    const to=plus(s,scale(pt(Math.round(way.x),Math.round(way.y)),steps*g))
+    const q=p.snap?pt(Math.round(to.x/g)*g,Math.round(to.y/g)*g):to
+    const clear=Math.min(...p.stops.map(k=>length(minus(k,q))),...lines.map(([a,b])=>length(minus(q,nearest(q,a,b)))))
+    if(clear>=Math.min(g,12))return q
+    if(clear>room){best=q;room=clear}
+  }
+  return best
+}
+const turned=(u:XY,by:number)=>{const a=Math.round(Math.atan2(u.y,u.x)/(Math.PI/4))+by;return pt(Math.cos(a*Math.PI/4),Math.sin(a*Math.PI/4))}
+export const waysFrom=(u:XY,turns:number[])=>turns.map(by=>turned(u,by))
+// Where a route's detached bend goes: to the inside of its own turn, or to one side where it runs straight.
+function besideBend(p:Project,r:Route,s:Stop){
+  const line=legs(r).map(l=>l.stops).find(l=>l.includes(s.id))!,i=line.indexOf(s.id)
+  const sides=[line[i-1],line[i+1]].map(id=>p.stops.find(k=>k.id===id)).filter(k=>!!k).map(k=>minus(k,s)).filter(d=>length(d)>1e-6)
+  const inside=sides.map(unit).reduce((a,b)=>plus(a,b),pt()),most=Math.min(...sides.map(length))/2
+  const ways=length(inside)>.3?waysFrom(inside,[0,1,-1,2,-2,4,3,-3]):waysFrom(sides[0]||pt(1,0),[2,-2,1,-1,3,-3])
+  return clearSpot(p,s,r.id,ways,most)||pt(s.x,s.y)
+}
+// Route `routeId` leaves the junction: it gets a bend of its own at `at`, or a little way off the junction.
 export function detachBend(p:Project,routeId:string,id:string,at?:XY){
   const r=p.routes.find(k=>k.id===routeId),s=p.stops.find(k=>k.id===id)
   if(!r||!s?.bend||!isJunction(p,id)||!hasStop(r,id))return
-  const own:Stop={...stopAt(at||pt(s.x,s.y),s.name),bend:true}
+  const own:Stop={...stopAt(at||besideBend(p,r,s),s.name),bend:true,apart:true}
   p.stops.push(own)
   for(const list of lists(r))list.forEach((k,i)=>{if(k===id)list[i]=own.id})
   return own

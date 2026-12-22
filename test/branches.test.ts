@@ -4,7 +4,8 @@ import {blank,pt,newRoute,stopAt,isProject,removeStop,removeRoute,viewSettings,u
 import {legs,journeys,allStops,edges,branchName,capOf,branchOrder,servedStops} from '../src/branches.ts'
 import {layout} from '../src/geometry.ts'
 import {diagram,DIRS} from '../src/diagram.ts'
-import {shapeTarget,shapeAt,nudge,setShape,straightenFrom,bendAt,canBend,addBend,removeBend,usualLengths} from '../src/shaping.ts'
+import {shapeTarget,shapeAt,nudge,setShape,straightenFrom,bendAt,canBend,addBend,removeBend,usualLengths,setDetour} from '../src/shaping.ts'
+import {detourKey} from '../src/detours.ts'
 import {placeSegmentLabels,treePath,dragAlong} from '../src/segmentLabels.ts'
 import {describeChange} from '../src/changeLabel.ts'
 
@@ -234,4 +235,80 @@ test('the undo pill names branch changes',()=>{
   const again=structuredClone(p)
   r.branches!.push({id:'y',from:ids.b,stops:[ids.f]})
   assert.equal(describeChange(again,p)?.label,'Added branch To F')
+})
+test('an arrow back along its line runs beside it, by itself and when dragged there',()=>{
+  const {p}=forked(),r=p.routes[0],k=newRoute(1)
+  delete r.branches
+  const out=stopAt(pt(96,200),'Out');p.stops.push(out)
+  // From D the other route follows Main back toward C, then leaves it at a bend.
+  const bend=stopAt(pt(228,4),'Bend');bend.bend=true;p.stops.push(bend)
+  k.stops=[r.stops.at(-1)!,bend.id,out.id];p.routes.push(k)
+  updateRouteView(p,routeView(p,r.id,'horizontal'),{arrows:[k.id]})
+  const see=()=>{const v=routeView(p,r.id,'horizontal'),d=layout(p,v);return {v,d,a:d.plan!.arrows[0]}}
+  let {v,d,a}=see()
+  assert.equal(a.dir,(a.base+4)%8)
+  const line=d.tracks.get(a.key)!,main=d.tracks.get(r.id)!
+  assert.ok(line.every(q=>Math.abs(q.y-line[0].y)<.1),'level')
+  assert.ok(Math.abs(line[0].y-main.at(-1)!.y)>4,'in a lane of its own')
+  // Dragged off and back: straight back is allowed, valid when saved, and turns pass through it.
+  const target=()=>{const s=see();return {...s,s:shapeTarget(s.d,s.v,{kind:'arrow',id:s.a.key})!}}
+  let t=target()
+  assert.deepEqual(shapeAt(t.d,t.v,t.s,pt(t.s.pivot.x-3*t.d.plan!.unit,t.s.pivot.y)),{turn:-4,len:3})
+  setShape(p,t.v,t.s,{turn:3,len:2});t=target()
+  assert.deepEqual(nudge(t.v,t.s,'right'),{turn:-4,len:2})
+  setShape(p,t.v,t.s,{turn:-4,len:2});t=target()
+  assert.ok(isProject(JSON.parse(JSON.stringify(p))))
+  assert.equal(nudge(t.v,t.s,'left').turn,3)
+  assert.equal(nudge(t.v,t.s,'right').turn,-3)
+  // A route that only heads roughly that way keeps to a free direction.
+  updateRouteView(p,t.v,{arrowShapes:undefined})
+  bend.x=200;bend.y=60
+  assert.notEqual(see().a.dir,(a.base+4)%8)
+})
+test('hiding a stop in Route view keeps a connecting route whole past it',()=>{
+  const p=forked(),r=p.r,k=newRoute(1)
+  k.stops=[p.ids.a,p.ids.b,p.ids.c];p.p.routes.push(k)
+  for(const kind of ['horizontal','drawn'] as const){
+    updateRouteView(p.p,routeView(p.p,r.id,kind),{layout:kind,arrows:[k.id],hiddenStops:[p.ids.b]})
+    const d=layout(p.p,routeView(p.p,r.id,kind))
+    assert.equal(d.legs.filter(l=>l.r.id===k.id&&l.arrow).length,0,kind)
+    assert.equal(d.legs.filter(l=>l.r.id===k.id).length,1,kind)
+  }
+})
+test('a connecting route that strays from the line on the map loops beside it, and can be set by hand',()=>{
+  const {p,r,ids}=forked(),k=newRoute(1);delete r.branches
+  const [x,y]=[stopAt(pt(96,120),'Bend'),stopAt(pt(192,120),'Bend')]
+  x.bend=y.bend=true;p.stops.push(x,y)
+  k.stops=[ids.a,x.id,y.id,ids.d];p.routes.push(k)
+  for(const kind of ['horizontal','vertical'] as const)for(const flipped of [false,true]){
+    updateRouteView(p,routeView(p,r.id,kind),{layout:kind,flipped,arrows:[k.id],detours:undefined})
+    const see=()=>{const v=routeView(p,r.id,kind,flipped),d=layout(p,v),t=d.plan!.detours[0];return {v,d,t,s:shapeTarget(d,v,{kind:'detour',id:t.key})!,track:d.tracks.get(k.id+'#0')!}}
+    const across=(q:{x:number,y:number})=>kind==='horizontal'?q.y:q.x
+    let s=see()
+    assert.ok(s.t.out&&s.t.label)
+    if(kind==='horizontal')assert.ok(s.t.out>0,'south of the line, as on the map')
+    assert.equal(Math.round(Math.max(...s.track.map(q=>Math.abs(across(q))))/s.d.plan!.unit),2)
+    // A drag sets the distance, across to the other side too.
+    const by=kind==='horizontal'?pt(0,-3*s.d.plan!.unit):pt(-3*s.d.plan!.unit,0)
+    assert.deepEqual(shapeAt(s.d,s.v,s.s,pt(s.s.pivot.x+by.x,s.s.pivot.y+by.y)),{turn:0,len:-3})
+    setShape(p,s.v,s.s,{turn:0,len:-3});s=see()
+    assert.equal(s.t.out,-3)
+    assert.ok(isProject(JSON.parse(JSON.stringify(p))))
+    setDetour(p,s.v,s.s,'line');s=see()
+    assert.equal(s.t.out,0)
+    assert.ok(s.t.label,'its badge stays, to bring the loop back')
+    assert.ok(s.track.every(q=>Math.abs(across(q))<15))
+    setDetour(p,s.v,s.s,'own');s=see()
+    assert.equal(s.t.out,s.t.auto)
+    straightenFrom(p,s.v,s.d,s.s)
+    assert.equal(p.routeViews![r.id].detours,undefined)
+  }
+  // Close beside the line is not a detour.
+  x.y=y.y=20
+  assert.equal(layout(p,routeView(p,r.id,'horizontal')).plan!.detours[0].out,0)
+  // A saved loop goes with its stop.
+  updateRouteView(p,routeView(p,r.id,'horizontal'),{detours:{[detourKey(k.id,ids.a,ids.d)]:2}})
+  assert.equal(layout(p,routeView(p,r.id,'horizontal')).plan!.detours[0].out,2)
+  removeStop(p,ids.d)
+  assert.equal(p.routeViews![r.id].detours,undefined)
 })

@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {blank,pt,newRoute,stopAt,isProject,drawOrder,restack,type Project} from '../src/model.ts'
-import {trimStops,trimTo,moveEnd,beside,shared,type EndRef} from '../src/routeEnds.ts'
+import {layout} from '../src/geometry.ts'
+import {describeChange} from '../src/changeLabel.ts'
+import {trimStops,trimTo,moveEnd,beside,shared,pullArrow,type EndRef} from '../src/routeEnds.ts'
 
 // Routes as lists of stop names; a stop with the same name is shared.
 function build(lines:string[][]){
@@ -67,12 +69,13 @@ test('moving the end to open map moves a stop of its own, or gives it a new one 
   const ref:EndRef={route:p.routes[0].id,end:'end'}
   assert.ok(shared(p,ref))
   const at=beside(p,ref)!
-  assert.deepEqual(at,pt(96+24,0))
+  // Off to the side, clear of the line and the stop it left.
+  assert.deepEqual(at,pt(96,48))
   assert.equal(moveEnd(p,ref,{at}),'')
   const end=p.stops.find(s=>s.id===p.routes[0].stops.at(-1))!
   assert.notEqual(end.id,id('C'))
   assert.equal(end.name,'C')
-  assert.deepEqual([end.x,end.y],[120,0])
+  assert.deepEqual([end.x,end.y],[96,48])
   assert.deepEqual(names(p.routes[1].stops),['C','D'])
   assert.ok(!shared(p,ref))
   assert.equal(moveEnd(p,ref,{at:pt(200,200)}),'')
@@ -89,6 +92,34 @@ test('a stop that leaves a route stops being skipped by it, and its Route view f
   assert.equal(r.skipped,undefined)
   assert.equal(p.routeViews[r.id].hiddenStops,undefined)
   assert.ok(has(p,id('C')))
+})
+test('an arrow pulls out past its last stop to any distance, and trims back to it',()=>{
+  const {p,id,names}=build([['A','B','C']])
+  const r=p.routes[0],end:EndRef={route:r.id,end:'end'},start:EndRef={route:r.id,end:'start'}
+  assert.ok(!pullArrow(p,end,pt(480,0)),'only an arrow runs on')
+  r.ends={start:'arrow',end:'arrow'}
+  const before=structuredClone(p)
+  assert.ok(pullArrow(p,end,pt(480,0)))
+  assert.equal(describeChange(before,p)?.label,'Extended the arrow on R0')
+  assert.ok(pullArrow(p,start,pt(-240,0)))
+  assert.deepEqual(names(r.stops),['Bend','A','B','C','Bend'])
+  assert.ok(isProject(p))
+  const d=layout(p,{view:'network'} as Parameters<typeof layout>[1])
+  assert.deepEqual(d.caps.map(c=>[c.from.x,c.dir.x]),[[-240,-1],[480,1]])
+  assert.equal([...d.counts.values()].filter(n=>n>0).length,3,'the tips are not stops')
+  assert.equal(moveEnd(p,end,{at:pt(720,0)}),'')
+  assert.equal(r.stops.length,5)
+  assert.ok(trimTo(p,end,id('C')))
+  assert.deepEqual(names(r.stops),['Bend','A','B','C'])
+})
+test('an arrow tip shared in a junction moves away as a bend, not a stop',()=>{
+  const {p}=build([['A','B','T'],['X','T','Y']])
+  const t=p.stops.find(s=>s.name==='T')!;t.bend=true
+  p.routes[0].ends={end:'arrow'}
+  assert.equal(moveEnd(p,{route:p.routes[0].id,end:'end'},{at:pt(480,48),name:'New'}),'')
+  const now=p.stops.find(s=>s.id===p.routes[0].stops.at(-1))!
+  assert.notEqual(now.id,t.id)
+  assert.equal(now.bend,true)
 })
 
 test('bring to front and send to back restack routes without reordering the list',()=>{

@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Route badges and the legend tell modes apart in every map style: outlined for Bus and Ferry, lined for BRT, solid for the rest. Style by mode has a Badge choice for each mode. Saved as an optional `badge` in `modeStyles`; older projects open unchanged in shape and take the new badges.
+- With Snap on, Simplify network's compression sliders keep stops on the current grid and level and upright lines straight. Changing the grid while the panel is open updates the preview.
+- Detaching a route from a junction moves its bend visibly off the junction, and small drags no longer rejoin it by accident. Detaching a route's end from a shared stop puts the new end off to the side. Saved as an optional `apart` flag on the detached bend; older projects open unchanged.
+- In a horizontal or vertical Route view, a connecting route that leaves the line between two stops on the map is drawn as a loop beside it. Drag its badge, or use its menu, to set how far out it goes, switch sides or run it along the line. Saved as an optional `detours` map in each route's `routeViews` setup; older projects open unchanged.
+- Badge frequency (Normal, Fewer or One per route) and Combine badges (one badge for same-color routes on shared track), beside Badge size, make route badges less intrusive. Saved as optional `badgeEvery` and `badgeMerge`; older projects open unchanged.
+- In a horizontal or vertical Route view, a connecting route's arrow can turn straight back to run beside the line, and does so by itself when the route runs back along the line on the map. A saved arrow turn can now be −4 (180°) as well as −3 to 3; older projects open unchanged, but earlier versions reject a project that uses it.
+- An arrow at a route's end can run on any distance past its last stop: drag the plus handle beyond the arrow on the network map, and back onto the stop to return it to its usual length. The saved project shape is unchanged.
 - Bring to front and Send to back in a route's menu choose which line is drawn on top where routes cross, without reordering the route list. Saved as an optional `layer` on each route; older projects open unchanged.
 - Route view badges can be dragged to a new place, and hidden from their menu (Hide badge), with Delete, or from the new Route badge switch in the Route section, which also brings them back. Reset position in the menu returns a badge to its usual place. Saved as an optional `badges` map in each route's `routeViews` setup; older projects open unchanged.
 - GTFS import draws each route's patterns as a main line with branches, instead of keeping only its most common pattern. Branches get their own frequency and days, and frequencies come from the timetable when the feed has no frequencies.txt. A new Arrange patterns step can send a route's patterns to separate routes. Station names drop a trailing NB, SB, EB or WB, and nearby stops named W 112th Ave and 112th Ave, or 104th Ave and 104th Ave BRT, merge into one station. The saved project shape is unchanged.
@@ -49,6 +56,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- In Route view's sidebar, the route picker is a plain row without a box, lined up with the routes added below it, and long badges such as BRT-S stay on one line.
+- Bus lines and stops draw at the same size as other modes by default, so existing maps show thicker bus lines. Widths set in Style by mode are kept.
+- Corbusier, Moderne and Rohan fill the badges of modes set to Solid, where every badge was hollow before.
+- Parallel routes too close together to fit side by side are drawn as lanes of one corridor instead of overlapping, and a crossing two routes can't avoid is put under a stop they share. Saved positions don't change. Maps with Swap lanes on may need it turned off where the automatic order is now right.
 - Right-click menus are shorter. The map's menu no longer repeats Center, Zoom in, Zoom out, Fit map, Show grid, Snap to grid or Layers, which have their own controls; Route view menus drop the camera items too. A route's menu offers Extend and the arrow for the end nearer the pointer, named by its end stop, lists Swap lanes only for the routes beside it there, and leaves out Show route badges (in Route settings) and Open in route view (on the route bar). Include in exports moves to a basemap feature's settings, and Duplicate label to the bar's More menu for stops and to the zone's name for zones. Entries that could not act at that spot, such as Send to back for a route already at the back or Remove corner on a three-cornered zone, are left out instead of greyed.
 
 - Shared track looks more even. Lines are thinned to no less than 75% of their width, so a busy corridor widens instead. A line no longer tapers along a straight stretch or into a bend: each straight leg keeps one width, and the change goes under the station mark where the line joins or leaves other lines, along the short diagonal where it moves into its lane, or around the curve of a corner. The saved project shape is unchanged.
@@ -78,11 +89,13 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- A right-click in the first moments after the page loads opens the menu instead of being ignored.
+- Hiding a stop in Route view no longer breaks a connecting route's line there into two arrows.
 - In Moderne, Wien, Flux, Solstice, Chiba, Hallows and Doodle, a line's edging, halo or pad no longer covers part of the line beside it in a shared corridor: edgings are drawn under all the lines, so every lane shows at its full width.
 - A project with a branch turned past 90° in Route view was rejected when reopened or imported; saved turns may now reach 135°.
 - Moving vehicles no longer speed up while a route is being adjusted; a redraw used to advance their clock.
 - On a touch screen, tapping a button or menu item no longer flashes gray before it acts: the browser's tap highlight is off and hover highlights apply only where a pointer can hover.
-- Route badge and marker text stays readable on light route colors: white while it keeps at least 3:1 contrast (the WCAG minimum for bold text), dark otherwise. Amber, green and cyan badges now take dark text on the map, in exports and in the interface.
+- Route badge and marker text stays readable on light route colors: white unless the color is too light for it (below 2.4:1 contrast), dark otherwise. Amber and cyan badges now take dark text, while green, orange and pink keep white, on the map, in exports and in the interface.
 - A click in the sidebar in the first moments after the page loads is no longer ignored.
 
 ## [0.1.0]

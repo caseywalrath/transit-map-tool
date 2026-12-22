@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {blank,pt,newRoute,stopAt,isProject,type Project,type Stop} from '../src/model.ts'
+import {length,minus,blank,pt,newRoute,stopAt,isProject,type Project,type Stop} from '../src/model.ts'
 import {layout} from '../src/geometry.ts'
 import {canJoin,joinBends,detachBend,isJunction,joinableBend,junctionsAmong} from '../src/junctions.ts'
 
@@ -30,7 +30,10 @@ test('bends of two routes join into one junction, and a route can detach from it
   const own=detachBend(p,b.id,j1.id)!
   assert.equal(b.stops[1],own.id)
   assert.equal(a.stops[1],j1.id)
-  assert.deepEqual([own.x,own.y,own.bend],[240,120,true])
+  // It moves off the junction, to the inside of its own turn, and stays apart there.
+  assert.ok(length(minus(own,j1))>=24)
+  assert.ok(own.y>j1.y&&own.bend&&own.apart)
+  assert.ok(isProject(JSON.parse(JSON.stringify(p))))
   assert.ok(!isJunction(p,j1.id))
 })
 test('a route never joins its own bend',()=>{
@@ -62,4 +65,17 @@ test('Route view runs routes together from a junction',()=>{
   // In one route's own Route view the junction is just a bend.
   delete p.routeViews
   assert.equal(layout(p,view).plan!.junctions.size,0)
+})
+
+test('a detached bend is drawn where it is, close to the junction, until it joins again',()=>{
+  const {p,b,j1,j2}=twoRoutes()
+  joinBends(p,j2.id,j1.id)
+  const own=detachBend(p,b.id,j1.id,pt(j1.x,j1.y+8))!
+  const drawn=()=>layout(p,settings).stops.get(own.id)!
+  assert.equal(drawn().y,j1.y+8)
+  delete own.apart
+  assert.equal(drawn().y,j1.y,'an ordinary corner that close is drawn as one with the junction')
+  own.apart=true
+  assert.ok(joinBends(p,j1.id,own.id))
+  assert.equal(own.apart,undefined)
 })

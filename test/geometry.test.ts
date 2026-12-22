@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {blank,pt,sample,corridorDemo,isProject,newRoute,codeFrom,stopAt,removeRoute,removeStop,setService,setServiceDay,countStops,palette,textColor,luminance} from '../src/model.ts'
+import {blank,pt,sample,corridorDemo,isProject,newRoute,codeFrom,stopAt,removeRoute,removeStop,setService,setServiceDay,countStops,palette,textColor,WHITE_TEXT,luminance} from '../src/model.ts'
 import {feature,prepare,canEdit,insertFeature,presets,type Kind} from '../src/features.ts'
 import {lineColor,gridSizes,gridName,themeFor,themes,chooseStyle,modeStyle,additionalColors,parseHex,parseRGB,rgbValues,inSeason} from '../src/styles.ts'
 import {elbow,snap,layout,nearest,world,unworld} from '../src/geometry.ts'
@@ -233,15 +233,15 @@ test('switching presets and dark mode retains customizations per project',()=>{
   assert.equal(themeFor(p).radius,38)
   assert.ok(isProject(p))
 })
-test('bus weight is independent of BRT and mode overrides scale with map style',()=>{
+test('modes share one width by default and mode overrides scale with map style',()=>{
   const p=sample()
   const width=(mode:string)=>{
     const r=p.routes.find(r=>r.mode===mode)!
     return layout(p,settings).runs.get(r.id)![0].width
   }
-  assert.equal(width('Bus'),width('Rail')*.75)
+  assert.equal(width('Bus'),width('Rail'))
   assert.equal(width('BRT'),width('Rail'))
-  assert.equal(modeStyle(p,'Bus').stop,85)
+  assert.equal(modeStyle(p,'Bus').stop,100)
   p.modeStyles={Bus:{width:60,stop:72,pattern:'Dashed'}}
   chooseStyle(p,'fjord')
   assert.equal(width('Bus'),themes.fjord.width*.6)
@@ -259,8 +259,28 @@ test('bus weight is independent of BRT and mode overrides scale with map style',
   assert.ok(!isProject({...p,modeStyles:{Bus:{...p.modeStyles.Bus,width:0}}}))
   assert.ok(!isProject({...p,modeStyles:{Bus:{...p.modeStyles.Bus,pattern:'invalid' as never}}}))
 })
+test('badges tell modes apart: outlined for bus, lined for BRT, solid for rail',async()=>{
+  const {badgeKind}=await import('../src/styles.ts'),{badgeWidth}=await import('../src/geometry.ts'),{badgeShape}=await import('../src/bespoke.ts')
+  const p=sample(),bus=p.routes.find(r=>r.mode==='Bus')!
+  assert.deepEqual(['Rail','Light rail','Subway','Tram','BRT','Bus','Ferry','Other'].map(m=>badgeKind(p,m)),['Solid','Solid','Solid','Solid','Lined','Outlined','Outlined','Solid'])
+  assert.equal(badgeWidth(p,{...bus,mode:'BRT'}),badgeWidth(p,bus)+8)
+  // A mode styled before badges were a choice keeps its default badge.
+  p.modeStyles={Bus:{width:60,stop:72,pattern:'Dashed'}}
+  assert.equal(badgeKind(p,'Bus'),'Outlined')
+  p.modeStyles.Bus.badge='Solid'
+  assert.equal(badgeKind(p,'Bus'),'Solid')
+  assert.ok(isProject(JSON.parse(JSON.stringify(p))))
+  assert.ok(!isProject({...p,modeStyles:{Bus:{...p.modeStyles.Bus,badge:'Hollow' as never}}}))
+  assert.equal(badgeKind({...p,modeHierarchy:false},'BRT'),'Solid')
+  // Every style draws the three kinds differently.
+  for(const key of Object.keys(themes)){
+    const t=themeFor(p,key),made=(['Solid','Lined','Outlined'] as const).map(kind=>badgeShape(t,40,26,'#3b6ef6',0,t.paper,kind).shape)
+    assert.equal(new Set(made).size,3,key)
+  }
+})
 test('mixed-width lanes stay separated, centered and proportional through a turn',()=>{
   const p=blank('Shared line')
+  p.modeStyles={Bus:{width:75,stop:85,pattern:'Solid'}}
   p.stops=[pt(),pt(100),pt(100,100)].map((q,i)=>stopAt(q,String(i)))
   p.routes=['Bus','Rail','Bus','BRT'].map((mode,i)=>{
     const stops=p.stops.map(s=>s.id)
@@ -528,12 +548,12 @@ test('Dessau side title stays small on a phone-width editor screen but keeps its
   assert.ok(font(furniture(theme,phone,phone.w/52,furnitureInfo(p,true),'over'))>small)
 })
 
-test('badge text keeps at least 3:1 contrast on every palette color, preferring white', ()=>{
+test('badge text is white unless the color is too light for it', ()=>{
   const full=(c:string)=>c==='#fff'?'#ffffff':c,contrast=(a:string,b:string)=>{const [x,y]=[luminance(full(a)),luminance(full(b))].sort((m,n)=>n-m);return (x+.05)/(y+.05)}
-  for(const color of palette)assert.ok(contrast(color,textColor(color))>=3,color)
-  // White stays on reds, blues and dark colors; amber, green and cyan take dark text.
-  for(const color of ['#f34652','#3076f6','#9056ee','#164d94','#273249'])assert.equal(textColor(color),'#fff',color)
-  for(const color of ['#ffa610','#0cbb83','#12b8da'])assert.equal(textColor(color),'#182134',color)
+  for(const color of palette)assert.ok(contrast(color,textColor(color))>=(textColor(color)==='#fff'?WHITE_TEXT:3),color)
+  // White stays on all but the lightest colors; amber and cyan take dark text.
+  for(const color of ['#f34652','#3076f6','#0cbb83','#f87532','#f26ba9','#9056ee','#164d94','#273249'])assert.equal(textColor(color),'#fff',color)
+  for(const color of ['#ffa610','#12b8da','#ffc25c'])assert.equal(textColor(color),'#182134',color)
   assert.equal(textColor('#ffffff'),'#182134')
   assert.equal(textColor('#000000'),'#fff')
 })
@@ -562,4 +582,42 @@ test('lane gaps widen shared corridors up to a ceiling, then thin the lanes', ()
   assert.ok(isProject(JSON.parse(JSON.stringify(p))))
   p.laneGap=3
   assert.ok(!isProject(JSON.parse(JSON.stringify(p))))
+})
+
+// Three routes down x=0 from a shared stop: two turn off to the west and the east, and two more run
+// `apart` to the right of them, on bends alone.
+function closeLines(apart:number){
+  const p=blank('T');p.labels=false;p.codes=false
+  const add=(x:number,y:number,bend=false)=>{const s=stopAt(pt(x,y),'S');if(bend)s.bend=true;p.stops.push(s);return s.id}
+  const hub=add(0,0),north=add(0,-120),j=add(0,96,true),b=add(apart,132,true),c=add(apart,240,true)
+  const line=(...stops:string[])=>{const r=newRoute(p.routes.length);r.stops=stops;r.mode='Bus';p.routes.push(r);return r}
+  const west=line(north,hub,j,add(-120,96)),east=line(add(-120,0),hub,j,add(120,96))
+  const s1=line(north,hub,b,c,add(120,240)),s2=line(north,hub,b,add(120,132))
+  return {p,j,b,west,east,s1,s2}
+}
+const laneAt=(d:ReturnType<typeof layout>,id:string,y:number)=>{
+  const t=d.tracks.get(id)!,i=t.findIndex((q,k)=>k>0&&Math.min(q.y,t[k-1].y)<=y&&Math.max(q.y,t[k-1].y)>=y&&Math.abs(q.y-t[k-1].y)>1)
+  const a=t[i-1],b=t[i]
+  return a.x+(b.x-a.x)*(y-a.y)/(b.y-a.y)
+}
+test('parallel lines too close to fit side by side are drawn as lanes of one corridor',()=>{
+  const {p,b,west,east,s1,s2}=closeLines(12),d=layout(p,settings)
+  const lanes=[west,east,s1,s2].map(r=>laneAt(d,r.id,60)).sort((x,y)=>x-y)
+  const width=d.runs.get(east.id)!.reduce((n,r)=>Math.min(n,r.width),Infinity)
+  lanes.slice(1).forEach((x,i)=>assert.ok(x-lanes[i]>=width-.01,`lanes ${lanes}`))
+  assert.equal(p.stops.find(s=>s.id===b)!.x,12,'the saved bend keeps its place')
+  assert.equal(d.stops.get(b)!.x,0)
+  // Lines with room between them stay where they are.
+  const far=closeLines(36)
+  assert.equal(layout(far.p,settings).stops.get(far.b)!.x,36)
+})
+test('a crossing two routes cannot avoid falls under the stop, wherever the bend after it is',()=>{
+  for(const [dx,dy] of [[0,0],[-12,0],[-24,0],[0,24],[0,-12],[-24,24]]){
+    const {p,j,west,east}=closeLines(60)
+    // West gets a bend of its own.
+    const own={...stopAt(pt(dx,96+dy),'S'),bend:true,apart:true};p.stops.push(own)
+    west.stops[west.stops.indexOf(j)]=own.id
+    const d=layout(p,settings)
+    assert.ok(laneAt(d,west.id,40)<laneAt(d,east.id,40),`bend at ${dx}, ${dy}`)
+  }
 })

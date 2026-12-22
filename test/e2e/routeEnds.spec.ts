@@ -42,6 +42,44 @@ test('dragging a route’s end handle back along it trims the route, and End her
   expect(errors).toEqual([])
 })
 
+test('dragging an arrow’s handle runs the line on without a stop, and back returns it',async({page},info)=>{
+  const errors=watchErrors(page)
+  await openApp(page)
+  await newProject(page)
+  await chooseDrawRoute(page,false)
+  await clickCanvas(page,[[.3,.5],[.42,.5]])
+  await finishDrawing(page)
+  const line=await at(page,.39,.5)
+  await page.mouse.click(line.x,line.y,{button:'right'})
+  await page.locator('#menu .item',{hasText:/^Arrow at/}).click()
+  await expect(page.locator('#art .arrowCap')).toHaveCount(1)
+  const saved=()=>page.evaluate(()=>{
+    const all=Object.keys(localStorage).filter(k=>k.startsWith('transit-map-v1:')).map(k=>JSON.parse(localStorage.getItem(k)!))
+    const q=all.find(x=>x?.routes?.length===1)
+    return q?.routes[0].stops.map((id:string)=>{const s=q.stops.find((k:{id:string})=>k.id===id);return {x:s.x,y:s.y,bend:!!s.bend}})
+  })
+  const drag=async(fx:number,fy:number,shot?:string)=>{
+    const box=(await page.locator(`#canvas [data-kind="extend"][data-i="1"]`).boundingBox())!,to=await at(page,fx,fy)
+    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down()
+    await page.mouse.move(to.x,to.y,{steps:10})
+    await expect(page.locator('#draft path').first()).toBeAttached()
+    if(shot)await page.screenshot({path:info.outputPath(shot)})
+    await page.mouse.up()
+  }
+  await drag(.62,.5,'drag.png')
+  await expect.poll(async()=>(await saved()).map((s:{bend:boolean})=>s.bend)).toEqual([false,false,true])
+  const first=(await saved()).at(-1)
+  await page.screenshot({path:info.outputPath('pulled.png')})
+  // Longer, then shorter along its own line, then back onto the stop.
+  await drag(.72,.5)
+  await expect.poll(async()=>(await saved()).at(-1).x).toBeGreaterThan(first.x)
+  await drag(.62,.5)
+  await expect.poll(async()=>(await saved()).at(-1)).toEqual(first)
+  await drag(.42,.5)
+  await expect.poll(async()=>(await saved()).length).toBe(2)
+  expect(errors).toEqual([])
+})
+
 test('Bring to front and Send to back change which crossing route is drawn on top',async({page})=>{
   const errors=watchErrors(page)
   await openApp(page)

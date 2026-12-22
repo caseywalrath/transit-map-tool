@@ -50,8 +50,13 @@ test('a bend placed on another route’s bend makes a junction, and its menu det
   await page.locator('#menu .item',{hasText:/^Detach /}).first().click()
   await expect.poll(shared).toBe(0)
   // The detached bend is selected: drag it away, then back onto the junction, where it joins again.
+  // It already stands clear of the junction, so the detaching shows.
+  const p=await stored(page),own=p.stops.find((s:{apart?:boolean})=>s.apart)
+  const box=(await page.locator(`#canvas g[data-kind="stop"][data-id="${own.id}"]`).boundingBox())!
+  const mine={x:box.x+box.width/2,y:box.y+box.height/2}
+  expect(Math.hypot(mine.x-j.x,mine.y-j.y)).toBeGreaterThan(20)
   const away=await at(page,.55,.38)
-  await drag(page,j,away)
+  await drag(page,mine,away)
   await expect.poll(shared).toBe(0)
   await drag(page,away,j)
   await expect.poll(shared).toBe(1)

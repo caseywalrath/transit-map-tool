@@ -81,3 +81,28 @@ test.describe('storage keys',()=>{
     for(const old of ['sheetHeight','exportChoice','gestureHint'])expect(keys).not.toHaveProperty(old)
   })
 })
+
+test('Style by mode sets the badge of a mode, and undo restores it',async({page},info)=>{
+  test.skip(isPhone(info),'Desktop flow')
+  const errors=watchErrors(page)
+  await openApp(page)
+  await page.getByRole('button',{name:/^Map options/}).click()
+  await page.getByRole('button',{name:/Style by mode/}).click()
+  await expect(page.getByRole('radio',{name:'Outlined'})).toBeChecked()
+  await page.getByRole('radio',{name:'Lined',exact:true}).check({force:true})
+  const badge=async()=>((await storedProject(page))!.project as {modeStyles?:Record<string,{badge?:string}>}).modeStyles?.Bus?.badge
+  await expect.poll(badge).toBe('Lined')
+  await page.getByRole('button',{name:/^Undo/}).first().click()
+  await expect.poll(badge).toBe(undefined)
+  expect(errors).toEqual([])
+})
+
+test('a right-click opens the menu as soon as the page has loaded',async({page},info)=>{
+  test.skip(isPhone(info),'Right-click')
+  // A slowed clock keeps the click within the first moments after loading on any machine.
+  await page.addInitScript(()=>{const now=performance.now.bind(performance);performance.now=()=>now()/1000})
+  await openApp(page)
+  const box=(await page.locator('#canvas').boundingBox())!
+  await page.mouse.click(box.x+box.width/2,box.y+box.height/2,{button:'right'})
+  await expect(page.locator('#menu .item').first()).toBeVisible()
+})

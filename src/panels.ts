@@ -38,7 +38,7 @@ export const setSelectedMode=(x:string)=>selectedMode=x
 export function modeSettings(){
   inspect('Style by mode',modePanel(p,selectedMode),{back:styleSettings,reopen:modeSettings,live:true,tall:true,apply:fd=>{
     const styles=p.modeStyles??={}
-    styles[selectedMode]={width:Number(fd.get('modeWidth')),stop:Number(fd.get('modeStop')),pattern:val(fd,'pattern') as ModeStyle['pattern']}
+    styles[selectedMode]={width:Number(fd.get('modeWidth')),stop:Number(fd.get('modeStop')),pattern:val(fd,'pattern') as ModeStyle['pattern'],badge:val(fd,'badge') as ModeStyle['badge']}
     inspector.querySelector('.mode-card [aria-expanded=true] .mode-preview')!.outerHTML=modePreview(p,selectedMode)
   }})
 }
@@ -54,6 +54,8 @@ function styleApply(fd:FormData,t:HTMLInputElement){
     if(t.value)m.palette=[...themes[t.value].palette]
     else delete m.palette
   }else if(t.name==='badgeScale')p.badgeScale=Number(t.value)
+  else if(t.name==='badgeEvery'){if(t.value==='fewer'||t.value==='one')p.badgeEvery=t.value;else delete p.badgeEvery}
+  else if(t.name==='badgeMerge'){if(t.checked)p.badgeMerge=true;else delete p.badgeMerge}
   else if(t.name==='laneGap'){
     const n=Number(t.value)
     if(n)p.laneGap=n;else delete p.laneGap

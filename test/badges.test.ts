@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import {blank,pt,plus,sample,corridorDemo,isProject,newRoute,stopAt,viewSettings,setBadgeSpot,removeRoute,type Project} from '../src/model.ts'
 import {prepare} from '../src/features.ts'
 import {layout,badgeWidth} from '../src/geometry.ts'
-import {placeBadges,endBadges,spotFor,type BadgeView} from '../src/badges.ts'
+import {joinCodes,placeBadges,endBadges,spotFor,type BadgeView} from '../src/badges.ts'
 import {themes} from '../src/styles.ts'
 const settings={view:'network' as const,routeId:'',layout:'drawn' as const,sx:1,sy:1}
 const place=(p:Project,view:BadgeView)=>placeBadges(p,settings,layout(p,settings),view)
-const rect=(b:{r:{code:string},pos:{x:number,y:number}})=>{const w=badgeWidth(b.r as never)+4;return {x:b.pos.x-w/2,y:b.pos.y-15,w,h:30}}
+const rect=(b:{r:{code:string},pos:{x:number,y:number}})=>{const w=badgeWidth(sample(),b.r as never)+4;return {x:b.pos.x-w/2,y:b.pos.y-15,w,h:30}}
 const overlaps=(a:ReturnType<typeof rect>,b:ReturnType<typeof rect>)=>a.x<b.x+b.w-.5&&a.x+a.w>b.x+.5&&a.y<b.y+b.h-.5&&a.y+a.h>b.y+.5
 
 test('every visible route gets a badge on its line, clear of stops and other badges',()=>{
@@ -146,4 +146,28 @@ test('a Route view badge can be moved, follows its end when flipped, and can be 
   // Out-of-range or unknown entries are rejected.
   const bad=JSON.parse(JSON.stringify(p));bad.routeViews[r.id].badges={[r.id]:{along:1e6}}
   assert.ok(!isProject(bad))
+})
+test('Badge frequency thins badges but keeps one on every route',()=>{
+  const p=sample(),count=()=>{const list=place(p,{scale:2});for(const r of p.routes)assert.ok(list.some(b=>b.r.id===r.id),r.name);return list.length}
+  const normal=count()
+  p.badgeEvery='fewer';const fewer=count()
+  p.badgeEvery='one';const one=count()
+  assert.ok(normal>fewer&&fewer>=one,`${normal}, ${fewer}, ${one}`)
+  assert.equal(one,p.routes.length)
+  assert.ok(isProject(p))
+  assert.ok(!isProject({...p,badgeEvery:'never'} as never))
+})
+test('Combine badges joins same-color routes on shared track into one badge',()=>{
+  const p=blank('T'),ids=[0,300,600].map((x,i)=>{const s=stopAt(pt(x,0),'S'+i);p.stops.push(s);return s.id})
+  const codes=['BRT-S','BRT-N','35']
+  codes.forEach((code,i)=>{const r=newRoute(i);r.code=code;r.color=i<2?'#0cbb83':'#9056ee';r.customColor=true;r.stops=[...ids];p.routes.push(r)})
+  assert.ok(place(p,{scale:1}).every(b=>!b.r.code.includes('·')))
+  p.badgeMerge=true
+  const list=place(p,{scale:1})
+  assert.ok(list.some(b=>b.r.code==='BRT-N · S'))
+  assert.ok(!list.some(b=>b.r.code==='BRT-N'||b.r.code==='BRT-S'))
+  assert.ok(list.some(b=>b.r.code==='35'),'another color keeps its own')
+  list.forEach((a,i)=>list.slice(i+1).forEach(b=>assert.ok(!overlaps(rect(a),rect(b)))))
+  assert.equal(joinCodes(['10','2','1']),'1 · 2 · 10')
+  assert.equal(joinCodes(['A','A-B']),'A · A-B')
 })

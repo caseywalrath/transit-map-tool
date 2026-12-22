@@ -75,6 +75,7 @@ test('band compression holds the anchor still, so a long line out west does not 
 test('the longest run is a share of the map',()=>{
   // A square loop with a 1000-long spur: at 20% of the 1100-wide map the spur ends 220 from the loop.
   const p=build([[[0,0],[100,0],[100,100],[0,100],[0,0]],[[100,0],[1100,0]]])
+  p.snap=false
   const run=new SimplifyRun(p),s={...presets.geographic,detail:100,thin:false,runs:20}
   const out=run.run(s).project,end=stopAtXY(p,1100,0)
   const moved=out.stops.find(q=>q.id===end.id)!
@@ -175,4 +176,35 @@ test('presets are recognised and compression shrinks the map',()=>{
   const squeezed=run.run({...presets.diagram,outskirts:90,gaps:80,lines:'geo'}).project
   assert.ok(areaIndex(squeezed)<areaIndex(plain))
   assert.ok(Number.isFinite(trafficCentre(plain).x))
+})
+
+test('with Snap on, compression keeps stops on the grid and straight lines straight',()=>{
+  for(const grid of [12,24])for(const set of [{outskirts:40},{gaps:60},{outskirts:80,gaps:60,runs:15}]){
+    const p=sample();p.grid=grid
+    const run=new SimplifyRun(p),s={...presets.geographic,detail:100,thin:false,...set}
+    const was=new Map(p.stops.map(q=>[q.id,q]))
+    for(const lines of [true,false]){
+      const out=run.run(s,lines).project,at=new Map(out.stops.map(q=>[q.id,q]))
+      for(const q of out.stops)assert.ok(q.x%grid===0&&q.y%grid===0,`${q.name} at ${q.x}, ${q.y}`)
+      assert.equal(new Set(out.stops.map(q=>q.x+','+q.y)).size,out.stops.length,'no two stops on one point')
+      for(const r of out.routes)r.stops.slice(1).forEach((id,i)=>{
+        const a=was.get(r.stops[i])!,b=was.get(id)!,u=at.get(r.stops[i])!,w=at.get(id)!
+        for(const ax of ['x','y'] as const)if(a[ax]===b[ax])assert.equal(u[ax],w[ax],`${a.name} to ${b.name}`)
+        else assert.ok((b[ax]-a[ax])*(w[ax]-u[ax])>=0,'order kept')
+      })
+    }
+  }
+  // Without Snap, and without compression, nothing is put on the grid.
+  const p=sample();p.stops[0].x+=5
+  const kept=new SimplifyRun(p).run({...presets.geographic,detail:100,thin:false}).project
+  assert.equal(kept.stops[0].x,p.stops[0].x)
+  p.snap=false
+  const free=new SimplifyRun(p).run({...presets.geographic,detail:100,thin:false,outskirts:40}).project
+  assert.ok(free.stops.some(q=>q.x%p.grid!==0))
+})
+test('a gently curving line is not flattened onto one row',()=>{
+  const p=build([Array.from({length:40},(_,i)=>[i*30,Math.round(i*i/6)] as [number,number])]);p.grid=24;p.snap=true
+  const out=new SimplifyRun(p).run({...presets.geographic,detail:100,thin:false,gaps:30}).project
+  const ys=out.stops.map(q=>q.y)
+  assert.ok(Math.max(...ys)-Math.min(...ys)>150)
 })

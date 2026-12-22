@@ -20,6 +20,7 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `src/geometry.ts` | Grid, octilinear segments, laying out each route's legs (main line and branches) for the network and Route view, arrowheads at route ends, label placement and map projection |
 | `src/branches.ts` | A route as a tree: its legs, journeys, stops and edges, branch order and names, and end caps |
 | `src/diagram.ts` | Route view's horizontal and vertical diagrams: the spine, anchor and stretches walked out from it with saved turns and bends, connecting-route lanes and arrows, and where labels and chips go |
+| `src/detours.ts` | Whether a connecting route strays from a Route view diagram's line between two stops, and the loop drawn beside the line for it |
 | `src/shaping.ts` | Shaping a horizontal or vertical Route view: turning and lengthening a stretch, a bend or an arrow by drag, menu or arrow keys; adding and removing bends; and Straighten here |
 | `src/segmentLabels.ts` | Labels anchored to a stretch of route: the path through the route, the piece, orientation, side and fit, and dragging along the line |
 | `src/badges.ts` | Automatic route badge placement along the lines for the current view, and the start-of-line badge for each route in Route view |
@@ -65,6 +66,7 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `src/junctions.ts` | Junctions: bends several routes share, finding a bend to join, joining, detaching and the junctions among Route view's routes |
 | `src/simplify.ts` | Network graph, stop scoring and whole-network stop simplification |
 | `src/schematic.ts` | Whole-network layouts: compact scaling, greedy 45° straightening with refinement, the octilinear grid-graph schematic, and warping |
+| `src/gridAlign.ts` | Putting a compressed network back on the grid by whole rows and columns |
 | `src/compress.ts` | Space compression: radial falloff, density bands, shortened bridge runs, closing empty grid rows and columns, and nearest-stop carrying |
 | `src/insets.ts` | Inset frame resizing and pointer-centered zoom |
 | `src/pipeline.ts` | The Simplify network steps in order, with each step's result cached, plus presets and preview statistics |
