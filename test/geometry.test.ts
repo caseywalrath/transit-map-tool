@@ -233,15 +233,15 @@ test('switching presets and dark mode retains customizations per project',()=>{
   assert.equal(themeFor(p).radius,38)
   assert.ok(isProject(p))
 })
-test('bus weight is independent of BRT and mode overrides scale with map style',()=>{
+test('modes share one width by default and mode overrides scale with map style',()=>{
   const p=sample()
   const width=(mode:string)=>{
     const r=p.routes.find(r=>r.mode===mode)!
     return layout(p,settings).runs.get(r.id)![0].width
   }
-  assert.equal(width('Bus'),width('Rail')*.75)
+  assert.equal(width('Bus'),width('Rail'))
   assert.equal(width('BRT'),width('Rail'))
-  assert.equal(modeStyle(p,'Bus').stop,85)
+  assert.equal(modeStyle(p,'Bus').stop,100)
   p.modeStyles={Bus:{width:60,stop:72,pattern:'Dashed'}}
   chooseStyle(p,'fjord')
   assert.equal(width('Bus'),themes.fjord.width*.6)
@@ -259,8 +259,28 @@ test('bus weight is independent of BRT and mode overrides scale with map style',
   assert.ok(!isProject({...p,modeStyles:{Bus:{...p.modeStyles.Bus,width:0}}}))
   assert.ok(!isProject({...p,modeStyles:{Bus:{...p.modeStyles.Bus,pattern:'invalid' as never}}}))
 })
+test('badges tell modes apart: outlined for bus, lined for BRT, solid for rail',async()=>{
+  const {badgeKind}=await import('../src/styles.ts'),{badgeWidth}=await import('../src/geometry.ts'),{badgeShape}=await import('../src/bespoke.ts')
+  const p=sample(),bus=p.routes.find(r=>r.mode==='Bus')!
+  assert.deepEqual(['Rail','Light rail','Subway','Tram','BRT','Bus','Ferry','Other'].map(m=>badgeKind(p,m)),['Solid','Solid','Solid','Solid','Lined','Outlined','Outlined','Solid'])
+  assert.equal(badgeWidth(p,{...bus,mode:'BRT'}),badgeWidth(p,bus)+8)
+  // A mode styled before badges were a choice keeps its default badge.
+  p.modeStyles={Bus:{width:60,stop:72,pattern:'Dashed'}}
+  assert.equal(badgeKind(p,'Bus'),'Outlined')
+  p.modeStyles.Bus.badge='Solid'
+  assert.equal(badgeKind(p,'Bus'),'Solid')
+  assert.ok(isProject(JSON.parse(JSON.stringify(p))))
+  assert.ok(!isProject({...p,modeStyles:{Bus:{...p.modeStyles.Bus,badge:'Hollow' as never}}}))
+  assert.equal(badgeKind({...p,modeHierarchy:false},'BRT'),'Solid')
+  // Every style draws the three kinds differently.
+  for(const key of Object.keys(themes)){
+    const t=themeFor(p,key),made=(['Solid','Lined','Outlined'] as const).map(kind=>badgeShape(t,40,26,'#3b6ef6',0,t.paper,kind).shape)
+    assert.equal(new Set(made).size,3,key)
+  }
+})
 test('mixed-width lanes stay separated, centered and proportional through a turn',()=>{
   const p=blank('Shared line')
+  p.modeStyles={Bus:{width:75,stop:85,pattern:'Solid'}}
   p.stops=[pt(),pt(100),pt(100,100)].map((q,i)=>stopAt(q,String(i)))
   p.routes=['Bus','Rail','Bus','BRT'].map((mode,i)=>{
     const stops=p.stops.map(s=>s.id)

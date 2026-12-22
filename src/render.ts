@@ -1,7 +1,7 @@
 import {hiddenInSource,insetSource} from './insets.ts'
 import {transfersAt,showConnections} from './connections.ts'
 import {Plane,Hospital,GraduationCap,Landmark,Trees,Trophy,Ship,SquareParking,ShoppingBag,Hotel,BookOpen,Star,MapPin} from 'lucide'
-import {lineColor,themeFor,fonts,mix,dashArray,modeStyle,fillOf,type Landmark as SymbolName,type MapTheme as Theme} from './styles.ts'
+import {badgeKind,lineColor,themeFor,fonts,mix,dashArray,modeStyle,fillOf,type Landmark as SymbolName,type MapTheme as Theme} from './styles.ts'
 import {normal,laneOffset,pointKey,type Band} from './corridors.ts'
 import {runsOn,type Lettering,type Note,type Stop,type XY,type Project,type Settings,type Route,pt,plus,minus,mean,scale,length,unit,textColor,clamp,anchorFor,zoneFill,drawOrder} from './model.ts'
 import {type Drawing,badgeWidth,nearest,rounded,coord,world,ARROW_HEAD} from './geometry.ts'
@@ -59,8 +59,8 @@ function typeface(n:Lettering,style:Theme,size:number,weight:number){
     (own&&b.caps?' style="text-transform:uppercase"':'')+(own&&b.tracking?` letter-spacing="${b.tracking}"`:'')
 }
 // A route badge with its code, centred on 0,0.
-function routeBadge(t:Theme,r:Route,p:Project,color:string,w:number,h=26,size=15,outline=''){
-  const b=badgeShape(t,w,h,color,p.routes.indexOf(r),outline)
+export function routeBadge(t:Theme,r:Route,p:Project,color:string,w:number,h=26,size=15,outline=''){
+  const b=badgeShape(t,w,h,color,p.routes.indexOf(r),outline,badgeKind(p,r.mode))
   const scale=t.bespoke?.textScale||1
   return `${b.shape}<text fill="${b.text}" font-family="${fonts[t.font]}" font-size="${size*Math.min(scale,1.25)}" font-weight="850" text-anchor="middle" dy="${b.dy?b.dy+'px':'.35em'}"${b.dy?' dominant-baseline="middle"':''}>${esc(r.code)}</text>`
 }
@@ -286,7 +286,7 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
   for(const start of show('transit')?endBadges(p,v,d,taken):[]){
     const {r,pos,from,out,size,moved}=start,color=colors.get(r.id)!,run=d.runs.get(r.id)![0]
     // A badge moved off the line's axis stands on its own, without the stub joining it to the line.
-    const across=Math.abs((pos.x-from.x)*out.y-(pos.y-from.y)*out.x),w=badgeWidth(r)
+    const across=Math.abs((pos.x-from.x)*out.y-(pos.y-from.y)*out.x),w=badgeWidth(p,r)
     if(!moved||across<=4)paths+=`<g class="endStub" stroke-linecap="round" stroke-linejoin="round" fill="none">${routeInk(theme,[from,pos],color,run.width,dashArray(d.styles.get(r.id)!.pattern,run.width),p.routes.indexOf(r))}</g>`
     const chosen=edit&&sel?.kind==='endBadge'&&sel.id===r.id
     codes+=`<g class="routeBadge endBadge" ${edit?data('endBadge',r.id):'pointer-events="none"'} transform="${at(pos)} scale(${size})">${edit?`<rect x="${-w/2-6}" y="-19" width="${w+12}" height="38" rx="8" fill="transparent"${chosen?` stroke="${accent}" stroke-width="1.5" stroke-dasharray="4 3"`:''}/>`:''}${routeBadge(theme,r,p,color,w,26,15,theme.paper)}</g>`
@@ -355,8 +355,8 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
     if(!leg.arrow)continue
     const c=d.caps.find(k=>k.id===leg.id)
     if(!c)continue
-    const w=badgeWidth(leg.r)*.8,reach=Math.abs(c.dir.x)*w/2+Math.abs(c.dir.y)*12+8
-    codes+=`<g class="routeBadge arrowBadge" ${edit?`data-kind="arrow" data-id="${esc(leg.id)}"`:'pointer-events="none"'} transform="${at(plus(c.tip,scale(unit(c.dir),reach)))} scale(.8)">${edit?'<rect x="-24" y="-18" width="48" height="36" fill="transparent"/>':''}${routeBadge(theme,leg.r,p,colors.get(leg.id)!,badgeWidth(leg.r),26,15,theme.paper)}</g>`
+    const w=badgeWidth(p,leg.r)*.8,reach=Math.abs(c.dir.x)*w/2+Math.abs(c.dir.y)*12+8
+    codes+=`<g class="routeBadge arrowBadge" ${edit?`data-kind="arrow" data-id="${esc(leg.id)}"`:'pointer-events="none"'} transform="${at(plus(c.tip,scale(unit(c.dir),reach)))} scale(.8)">${edit?'<rect x="-24" y="-18" width="48" height="36" fill="transparent"/>':''}${routeBadge(theme,leg.r,p,colors.get(leg.id)!,badgeWidth(p,leg.r),26,15,theme.paper)}</g>`
   }
   // A connecting route's loop carries its badge, which also moves it.
   if(show('transit')&&d.plan)for(const t of d.plan.detours){
@@ -371,13 +371,13 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
       }
     }
     if(!pos)continue
-    codes+=`<g class="routeBadge detourBadge" ${edit?data('detour',t.key):'pointer-events="none"'} transform="${at(pos)} scale(.8)">${edit?'<rect x="-24" y="-18" width="48" height="36" fill="transparent"/>':''}${routeBadge(theme,t.route,p,colors.get(t.route.id)??lineColor(p,t.route),badgeWidth(t.route),26,15,theme.paper)}</g>`
+    codes+=`<g class="routeBadge detourBadge" ${edit?data('detour',t.key):'pointer-events="none"'} transform="${at(pos)} scale(.8)">${edit?'<rect x="-24" y="-18" width="48" height="36" fill="transparent"/>':''}${routeBadge(theme,t.route,p,colors.get(t.route.id)??lineColor(p,t.route),badgeWidth(p,t.route),26,15,theme.paper)}</g>`
   }
   if(show('transit')){
     const size=(p.badgeScale??100)/100
     for(const {r,pos} of placeBadges(p,v,d,view,taken)){
       if(hidden('badges',pos))continue
-      codes+=`<g class="routeBadge" pointer-events="none" transform="${at(pos)} scale(${size})">${routeBadge(theme,r,p,colors.get(r.id)!,badgeWidth(r),26,15,theme.paper)}</g>`
+      codes+=`<g class="routeBadge" pointer-events="none" transform="${at(pos)} scale(${size})">${routeBadge(theme,r,p,colors.get(r.id)!,badgeWidth(p,r),26,15,theme.paper)}</g>`
     }
   }
   // A shaped diagram's bends, as diamonds to drag; the selected one filled.
@@ -458,7 +458,7 @@ export function legend(p:Project,d:Drawing,style:Theme,transfers:boolean,v:Setti
   const row=(mark:string,text:string)=>rows.push({h:27,w:66+textWidth(text,13.5),draw:y=>`<g transform="translate(0 ${y+13.5})">${mark}<text x="66" dy=".35em" font-size="13.5" font-weight="560" fill="${ink}">${esc(text)}</text></g>`})
   const routeRow=(r:Route)=>{
     const color=d.colors.get(r.id)!,m=modeStyle(p,r.mode),width=Math.min(style.width*m.width/100,9)
-    const w=Math.min(badgeWidth(r)*.74,34)
+    const w=Math.min(badgeWidth(p,r)*.74,34)
     row(`<g transform="translate(${w/2} 0)">${routeBadge({...style,badge:Math.min(style.badge,6)},r,p,color,w,19,11.5)}</g>`+
       `<path d="M${w+7} 0H52" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-dasharray="${dashArray(r.pattern??m.pattern,width)}"/>`,r.name)
   }

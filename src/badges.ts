@@ -1,5 +1,5 @@
 import {type Drawing,badgeWidth} from './geometry.ts'
-import {themeFor} from './styles.ts'
+import {badgeKind,themeFor} from './styles.ts'
 import {runsOn,anchorFor,pt,plus,minus,scale,unit,length,clamp,BADGE_REACH,type XY,type Route,type Project,type Settings,type BadgeSpot} from './model.ts'
 
 // Route badges sit on their lines, placed afresh for each view. Every route that can be seen
@@ -158,7 +158,7 @@ function endBadge(p:Project,v:Settings,d:Drawing,r:Route,other:boolean,extra:Rec
   // An arrow at that end pushes the badge out beyond its tip.
   const cap=d.caps.find(c=>c.id===r.id&&length(minus(c.from,end))<.01)
   if(cap){next=end;end=cap.tip}
-  const size=(p.badgeScale??100)/100*END_SCALE,w=badgeWidth(r)*size,h=H*size
+  const size=(p.badgeScale??100)/100*END_SCALE,w=badgeWidth(p,r)*size,h=H*size
   const out=length(minus(end,next))>.01?unit(minus(end,next)):pt(-1,0)
   if(spot?.along!==undefined||spot?.across!==undefined){
     const pos=plus(end,plus(scale(out,spot.along??0),scale(pt(out.y,-out.x),spot.across??0)))
@@ -208,7 +208,7 @@ export function placeBadges(p:Project,v:Settings,d:Drawing,view:BadgeView,extra:
       return false
     })
     const row=[...lanes].filter(([id])=>id!==r.id).concat([[r.id,0]]).sort((a,b)=>a[1]-b[1])
-    const like=(id:string)=>routes.find(k=>k.id===id&&d.colors.get(k.id)===d.colors.get(r.id))
+    const like=(id:string)=>routes.find(k=>k.id===id&&badgeKind(p,k.mode)===badgeKind(p,r.mode)&&d.colors.get(k.id)===d.colors.get(r.id))
     let lo=row.findIndex(([id])=>id===r.id),hi=lo
     while(lo>0&&like(row[lo-1][0]))lo--
     while(hi<row.length-1&&like(row[hi+1][0]))hi++
@@ -225,7 +225,7 @@ export function placeBadges(p:Project,v:Settings,d:Drawing,view:BadgeView,extra:
   const collect=(limit?:Rect)=>{
     candidates.clear();total=0
     for(const r of routes){
-      const w=badgeWidth(r)*size+4,list:Candidate[]=[]
+      const w=badgeWidth(p,r)*size+4,list:Candidate[]=[]
       let arc=0
       for(const run of d.legs.filter(l=>l.r===r&&!l.connecting).flatMap(l=>d.runs.get(l.id)||[]))for(let i=1;i<run.points.length;i++){
         const a=run.points[i-1],b=run.points[i],span=length(minus(b,a))
@@ -242,7 +242,7 @@ export function placeBadges(p:Project,v:Settings,d:Drawing,view:BadgeView,extra:
             if(limit&&!inside(own,limit))return
             const {all,pos,over}=joined(r,own,u)
             // A combined badge is wide, so slots where it would cover another route's lane come last.
-            list.push({r,all,pos,u,k,level:over?level-100:level,arc:arc+Math.abs(t-dot(a,u)),w:all.length>1?badgeWidth(codeOf(all))*size+4:w})
+            list.push({r,all,pos,u,k,level:over?level-100:level,arc:arc+Math.abs(t-dot(a,u)),w:all.length>1?badgeWidth(p,codeOf(all))*size+4:w})
           }
           if(to-from>2000){arc+=span;continue}
           if(from<=to)for(let k=from;k<=to;k++)add(k,k*step,levelOf(k))

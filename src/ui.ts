@@ -9,10 +9,11 @@ import {
   Ruler,TriangleRight,ArrowUpDown,Footprints,LayoutList,BoxSelect,AlignCenterHorizontal,AlignCenterVertical,
   AlignHorizontalDistributeCenter,Merge,Move,Dices,CornerUpLeft,CornerUpRight,Scissors
 } from 'lucide'
-import {esc,sign,stopSymbol} from './render.ts'
+import {esc,sign,stopSymbol,routeBadge} from './render.ts'
+import {badgeWidth} from './geometry.ts'
 import {slider,colorField} from './baseUI.ts'
 import {routeInk,paperArt,shapedInterchange} from './bespoke.ts'
-import {fonts,landmarks,themes,themeFor,lineColor,modeStyle,fillOf,dashArray,inSeason,type Landmark,type ModeStyle,type MapTheme} from './styles.ts'
+import {fonts,landmarks,themes,themeFor,lineColor,modeStyle,fillOf,dashArray,inSeason,badgeKind,badgeKinds,type BadgeKind,type Landmark,type ModeStyle,type MapTheme} from './styles.ts'
 import {colors} from './colorPicker.ts'
 import {viewSettings,type Project,type Route,type Settings,type Zone,type Lettering,type Cap,type Pattern,patterns,serves,textColor,modes,serviceDays,runsOn,pt,zoneFills,laneGaps,laneGapNames} from './model.ts'
 import {transfersAt,showConnections,type Transfer} from './connections.ts'
@@ -218,11 +219,14 @@ function modeColor(p:Project,mode:string){
 }
 export function modePreview(p:Project,mode:string){
   const theme=themeFor(p),style=modeStyle(p,mode),color=modeColor(p,mode),w=theme.width*style.width/100
-  return `<svg class="mode-preview" viewBox="0 0 110 36" style="background:${theme.paper}" aria-hidden="true">
-    <path d="M8 18H102" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${dashArray(style.pattern,w)}"/>
-    <g transform="translate(55 18)">${stopSymbol(theme,color,style.stop)}</g>
+  const r:Route={...(p.routes.find(r=>r.mode===mode)??{id:'',name:mode,code:'1',color,frequency:'',stops:[]} as unknown as Route),mode}
+  return `<svg class="mode-preview" viewBox="0 0 130 36" style="background:${theme.paper}" aria-hidden="true">
+    <path d="M8 18H122" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${dashArray(style.pattern,w)}"/>
+    <g transform="translate(28 18)">${stopSymbol(theme,color,style.stop)}</g>
+    <g transform="translate(82 18) scale(.85)">${routeBadge(theme,r,p,color,badgeWidth(p,r),26,15,theme.paper)}</g>
     </svg>`
 }
+const badgeSample=(kind:BadgeKind)=>`<svg width="42" height="18" aria-hidden="true" fill="${kind==='Outlined'?'none':'currentColor'}" stroke="currentColor" stroke-width="2"><rect x="7" y="2" width="28" height="14" rx="4"/>${kind==='Lined'?'<rect x="9.5" y="4.5" width="23" height="9" rx="2" fill="none" stroke="var(--panel)" stroke-width="1.5"/>':''}</svg>`
 export function modePanel(p:Project,active:string){
   const on=p.modeHierarchy!==false
   return `<div class="setting">${icon('layers')}Use mode styles${toggle('hierarchy','Use mode styles',on)}</div>
@@ -234,9 +238,15 @@ export function modePanel(p:Project,active:string){
           <strong>${mode}</strong>${modePreview(p,mode)}${icon(open?'up':'down',15)}
         </button>${open?`<div class="mode-options">
           ${slider('Line width','modeWidth',m.width,140,40)}${slider('Stop size','modeStop',m.stop,135,60)}
-          <div class="patterns" role="radiogroup" aria-label="Line pattern">${patterns.map(pattern=>`<label>
+          <div class="fieldlabel" id="modePatternLabel">Line pattern</div>
+          <div class="patterns" role="radiogroup" aria-labelledby="modePatternLabel">${patterns.map(pattern=>`<label>
             <input type="radio" name="pattern" value="${pattern}" ${pattern===m.pattern?'checked':''}>
             <span><svg width="42" height="12" aria-hidden="true"><path d="M2 6H40" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="${dashArray(pattern,4)}"/></svg>${pattern}</span>
+          </label>`).join('')}</div>
+          <div class="fieldlabel" id="modeBadgeLabel">Badge</div>
+          <div class="patterns" role="radiogroup" aria-labelledby="modeBadgeLabel">${badgeKinds.map(kind=>`<label>
+            <input type="radio" name="badge" value="${kind}" ${kind===badgeKind(p,mode)?'checked':''}>
+            <span>${badgeSample(kind)}${kind}</span>
           </label>`).join('')}</div>
           <button type="button" class="link" data-act="reset-mode">${icon('reset',14)}Reset ${mode}</button>
         </div>`:''}</div>`

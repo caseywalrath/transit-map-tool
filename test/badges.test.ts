@@ -7,7 +7,7 @@ import {joinCodes,placeBadges,endBadges,spotFor,type BadgeView} from '../src/bad
 import {themes} from '../src/styles.ts'
 const settings={view:'network' as const,routeId:'',layout:'drawn' as const,sx:1,sy:1}
 const place=(p:Project,view:BadgeView)=>placeBadges(p,settings,layout(p,settings),view)
-const rect=(b:{r:{code:string},pos:{x:number,y:number}})=>{const w=badgeWidth(b.r as never)+4;return {x:b.pos.x-w/2,y:b.pos.y-15,w,h:30}}
+const rect=(b:{r:{code:string},pos:{x:number,y:number}})=>{const w=badgeWidth(sample(),b.r as never)+4;return {x:b.pos.x-w/2,y:b.pos.y-15,w,h:30}}
 const overlaps=(a:ReturnType<typeof rect>,b:ReturnType<typeof rect>)=>a.x<b.x+b.w-.5&&a.x+a.w>b.x+.5&&a.y<b.y+b.h-.5&&a.y+a.h>b.y+.5
 
 test('every visible route gets a badge on its line, clear of stops and other badges',()=>{

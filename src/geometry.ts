@@ -1,7 +1,7 @@
 import {corridors,pointKey,snapNear,joinClose,CORRIDOR,CORRIDOR_MAX,type Segment,type Run,type SnapPiece} from './corridors.ts'
 import {isLoop,allStops,visibleLegs,capOf} from './branches.ts'
 import {diagram,drawnArrows,bendsBetween} from './diagram.ts'
-import {lineColor,modeStyle,themeFor} from './styles.ts'
+import {badgeKind,lineColor,modeStyle,themeFor} from './styles.ts'
 import {runsOn,serves,pt,plus,minus,scale,unit,length,clamp,anchorFor,viewSettings,type XY,type Route,type Branch,type Stop,type Project,type Settings,laneGaps} from './model.ts'
 export const coord=(p:XY)=>p.x+','+p.y
 export function snap(p:XY,g:number){return g?pt(Math.round(p.x/g)*g,Math.round(p.y/g)*g):p}
@@ -181,7 +181,8 @@ function arrowCaps(p:Project,v:Settings,legs:DrawnLeg[],tracks:Map<string,XY[]>,
   return out
 }
 type Rect={x:number,y:number,w:number,h:number}
-export const badgeWidth=(r:Route)=>Math.max(26,12+r.code.length*9)
+// A lined badge needs room for its inner line.
+export const badgeWidth=(p:Project,r:Route)=>Math.max(26,12+r.code.length*9)+(badgeKind(p,r.mode)==='Lined'?8:0)
 // Score candidate label bounds against tracks, stops and labels already placed.
 function autoLabels(stops:Map<string,Stop>,tracks:Map<string,XY[]>,taken:Rect[]){
   if(stops.size>350)return

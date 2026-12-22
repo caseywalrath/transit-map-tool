@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Route badges and the legend tell modes apart in every map style: outlined for Bus and Ferry, lined for BRT, solid for the rest. Style by mode has a Badge choice for each mode. Saved as an optional `badge` in `modeStyles`; older projects open unchanged in shape and take the new badges.
 - With Snap on, Simplify network's compression sliders keep stops on the current grid and level and upright lines straight. Changing the grid while the panel is open updates the preview.
 - Detaching a route from a junction moves its bend visibly off the junction, and small drags no longer rejoin it by accident. Detaching a route's end from a shared stop puts the new end off to the side. Saved as an optional `apart` flag on the detached bend; older projects open unchanged.
 - In a horizontal or vertical Route view, a connecting route that leaves the line between two stops on the map is drawn as a loop beside it. Drag its badge, or use its menu, to set how far out it goes, switch sides or run it along the line. Saved as an optional `detours` map in each route's `routeViews` setup; older projects open unchanged.
@@ -55,6 +56,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- Bus lines and stops draw at the same size as other modes by default, so existing maps show thicker bus lines. Widths set in Style by mode are kept.
+- Corbusier, Moderne and Rohan fill the badges of modes set to Solid, where every badge was hollow before.
 - Parallel routes too close together to fit side by side are drawn as lanes of one corridor instead of overlapping, and a crossing two routes can't avoid is put under a stop they share. Saved positions don't change. Maps with Swap lanes on may need it turned off where the automatic order is now right.
 - Right-click menus are shorter. The map's menu no longer repeats Center, Zoom in, Zoom out, Fit map, Show grid, Snap to grid or Layers, which have their own controls; Route view menus drop the camera items too. A route's menu offers Extend and the arrow for the end nearer the pointer, named by its end stop, lists Swap lanes only for the routes beside it there, and leaves out Show route badges (in Route settings) and Open in route view (on the route bar). Include in exports moves to a basemap feature's settings, and Duplicate label to the bar's More menu for stops and to the zone's name for zones. Entries that could not act at that spot, such as Send to back for a route already at the back or Remove corner on a three-cornered zone, are left out instead of greyed.
 

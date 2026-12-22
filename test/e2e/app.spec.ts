@@ -81,3 +81,18 @@ test.describe('storage keys',()=>{
     for(const old of ['sheetHeight','exportChoice','gestureHint'])expect(keys).not.toHaveProperty(old)
   })
 })
+
+test('Style by mode sets the badge of a mode, and undo restores it',async({page},info)=>{
+  test.skip(isPhone(info),'Desktop flow')
+  const errors=watchErrors(page)
+  await openApp(page)
+  await page.getByRole('button',{name:/^Map options/}).click()
+  await page.getByRole('button',{name:/Style by mode/}).click()
+  await expect(page.getByRole('radio',{name:'Outlined'})).toBeChecked()
+  await page.getByRole('radio',{name:'Lined',exact:true}).check({force:true})
+  const badge=async()=>((await storedProject(page))!.project as {modeStyles?:Record<string,{badge?:string}>}).modeStyles?.Bus?.badge
+  await expect.poll(badge).toBe('Lined')
+  await page.getByRole('button',{name:/^Undo/}).first().click()
+  await expect.poll(badge).toBe(undefined)
+  expect(errors).toEqual([])
+})
