@@ -1,4 +1,4 @@
-import {corridors,pointKey,snapNear,CORRIDOR,type Segment,type Run,type SnapPiece} from './corridors.ts'
+import {corridors,pointKey,snapNear,joinClose,CORRIDOR,CORRIDOR_MAX,type Segment,type Run,type SnapPiece} from './corridors.ts'
 import {isLoop,allStops,visibleLegs,capOf} from './branches.ts'
 import {diagram,drawnArrows,bendsBetween} from './diagram.ts'
 import {lineColor,modeStyle,themeFor} from './styles.ts'
@@ -63,7 +63,7 @@ export function layout(p:Project,view:Settings){
   const dot=(a:XY,b:XY)=>a.x*b.x+a.y*b.y
   const visited=new Map<string,Set<string>>()
   // Each stretch's drawn points, kept until near-meeting corners have snapped together.
-  const pieces:(SnapPiece&{leg:DrawnLeg,index:number})[]=[]
+  const pieces:(SnapPiece&{leg:DrawnLeg,lane:string,index:number})[]=[]
   for(const leg of legs){
     const r=leg.r,edges:Segment[]=[]
     let prevBend=false,prevApart=false
@@ -104,15 +104,21 @@ export function layout(p:Project,view:Settings){
         // Stations and arrow tips stay put; bends and the corners between stops may snap.
         const apart=!!(s.bend&&s.apart||prevApart)
         const own=(j:number)=>apart&&(j>0||prevApart)&&(j<pts.length-1||!!s.apart)
-        pieces.push({leg,index,route:r.id,pts,apart,fixed:pts.map((_,j)=>own(j)||!!leg.arrow||!!leg.connecting||j===0&&!prevBend||j===pts.length-1&&!s.bend)})
+        pieces.push({leg,lane:leg.id,index,route:r.id,pts,apart,fixed:pts.map((_,j)=>own(j)||!!leg.arrow||!!leg.connecting||j===0&&!prevBend||j===pts.length-1&&!s.bend)})
       }
       prev=raw;prevId=id;prevBend=!!s.bend;prevApart=!!s.bend&&!!s.apart
     })
     segments.set(leg.id,edges)
   }
   // On the network map, corners of different routes that nearly meet are drawn as one.
+  const styles=new Map(legs.map(l=>{const m=modeStyle(p,l.r.mode);return [l.id,{...m,pattern:l.branch?.pattern??l.r.pattern??m.pattern}]}))
+  const baseWidth=themeFor(p).width
+  const weights=new Map(legs.map(l=>[l.id,baseWidth*styles.get(l.id)!.width/100]))
+  // Lines too close for their lanes to fit side by side share one corridor.
+  const spread=1+laneGaps[p.laneGap??0]
+  const joined=straight||single?new Map<string,XY>():joinClose(pieces,id=>weights.get(id)!*spread,p.laneGap?CORRIDOR_MAX:CORRIDOR)
   const snapped=straight||single?new Map<string,XY>():snapNear(pieces,CORRIDOR/2)
-  for(const [id,s] of stops)if(s.bend){const to=snapped.get(pointKey(s));if(to)stops.set(id,{...s,...to})}
+  for(const [id,s] of stops)if(s.bend){const near=joined.get(pointKey(s)),to=snapped.get(pointKey(near||s))||near;if(to)stops.set(id,{...s,...to})}
   for(const {leg,index,pts} of pieces){
     const edges=segments.get(leg.id)!
     for(let j=1;j<pts.length;j++){
@@ -126,9 +132,6 @@ export function layout(p:Project,view:Settings){
       peers.push(seg);groups.set(key,peers);edges.push(seg)
     }
   }
-  const styles=new Map(legs.map(l=>{const m=modeStyle(p,l.r.mode);return [l.id,{...m,pattern:l.branch?.pattern??l.r.pattern??m.pattern}]}))
-  const baseWidth=themeFor(p).width
-  const weights=new Map(legs.map(l=>[l.id,baseWidth*styles.get(l.id)!.width/100]))
   // A branch carries on from the side of the band its parent was on.
   const leads=new Map<string,XY>()
   for(const l of legs){
