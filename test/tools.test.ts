@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {blank,pt,corridorDemo,isProject,newRoute,stopAt,removeStop,swapKey} from '../src/model.ts'
 import {layout} from '../src/geometry.ts'
-import {pointKey,snapNear} from '../src/corridors.ts'
+import {pointKey,snapNear,legRuns} from '../src/corridors.ts'
 import {straighten,rayPoint} from '../src/straighten.ts'
 const settings={view:'network' as const,routeId:'',layout:'drawn' as const,sx:1,sy:1}
 function line(points:[number,number,boolean?][]){
@@ -71,23 +71,46 @@ test('transfers are validated and follow deleted stops',()=>{
   p.transfers=[[p.stops[0].id,'missing']]
   assert.equal(isProject(p),false)
 })
-test('a line keeps one width through a bundle and tapers where it leaves it',()=>{
+test('a line keeps one width through a bundle and changes width under the station where it joins',()=>{
   // Four lines share the middle stretch, three the stretch before it; one line runs alone first.
   const p=blank('Test'),add=(x:number,y:number)=>{const s=stopAt(pt(x,y),'S');p.stops.push(s);return s.id}
   const w=add(0,240),a=add(240,240),b=add(480,240),c=add(720,240),e=add(960,240),n=add(240,0),s=add(480,480)
   const route=(stops:string[])=>{const r=newRoute(p.routes.length);r.stops=stops;p.routes.push(r);return r}
   const one=route([w,a,b,c,e]);route([n,a,b,c,e]);route([n,a,b,c]);route([s,b,c,e])
   const runs=layout(p,settings).runs.get(one.id)!
-  const widths=runs.map(r=>r.width)
-  // Alone, then a taper down, then one width for the rest of the line.
-  assert.ok(widths[0]>widths.at(-1)!)
-  const bundle=widths.slice(1).filter(k=>Math.abs(k-widths.at(-1)!)<1e-9)
-  assert.ok(bundle.length>=1)
-  const after=widths.slice(widths.findIndex(k=>Math.abs(k-widths.at(-1)!)<1e-9))
-  assert.ok(after.every(k=>Math.abs(k-widths.at(-1)!)<1e-9),`one width through the bundle: ${after}`)
-  const steps=widths.slice(1,widths.length-after.length)
-  assert.ok(steps.length>3,'the change is spread over several steps')
-  for(let i=1;i<steps.length;i++)assert.ok(steps[i]<steps[i-1])
+  const widths=runs.map(r=>r.width),narrow=widths.at(-1)!
+  assert.ok(widths[0]>narrow)
+  // Every step of the change lies under the mark at the shared station a, at x 240.
+  const changing=runs.filter(r=>r.width<widths[0]-1e-9&&r.width>narrow+1e-9)
+  assert.ok(changing.length>3,'the change is spread over several steps')
+  assert.ok(changing.every(r=>r.points.every(q=>Math.abs(q.x-240)<=4.001)),'the change stays under the station mark')
+  const after=widths.slice(widths.findIndex(k=>Math.abs(k-narrow)<1e-9))
+  assert.ok(after.every(k=>Math.abs(k-narrow)<1e-9),`one width through the bundle: ${after}`)
+})
+test('a line changes width only where it changes direction',()=>{
+  const near=(q:{x:number,y:number},x:number,y:number,r:number)=>Math.hypot(q.x-x,q.y-y)<=r+1e-6
+  const straight=[pt(0,0),pt(0,100),pt(100,100)]
+  // Around a rounded corner, the change follows the curve and the legs keep their widths.
+  const curved=legRuns(straight,[false,false,false],[9.5,7],18)
+  assert.equal(curved[0].width,9.5);assert.equal(curved.at(-1)!.width,7)
+  assert.ok(curved.slice(1,-1).every(r=>r.points.every(q=>near(q,0,100,18))))
+  assert.deepEqual(curved[0].points.at(-1),pt(0,82))
+  // In a square-cornered style it steps at the corner.
+  assert.deepEqual(legRuns(straight,[false,false,false],[9.5,7],0).map(r=>[r.width,r.points.at(-1)]),[[9.5,pt(0,100)],[7,pt(100,100)]])
+  // Along a straight leg the whole leg takes the narrower width, unless a station mark covers the change.
+  const flat=[pt(0,0),pt(100,0),pt(200,0)]
+  assert.deepEqual(legRuns(flat,[false,false,false],[9.5,7],18).map(r=>r.width),[7])
+  const marked=legRuns(flat,[false,true,false],[9.5,7],18)
+  assert.ok(marked.slice(1,-1).every(r=>r.points.every(q=>Math.abs(q.x-100)<=4.001)))
+  // A short diagonal into a lane carries the change from end to end.
+  const shift=legRuns([pt(0,0),pt(100,0),pt(117,4),pt(200,4)],[false,false,false,false],[9.5,7,7],18)
+  assert.deepEqual(shift[0].points.at(-1),pt(100,0));assert.equal(shift[0].width,9.5)
+  assert.ok(shift.slice(1,-1).every(r=>r.points.every(q=>q.x>=100-1e-6&&q.x<=117+1e-6)))
+  // A jog into a shared stretch keeps its width; the change waits for the turn into the shared stretch.
+  const jog=legRuns([pt(0,0),pt(0,100),pt(30,130),pt(30,300)],[false,false,false,false],[9.5,9.5,7],18)
+  assert.equal(jog[0].width,9.5)
+  assert.ok(jog[0].points.some(q=>q.x===0&&q.y===100),'the first corner stays inside one width')
+  assert.ok(jog.slice(1,-1).every(r=>r.points.every(q=>near(q,30,130,18))))
 })
 test('corners of different routes that nearly meet are drawn as one, and stations stay put',()=>{
   const piece=(route:string,coords:[number,number][],fixed:boolean[])=>({route,pts:coords.map(([x,y])=>pt(x,y)),fixed})

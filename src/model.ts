@@ -19,7 +19,9 @@ export type Branch = {
 export type Route = {
   id:string, code:string, name:string, color:string, mode:string, days:string[], frequency:string,
   visible:boolean, stops:string[], hideCode?:boolean, skipped?:string[], customColor?:boolean,
-  autoCode?:boolean, loop?:boolean, ends?:{start?:Cap,end?:Cap}, pattern?:Pattern, branches?:Branch[]
+  autoCode?:boolean, loop?:boolean, ends?:{start?:Cap,end?:Cap}, pattern?:Pattern, branches?:Branch[],
+  // Where the route sits in the stack of drawn lines: higher layers cover lower ones where lines cross.
+  layer?:number
 }
 // A zone's fill strength in percent: five steps from the faint default up to a solid tint.
 export const zoneFills=[10,20,30,45,60]
@@ -50,9 +52,14 @@ export const maxBends=6
 // How Route view shows a route, saved with the project per route.
 export type RouteView = {
   routes?:string[], arrows?:string[], layout?:Settings['layout'], flipped?:boolean, hiddenStops?:string[],
-  connections?:boolean, shape?:Record<string,Turn>, arrowShapes?:Record<string,Turn>
+  connections?:boolean, shape?:Record<string,Turn>, arrowShapes?:Record<string,Turn>, badges?:Record<string,BadgeSpot>
 }
-export const viewKeys=['routes','arrows','layout','flipped','hiddenStops','connections','shape','arrowShapes'] as const
+// A route's badge at its end of a Route view: hidden, or moved from where it is placed. A moved badge
+// keeps its place relative to the line's end: along runs outward from the end and across to its left,
+// so it follows the end when the diagram is reshaped or flipped.
+export type BadgeSpot = {hidden?:boolean, along?:number, across?:number}
+export const BADGE_REACH=600
+export const viewKeys=['routes','arrows','layout','flipped','hiddenStops','connections','shape','arrowShapes','badges'] as const
 export type Legend={on:boolean,x:number,y:number,title?:string,byMode?:boolean,symbols?:boolean,zones?:boolean}
 // A lane swap applies wherever two routes share a corridor; the key is order independent.
 export const swapKey=(a:string,b:string)=>[a,b].sort().join('|')
@@ -61,17 +68,17 @@ export function dropTransfers(p:Project){
   if(p.transfers)p.transfers=p.transfers.filter(([a,b])=>a!==b&&ids.has(a)&&ids.has(b))
 }
 export type Settings = {view:'network'|'route', routeId:string, serviceDay?:ServiceDay, flipped?:boolean, connections?:boolean, layout:'drawn'|'horizontal'|'vertical', sx:number, sy:number, hiddenStops?:string[],
-  routeIds?:string[], arrows?:string[], shape?:Record<string,Turn>, arrowShapes?:Record<string,Turn>}
+  routeIds?:string[], arrows?:string[], shape?:Record<string,Turn>, arrowShapes?:Record<string,Turn>, badges?:Record<string,BadgeSpot>}
 export const layouts:Settings['layout'][]=['drawn','horizontal','vertical']
 // The settings Route view draws with: the session's, with the route's saved setup over them. A route
 // with no saved setup keeps the session's layout, direction and connections.
 export function viewSettings(p:Project,v:Settings):Settings{
   if(v.view!=='route')return v
   const saved=p.routeViews?.[v.routeId]
-  const out:Settings={...v,routeIds:undefined,arrows:undefined,shape:undefined,arrowShapes:undefined,hiddenStops:undefined}
+  const out:Settings={...v,routeIds:undefined,arrows:undefined,shape:undefined,arrowShapes:undefined,hiddenStops:undefined,badges:undefined}
   if(!saved)return out
   return {...out,layout:saved.layout??v.layout,flipped:saved.flipped??v.flipped,connections:saved.connections??v.connections,
-    hiddenStops:saved.hiddenStops,routeIds:saved.routes,arrows:saved.arrows,shape:saved.shape,arrowShapes:saved.arrowShapes}
+    hiddenStops:saved.hiddenStops,routeIds:saved.routes,arrows:saved.arrows,shape:saved.shape,arrowShapes:saved.arrowShapes,badges:saved.badges}
 }
 // Writes a change to a route's saved setup, starting it from the session's settings.
 export function updateRouteView(p:Project,v:Settings,change:Partial<RouteView>){
@@ -83,6 +90,12 @@ export function updateRouteView(p:Project,v:Settings,change:Partial<RouteView>){
     if(value===undefined||Array.isArray(value)&&!value.length||value&&typeof value==='object'&&!Array.isArray(value)&&!Object.keys(value).length)delete s[key]
   }
   return s
+}
+// Saves a route's badge spot in Route view; with no spot the badge goes back to its usual place.
+export function setBadgeSpot(p:Project,v:Settings,id:string,spot?:BadgeSpot){
+  const badges={...v.badges}
+  if(spot&&Object.keys(spot).length)badges[id]=spot;else delete badges[id]
+  updateRouteView(p,v,{badges})
 }
 export const modes = ['Rail','Light rail','Bus','BRT','Subway','Tram','Ferry','Other']
 export const week = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun']
@@ -247,6 +260,7 @@ export function removeRoute(p:Project,r:Route){
     for(const s of Object.values(p.routeViews)){
       for(const key of ['routes','arrows'] as const)if(s[key]){s[key]=s[key].filter(id=>id!==r.id);if(!s[key].length)delete s[key]}
       if(s.arrowShapes)for(const k of Object.keys(s.arrowShapes))if(k.startsWith(r.id+'@'))delete s.arrowShapes[k]
+      if(s.badges?.[r.id]){delete s.badges[r.id];if(!Object.keys(s.badges).length)delete s.badges}
     }
   }
   dropTransfers(p)
@@ -296,6 +310,19 @@ export function dropEmptyBranches(p:Project,r:Route){
   }
   if(list.length)r.branches=list;else delete r.branches
 }
+// Routes in the order they're drawn: by layer, then by place in the list, so later ones cover earlier ones where lines cross.
+export function drawOrder(routes:Route[]){
+  return routes.map((r,i)=>({r,i})).sort((a,b)=>(a.r.layer||0)-(b.r.layer||0)||a.i-b.i).map(o=>o.r)
+}
+// Brings a route in front of every other route, or sends it behind them, without changing the list's order.
+// Layers are then renumbered in steps of one, keeping the routes that were never moved at 0.
+export function restack(p:Project,r:Route,to:'front'|'back'){
+  const others=p.routes.filter(k=>k!==r).map(k=>k.layer||0)
+  if(!others.length)return
+  r.layer=to==='front'?Math.max(...others)+1:Math.min(...others)-1
+  const levels=[...new Set(p.routes.map(k=>k.layer||0))].sort((a,b)=>a-b),base=Math.max(0,levels.indexOf(0))
+  for(const k of p.routes){const n=levels.indexOf(k.layer||0)-base;if(n)k.layer=n;else delete k.layer}
+}
 export function bounds(pts:XY[]){
   const xs=pts.map(p=>p.x),ys=pts.map(p=>p.y)
   const x=Math.min(...xs),y=Math.min(...ys)
@@ -340,7 +367,7 @@ export function isProject(v:Project):boolean{
     (v.transfers===undefined||Array.isArray(v.transfers)&&v.transfers.every(t=>Array.isArray(t)&&t.length===2&&t.every(i=>ids.has(i))))&&
     (v.stamp===undefined||v.stamp==='draft'||v.stamp==='approved')&&
     (v.laneSwaps===undefined||Array.isArray(v.laneSwaps)&&v.laneSwaps.every(str))&&
-    v.routes.every(r=>r.loop===undefined||typeof r.loop==='boolean')&&
+    v.routes.every(r=>(r.loop===undefined||typeof r.loop==='boolean')&&(r.layer===undefined||Number.isInteger(r.layer)&&Math.abs(r.layer)<=10000))&&
     v.routes.every(r=>validEnds(r.ends)&&(r.pattern===undefined||patterns.includes(r.pattern))&&validBranches(r,ids))&&
     v.notes.every(n=>(n.italic===undefined||typeof n.italic==='boolean')&&(n.on===undefined||validAnchor(v,n.on)))&&
     (v.routeViews===undefined||validViews(v,ids))&&
@@ -376,11 +403,14 @@ function validAnchor(p:Project,on:Anchor){
 const validTurn=(t:Turn,min:number,max:number)=>!!t&&Number.isInteger(t.turn)&&t.turn>=min&&t.turn<=max&&Number.isInteger(t.len)&&t.len>=1&&t.len<=8
 const validTurns=(m:unknown,min:number,max:number,bends=false)=>m===undefined||!!m&&typeof m==='object'&&!Array.isArray(m)&&
   Object.values(m as Record<string,Turn>).every(t=>validTurn(t,min,max)&&(t.bends===undefined||bends&&Array.isArray(t.bends)&&t.bends.length<=maxBends&&t.bends.every(b=>validTurn(b,-2,2))))
+const offset=(n:unknown)=>n===undefined||typeof n==='number'&&Number.isFinite(n)&&Math.abs(n)<=BADGE_REACH
+const validBadges=(m:unknown,routes:Set<string>)=>m===undefined||!!m&&typeof m==='object'&&!Array.isArray(m)&&
+  Object.entries(m as Record<string,BadgeSpot>).every(([id,b])=>routes.has(id)&&!!b&&typeof b==='object'&&(b.hidden===undefined||typeof b.hidden==='boolean')&&offset(b.along)&&offset(b.across))
 function validViews(p:Project,ids:Set<string>){
   const routes=new Set(p.routes.map(r=>r.id))
   const list=(l:unknown,known:Set<string>)=>l===undefined||Array.isArray(l)&&l.every(i=>known.has(i))
   return !!p.routeViews&&typeof p.routeViews==='object'&&!Array.isArray(p.routeViews)&&Object.entries(p.routeViews).every(([id,s])=>
     routes.has(id)&&!!s&&typeof s==='object'&&list(s.routes,routes)&&!s.routes?.includes(id)&&list(s.arrows,routes)&&list(s.hiddenStops,ids)&&
     (s.layout===undefined||layouts.includes(s.layout))&&(s.flipped===undefined||typeof s.flipped==='boolean')&&(s.connections===undefined||typeof s.connections==='boolean')&&
-    validTurns(s.shape,-3,3,true)&&validTurns(s.arrowShapes,-3,3))
+    validTurns(s.shape,-3,3,true)&&validTurns(s.arrowShapes,-3,3)&&validBadges(s.badges,routes))
 }

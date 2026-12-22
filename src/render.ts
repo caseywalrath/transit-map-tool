@@ -3,11 +3,11 @@ import {transfersAt,showConnections} from './connections.ts'
 import {Plane,Hospital,GraduationCap,Landmark,Trees,Trophy,Ship,SquareParking,ShoppingBag,Hotel,BookOpen,Star,MapPin} from 'lucide'
 import {lineColor,themeFor,fonts,mix,dashArray,modeStyle,fillOf,type Landmark as SymbolName,type MapTheme as Theme} from './styles.ts'
 import {normal,laneOffset,pointKey,type Band} from './corridors.ts'
-import {runsOn,type Lettering,type Note,type Stop,type XY,type Project,type Settings,type Route,pt,plus,minus,mean,scale,length,unit,textColor,clamp,anchorFor,zoneFill} from './model.ts'
+import {runsOn,type Lettering,type Note,type Stop,type XY,type Project,type Settings,type Route,pt,plus,minus,mean,scale,length,unit,textColor,clamp,anchorFor,zoneFill,drawOrder} from './model.ts'
 import {type Drawing,badgeWidth,rounded,coord,world,ARROW_HEAD} from './geometry.ts'
 import {placeSegmentLabels} from './segmentLabels.ts'
 import {placeBadges,endBadges,type BadgeView,type Rect} from './badges.ts'
-import {routeInk,shapedStop,shapedInterchange,seedOf,scribbleCapsule,scrawlZone,squareEnds,badgeShape,dimensionLine,decoFrame,cityMark,chipPad,inside,type CarContext} from './bespoke.ts'
+import {routeInk,routeLayers,shapedStop,shapedInterchange,seedOf,scribbleCapsule,scrawlZone,squareEnds,badgeShape,dimensionLine,decoFrame,cityMark,chipPad,inside,type CarContext} from './bespoke.ts'
 import {accent} from './tokens.ts'
 declare const FONT_DATA:string
 declare const EXTRA_FONTS:Record<string,string>
@@ -284,9 +284,12 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
   const chips=d.single&&show('transit')&&showConnections(v)?connectionChips(p,v,d,theme):undefined
   if(chips){service+=chips.svg;taken.push(...chips.boxes)}
   for(const start of show('transit')?endBadges(p,v,d,taken):[]){
-    const {r,pos,from,size}=start,color=colors.get(r.id)!,run=d.runs.get(r.id)![0]
-    paths+=`<g class="endStub" stroke-linecap="round" stroke-linejoin="round" fill="none">${routeInk(theme,[from,pos],color,run.width,dashArray(d.styles.get(r.id)!.pattern,run.width),p.routes.indexOf(r))}</g>`
-    codes+=`<g class="routeBadge endBadge" pointer-events="none" transform="${at(pos)} scale(${size})">${routeBadge(theme,r,p,color,badgeWidth(r),26,15,theme.paper)}</g>`
+    const {r,pos,from,out,size,moved}=start,color=colors.get(r.id)!,run=d.runs.get(r.id)![0]
+    // A badge moved off the line's axis stands on its own, without the stub joining it to the line.
+    const across=Math.abs((pos.x-from.x)*out.y-(pos.y-from.y)*out.x),w=badgeWidth(r)
+    if(!moved||across<=4)paths+=`<g class="endStub" stroke-linecap="round" stroke-linejoin="round" fill="none">${routeInk(theme,[from,pos],color,run.width,dashArray(d.styles.get(r.id)!.pattern,run.width),p.routes.indexOf(r))}</g>`
+    const chosen=edit&&sel?.kind==='endBadge'&&sel.id===r.id
+    codes+=`<g class="routeBadge endBadge" ${edit?data('endBadge',r.id):'pointer-events="none"'} transform="${at(pos)} scale(${size})">${edit?`<rect x="${-w/2-6}" y="-19" width="${w+12}" height="38" rx="8" fill="transparent"${chosen?` stroke="${accent}" stroke-width="1.5" stroke-dasharray="4 3"`:''}/>`:''}${routeBadge(theme,r,p,color,w,26,15,theme.paper)}</g>`
   }
   // Labels on a stretch of line follow it into every view. One too long for its stretch is left out,
   // and outlined while editing.
@@ -316,27 +319,35 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
     }
     for(const n of p.notes)if(!n.on)texts+=drawNote(n,theme)
   }
-  if(show('transit'))for(const leg of d.legs){
+  // Lines are drawn in stacking order so a route brought to front covers the others where they cross; connecting routes go last.
+  // Casings, halos and pads of every line, bottom layer first, drawn beneath all lines (see routeLayers).
+  const casings:string[]=[]
+  const rank=new Map(drawOrder(p.routes).map((r,i)=>[r.id,i]))
+  const stacked=d.legs.map((leg,i)=>({leg,i})).sort((a,b)=>+!!a.leg.connecting-+!!b.leg.connecting||(rank.get(a.leg.r.id)??0)-(rank.get(b.leg.r.id)??0)||a.i-b.i).map(o=>o.leg)
+  if(show('transit'))for(const leg of stacked){
     const r=leg.r,color=colors.get(leg.id)!
     const selected=sel?.id===r.id&&!leg.connecting
     // Car spaces stop short of each station the route serves; interchanges keep a wider berth.
     // Hand-drawn lines settle near the stations so their marks stay on the line.
     const context:CarContext={terrain,stops:leg.stops.flatMap(id=>{const q=d.stops.get(id);return q&&!q.bend?[{at:q as XY,clear:(d.counts.get(id)||0)>1?15:12}]:[]})}
     let ink=''
+    const under:string[]=[]
     const style=d.styles.get(leg.id)!
     for(const run of d.runs.get(leg.id)||[]){
       const line=rounded(run.points,theme.radius)
       if(edit&&!leg.connecting)hits+=`<path data-hit="${r.id}" ${leg.branch?`data-branch="${leg.branch.id}"`:''} ${selected&&!d.single?'class="moveRoute"':''} fill="none" d="${line}" stroke="${selected?color:'transparent'}" stroke-opacity=".20" stroke-width="19"/>`
       const dash=dashArray(style.pattern,run.width)
-      const drawn=routeInk(theme,run.points,color,run.width,dash,p.routes.indexOf(r),context)
+      const drawn=routeLayers(theme,run.points,color,run.width,dash,p.routes.indexOf(r),context)
+      drawn.under.forEach((k,i)=>under[i]=(under[i]||'')+k)
       // Vehicles follow the main line's track; branches and connecting routes draw the same ink without it.
-      ink+=leg.branch||leg.connecting?drawn.replaceAll('class="track"','class="legTrack"'):drawn
+      ink+=leg.branch||leg.connecting?drawn.over.replaceAll('class="track"','class="legTrack"'):drawn.over
     }
     for(const c of d.caps)if(c.id===leg.id){
       ink+=arrowCap(theme,c,color,dashArray(style.pattern,c.width),p.routes.indexOf(r))
       if(edit&&!leg.connecting)hits+=`<path data-hit="${r.id}" ${leg.branch?`data-branch="${leg.branch.id}"`:''} fill="none" d="M${coord(c.from)}L${coord(c.tip)}" stroke="transparent" stroke-width="19"/>`
     }
     const kind=leg.connecting?'data-kind="connection" data-id="'+r.id+'"':data('route',r.id)
+    under.forEach((k,i)=>casings[i]=(casings[i]||'')+`<g ${peers.has(leg.id)?'opacity=".42" ':''}stroke-linecap="round" stroke-linejoin="round" fill="none">${k}</g>`)
     paths+=`<g ${kind} ${leg.branch?`data-branch="${leg.branch.id}"`:''} ${edit&&selected&&!d.single?'class="moveRoute"':''} ${peers.has(leg.id)?'opacity=".42"':''} stroke-linecap="round" stroke-linejoin="round" fill="none">${ink}</g>`
   }
   // A connecting route drawn as an arrow carries its badge at the tip.
@@ -402,7 +413,7 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
   const ends=d.legs.filter(l=>!l.connecting).flatMap(r=>{const at=r.stops.map(id=>d.stops.get(id)).filter(s=>s&&!s.bend);return at.length>1?[at[0]!,at.at(-1)!]:[]})
   const dimension=!d.single&&show('transit')&&theme.bespoke?.furniture?.includes('dimension')?dimensionLine(theme,ends,p.grid,Math.min(...[...d.stops.values()].filter(s=>!s.bend&&d.counts.get(s.id)).map(s=>s.y-(p.labels?18:0)))):''
   return {
-    base:layer('zones',zones)+layer('transit',hits+paths+stops)+layer('labels',texts),
+    base:layer('zones',zones)+layer('transit',hits+(casings.length?`<g class="casings" pointer-events="none">${casings.join('')}</g>`:'')+paths+stops)+layer('labels',texts),
     labels:layer('labels',labels),service:layer('labels',service),badges:layer('labels',codes),
     overlay:layer('labels',dimension+key)+handles
   }

@@ -64,7 +64,7 @@ export const single=()=>v.view==='route'
 // The last route view, so the Route view tab returns to the same route and layout.
 export let lastRouteView:Settings|undefined
 export type Target=Selection & {i:number}
-type Drag={inset?:number,source?:boolean,start:XY,client:XY,center:XY,moving:boolean,pan:boolean,target?:Target,original?:XY,marquee?:boolean,group?:[XY,XY][],dismiss?:boolean,shaping?:ShapeTarget,end?:EndRef}
+type Drag={inset?:number,source?:boolean,start:XY,client:XY,center:XY,moving:boolean,pan:boolean,target?:Target,original?:XY,marquee?:boolean,group?:[XY,XY][],dismiss?:boolean,shaping?:ShapeTarget,end?:EndRef,badge?:{pos:XY,from:XY,out:XY}}
 export let drag:Drag|undefined
 export const setEditor=(x:Editor|undefined)=>editor=x
 export const setTyping=(x:HTMLElement|undefined)=>typing=x

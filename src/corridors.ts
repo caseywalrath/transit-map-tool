@@ -14,6 +14,9 @@ export const laneOffset=(band:Band,id:string)=>band.offsets.get(id)!
 
 // A corridor's width before lanes are thinned, and the most it may widen to make room for lane gaps.
 export const CORRIDOR=22,CORRIDOR_MAX=30
+// However many lines share a corridor, none is thinned below this share of its own width: past that point
+// the corridor widens instead, so a line changes width by a quarter at most where it joins or leaves.
+export const FLOOR=.75
 // Compress all modes proportionally in a shared corridor, retaining a small gap. A chosen gap (laneGap,
 // a share of the corridor's average lane width) widens the corridor up to CORRIDOR_MAX; past that, lanes
 // and gaps thin together, so the gap always keeps the same proportion to the lines beside it.
@@ -21,11 +24,11 @@ function packLanes(ids:string[],weights:Map<string,number>,laneGap=0){
   const n=ids.length,sum=ids.reduce((k,id)=>k+weights.get(id)!,0)
   if(laneGap&&n>1){
     const space=(n-1)*laneGap*sum/n
-    const ratio=Math.min(1,Math.min(CORRIDOR_MAX,CORRIDOR+space)/(sum+space)),gap=laneGap*sum/n*ratio
+    const ratio=Math.min(1,Math.max(FLOOR,Math.min(CORRIDOR_MAX,CORRIDOR+space)/(sum+space))),gap=laneGap*sum/n*ratio
     return {total:(sum+space)*ratio,gap,offsets:new Map<string,number>(),widths:new Map(ids.map(id=>[id,weights.get(id)!*ratio]))}
   }
   const gap=Math.min(.5,CORRIDOR/n*.075)
-  const ratio=n===1?1:Math.min(1,(CORRIDOR-n*gap)/sum)
+  const ratio=n===1?1:Math.min(1,Math.max(FLOOR,(CORRIDOR-n*gap)/sum))
   return {total:sum*ratio+(ids.length-1)*gap,gap,offsets:new Map<string,number>(),
     widths:new Map(ids.map(id=>[id,weights.get(id)!*ratio]))}
 }
@@ -34,7 +37,7 @@ function packLanes(ids:string[],weights:Map<string,number>,laneGap=0){
 // served: the stop positions (pointKey) at which each route calls.
 // swaps: pairs of route ids (swapKey) whose lanes trade places wherever they share a bundle.
 // leads: for a branch, the point on its parent just before the fork, so it leaves the band on its parent's side.
-export function corridors(segments:Map<string,Segment[]>,weights:Map<string,number>,served=new Map<string,Set<string>>(),swaps=new Set<string>(),laneGap=0,leads=new Map<string,XY>()){
+export function corridors(segments:Map<string,Segment[]>,weights:Map<string,number>,served=new Map<string,Set<string>>(),swaps=new Set<string>(),laneGap=0,leads=new Map<string,XY>(),radius=0){
   const rank=new Map([...segments.keys()].map((id,i)=>[id,i]))
   const spans=new Map<string,Span>(),pieces=new Map<string,Piece[]>(),bands=new Map<string,Band>()
   const tracks=new Map<string,XY[]>(),runs=new Map<string,Run[]>()
@@ -141,17 +144,17 @@ export function corridors(segments:Map<string,Segment[]>,weights:Map<string,numb
       left+=width+span.gap
     }
   }
+  // Stations where this line calls and at least one other line calls too: their marks span the band.
+  const callers=new Map<string,number>()
+  for(const keys of served.values())for(const k of keys)callers.set(k,(callers.get(k)||0)+1)
   for(const [id,list] of pieces){
-    const routeRuns:Run[]=[],path:XY[]=[]
-    const add=(q:XY,width:number)=>{
-      let run=routeRuns.at(-1)
+    // The drawn path, the station (if any) at each point, and each stretch's width from its corridor.
+    const path:XY[]=[],keys:(string|undefined)[]=[],widths:number[]=[]
+    const add=(q:XY,width:number,key?:string)=>{
       const prev=path.at(-1)
-      if(prev&&length(minus(q,prev))<.01)return
-      if(!run||width!==run.width){
-        run={points:prev?[prev]:[],width}
-        routeRuns.push(run)
-      }
-      run.points.push(q);path.push(q)
+      if(prev&&length(minus(q,prev))<.01){if(key)keys[keys.length-1]=key;return}
+      if(prev)widths.push(width)
+      path.push(q);keys.push(key)
     }
     for(let i=0;i<list.length;i++){
       const {span,a,b}=list[i]
@@ -165,67 +168,125 @@ export function corridors(segments:Map<string,Segment[]>,weights:Map<string,numb
         if(Math.abs(det)>.001){
           // Intersect translated edges to keep curved parallel lines concentric.
           const miter=plus(last,scale(from,cross(gap,to)/det))
-          if(length(minus(miter,a))<Math.min(28,length(minus(prev.a,a))*.85,length(minus(b,a))*.85)){
+          if(length(minus(miter,a))<Math.min(Math.max(28,Math.max(span.total,prev.span.total)*.75),length(minus(prev.a,a))*.85,length(minus(b,a))*.85)){
             Object.assign(last,miter)
-          }else add(start,width)
+          }else add(start,width,pointKey(a))
         }else if(length(gap)>.01){
           // Shift on the less crowded side of a merge.
           if(prev.span.ids.length<span.ids.length){
             Object.assign(last,minus(last,scale(from,Math.min(17,length(minus(prev.a,a))*.4))))
-            add(start,width)
+            keys[keys.length-1]=undefined
+            add(start,width,pointKey(a))
           }else{
             add(plus(start,scale(to,Math.min(17,length(minus(b,a))*.4))),prev.span.widths.get(id)!)
           }
         }
-      }else add(start,width)
-      add(end,width)
+      }else add(start,width,pointKey(a))
+      add(end,width,pointKey(b))
     }
-    tracks.set(id,path);runs.set(id,taper(routeRuns))
+    const mine=served.get(id),covered=(k?:string)=>!!k&&!!mine?.has(k)&&(callers.get(k)||0)>1
+    tracks.set(id,path);runs.set(id,legRuns(path,keys.map(covered),widths,radius))
   }
   return {tracks,runs,bands}
 }
 
-// Where a line's width changes, on entering or leaving a bundle, it narrows or widens in steps over a
-// short stretch on its wider side, so the bundle's lanes keep their width and no edge jumps.
-const TAPER=22,STEPS=12
-function splitAt(points:XY[],t:number):[XY[],XY[]]{
-  let run=0
-  for(let i=1;i<points.length;i++){
-    const a=points[i-1],b=points[i],len=length(minus(b,a))
-    if(run+len>=t){const q=plus(a,scale(minus(b,a),(t-run)/(len||1)));return [[...points.slice(0,i),q],[q,...points.slice(i)]]}
-    run+=len
-  }
-  return [points,[points.at(-1)!]]
-}
+// A line's width changes only where a reader won't see it change along a straight stretch:
+// each straight leg, from one corner to the next, keeps one width, the narrowest of the corridors it runs in.
+// Where two legs' widths differ the change is hidden under a station mark, spread over a short lane-shift
+// diagonal, or spread around the corner's curve (a step at the corner in square-cornered styles).
+const STEPS=12,UNDER_MARK=4,SHIFT_MAX=24,ARC_SAMPLES=10
 const lengthOf=(points:XY[])=>points.reduce((k,q,i)=>i?k+length(minus(q,points[i-1])):0,0)
-// The stretch split into equal pieces whose widths step from `from` toward `to`.
-function steps(points:XY[],from:number,to:number):Run[]{
-  const total=lengthOf(points),out:Run[]=[]
-  let rest=points
-  for(let j=0;j<STEPS;j++){
-    const [piece,after]=j<STEPS-1?splitAt(rest,total/STEPS):[rest,[]]
-    out.push({points:piece,width:from+(to-from)*(j+.5)/STEPS})
-    rest=after
+// The points of a polyline between two distances along it.
+function slice(points:XY[],at:number[],from:number,to:number){
+  const point=(t:number)=>{
+    let i=1
+    while(i<points.length-1&&at[i]<t)i++
+    const a=points[i-1],b=points[i],len=at[i]-at[i-1]
+    return len>1e-9?plus(a,scale(minus(b,a),(t-at[i-1])/len)):a
   }
+  const out=[point(from)]
+  for(let i=0;i<points.length;i++)if(at[i]>from+1e-6&&at[i]<to-1e-6)out.push(points[i])
+  out.push(point(to))
   return out
 }
-export function taper(runs:Run[]):Run[]{
-  if(runs.length<2)return runs
-  const out:Run[]=runs.map(r=>({...r,points:[...r.points]}))
-  for(let i=out.length-2;i>=0;i--){
-    const a=out[i],b=out[i+1]
-    if(Math.abs(a.width-b.width)<.05)continue
-    const wide=a.width>b.width?a:b,len=lengthOf(wide.points),t=Math.min(TAPER,len*.45)
-    if(t<.5)continue
-    if(wide===a){
-      const [head,tail]=splitAt(a.points,len-t)
-      out.splice(i,1,{points:head,width:a.width},...steps(tail,a.width,b.width))
-    }else{
-      const [head,tail]=splitAt(b.points,t)
-      out.splice(i+1,1,...steps(head,a.width,b.width),{points:tail,width:b.width})
-    }
-  }
+// The stretch split into equal pieces whose widths step from `from` toward `to`.
+function steps(points:XY[],at:number[],from:number,to:number,a:number,b:number):Run[]{
+  const out:Run[]=[]
+  for(let j=0;j<STEPS;j++)out.push({points:slice(points,at,a+(b-a)*j/STEPS,a+(b-a)*(j+1)/STEPS),width:from+(to-from)*(j+.5)/STEPS})
   return out
+}
+// A path's runs of one width. covered: whether a station mark spans the band at each point; widths: one per stretch.
+export function legRuns(path:XY[],covered:boolean[],widths:number[],radius=0):Run[]{
+  if(path.length<2)return []
+  if(widths.every(w=>Math.abs(w-widths[0])<.05))return [{points:path,width:widths[0]}]
+  const n=path.length,dir=(i:number)=>unit(minus(path[i+1],path[i]))
+  const corner=(i:number)=>{const a=dir(i-1),b=dir(i);return Math.abs(cross(a,b))>.02||dot(a,b)<0}
+  type Leg={from:number,to:number,width:number,shift?:boolean}
+  const legs:Leg[]=[]
+  for(let i=1,start=0;i<n;i++)if(i===n-1||corner(i)||covered[i]){
+    legs.push({from:start,to:i,width:Math.min(...widths.slice(start,i))});start=i
+  }
+  // A short diagonal between two parallel legs, where a line moves over into its lane, carries the change itself;
+  // when it ends at a station, it keeps the width of its other end and the change goes under the station's mark.
+  for(let k=1;k<legs.length-1;k++){
+    const leg=legs[k],before=legs[k-1],after=legs[k+1]
+    const a=dir(before.to-1),b=dir(after.from)
+    if(length(minus(path[leg.to],path[leg.from]))>SHIFT_MAX||Math.abs(cross(a,b))>=.02||dot(a,b)<=0||before.shift)continue
+    if(covered[leg.to])leg.width=before.width
+    else if(covered[leg.from])leg.width=after.width
+    else leg.shift=true
+  }
+  // Where the change falls at a rounded corner, the corner's curve is drawn here (as the drawing would round it)
+  // so the change can follow it.
+  const points:XY[]=[],enter:number[]=[],leave:number[]=[]
+  const differs=(k:number)=>Math.abs(legs[k].width-legs[k+1].width)>=.05
+  const at:number[]=[]
+  const push=(q:XY)=>{at.push(points.length?at.at(-1)!+length(minus(q,points.at(-1)!)):0);points.push(q)}
+  let k=0
+  for(let i=0;i<n;i++){
+    while(k<legs.length-1&&legs[k].to<i)k++
+    const turning=i>0&&i<n-1&&legs[k].to===i&&k<legs.length-1&&differs(k)&&!legs[k].shift&&!legs[k+1].shift&&!covered[i]&&corner(i)&&radius>0
+    if(turning){
+      const q=path[i],a=minus(path[i-1],q),b=minus(path[i+1],q),rad=Math.min(radius,length(a)/2,length(b)/2)
+      const p0=plus(q,scale(unit(a),rad)),p2=plus(q,scale(unit(b),rad))
+      for(let j=0;j<=ARC_SAMPLES;j++){
+        const t=j/ARC_SAMPLES,u=1-t
+        push(pt(u*u*p0.x+2*u*t*q.x+t*t*p2.x,u*u*p0.y+2*u*t*q.y+t*t*p2.y))
+        if(j===0)enter[i]=at.at(-1)!
+      }
+      leave[i]=at.at(-1)!
+    }else{push(path[i]);enter[i]=leave[i]=at.at(-1)!}
+  }
+  // Each change as a stretch [a, b] along the drawn points, stepping between two widths.
+  const changes:{a:number,b:number,from:number,to:number}[]=[]
+  for(let k=0;k<legs.length-1;k++){
+    const leg=legs[k],next=legs[k+1],v=leg.to
+    if(next.shift&&k+2<legs.length){
+      const after=legs[k+2]
+      if(Math.abs(leg.width-after.width)>=.05)changes.push({a:leave[next.from],b:enter[next.to],from:leg.width,to:after.width})
+      continue
+    }
+    if(leg.shift||!differs(k))continue
+    if(covered[v]){
+      const h=Math.min(UNDER_MARK,(enter[v]-leave[leg.from])*.45,(enter[next.to]-leave[v])*.45)
+      changes.push({a:enter[v]-h,b:leave[v]+h,from:leg.width,to:next.width})
+    }else changes.push({a:enter[v],b:leave[v],from:leg.width,to:next.width})
+  }
+  // Constant stretches take their leg's width; a change of zero length is a step at its corner.
+  const runs:Run[]=[]
+  const emit=(run:Run)=>{
+    const last=runs.at(-1)
+    if(last&&Math.abs(last.width-run.width)<1e-9)last.points.push(...run.points.slice(1))
+    else runs.push(run)
+  }
+  let pos=0,leg=0
+  const widthAt=(t:number)=>{while(leg<legs.length-1&&enter[legs[leg].to]<=t)leg++;return legs[leg].width}
+  for(const c of [...changes,{a:at.at(-1)!,b:at.at(-1)!,from:0,to:0}]){
+    if(c.a>pos+1e-6)emit({points:slice(points,at,pos,c.a),width:widthAt((pos+c.a)/2)})
+    if(c.b>c.a+1e-6)for(const r of steps(points,at,c.from,c.to,c.a,c.b))emit(r)
+    pos=Math.max(pos,c.b)
+  }
+  return runs.length?runs:[{points:path,width:widths[0]}]
 }
 
 // Among routes that tie on approach side, a route that skips stations in the

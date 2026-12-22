@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Bring to front and Send to back in a route's menu choose which line is drawn on top where routes cross, without reordering the route list. Saved as an optional `layer` on each route; older projects open unchanged.
+- Route view badges can be dragged to a new place, and hidden from their menu (Hide badge), with Delete, or from the new Route badge switch in the Route section, which also brings them back. Reset position in the menu returns a badge to its usual place. Saved as an optional `badges` map in each route's `routeViews` setup; older projects open unchanged.
 - GTFS import draws each route's patterns as a main line with branches, instead of keeping only its most common pattern. Branches get their own frequency and days, and frequencies come from the timetable when the feed has no frequencies.txt. A new Arrange patterns step can send a route's patterns to separate routes. Station names drop a trailing NB, SB, EB or WB, and nearby stops named W 112th Ave and 112th Ave, or 104th Ave and 104th Ave BRT, merge into one station. The saved project shape is unchanged.
 
 - A route can end in an arrow, for a line that carries on beyond the map: Arrow at start and Arrow at end in the route's menu, or Start and End in its settings. Saved as an optional `ends` on each route (`{start?, end?}`, each `'terminus'` or `'arrow'`).
@@ -47,8 +49,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- Right-click menus are shorter. The map's menu no longer repeats Center, Zoom in, Zoom out, Fit map, Show grid, Snap to grid or Layers, which have their own controls; Route view menus drop the camera items too. A route's menu offers Extend and the arrow for the end nearer the pointer, named by its end stop, lists Swap lanes only for the routes beside it there, and leaves out Show route badges (in Route settings) and Open in route view (on the route bar). Include in exports moves to a basemap feature's settings, and Duplicate label to the bar's More menu for stops and to the zone's name for zones. Entries that could not act at that spot, such as Send to back for a route already at the back or Remove corner on a three-cornered zone, are left out instead of greyed.
+
+- Shared track looks more even. Lines are thinned to no less than 75% of their width, so a busy corridor widens instead. A line no longer tapers along a straight stretch or into a bend: each straight leg keeps one width, and the change goes under the station mark where the line joins or leaves other lines, along the short diagonal where it moves into its lane, or around the curve of a corner. The saved project shape is unchanged.
 - On the network map, corners of different routes that nearly meet are drawn as one point, so the routes share track instead of running slightly apart. Saved bend positions are unchanged.
-- Lines sharing track keep one width through the whole shared stretch instead of thinning and widening at each merge, and taper smoothly where they join or leave it, so merges no longer show notches or gaps between lanes.
+- Lines sharing track keep one width through the whole shared stretch instead of thinning and widening at each merge, so merges no longer show notches or gaps between lanes.
 - Simplify network: Even out empty gaps holds the compression center still and closes space in towards it, so a long line out one side no longer pulls the whole map towards the outskirts, and it measures busy areas against the busiest quarter of the map so long sparse lines no longer leave the core untouched. Longest run is now a percentage of the map's longer side. The panel drops its explanatory notes and step numbers.
 - The Add stop icon is a plain ring, without the center dot.
 - The Bend tool has a new icon: a straight line lifted into a corner, in place of the curve with handles, so it reads at toolbar size.
@@ -73,6 +78,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- In Moderne, Wien, Flux, Solstice, Chiba, Hallows and Doodle, a line's edging, halo or pad no longer covers part of the line beside it in a shared corridor: edgings are drawn under all the lines, so every lane shows at its full width.
 - A project with a branch turned past 90° in Route view was rejected when reopened or imported; saved turns may now reach 135°.
 - Moving vehicles no longer speed up while a route is being adjusted; a redraw used to advance their clock.
 - On a touch screen, tapping a button or menu item no longer flashes gray before it acts: the browser's tap highlight is off and hover highlights apply only where a pointer can hover.

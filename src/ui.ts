@@ -136,6 +136,7 @@ export function side(p:Project,v:Settings,selected:string,fallback=''){
   ${view.layout==='drawn'?`<button data-act="reset-distances" class="link">${icon('reset',15)} Reset distances</button>`:
     `<button data-act="reset-menu" class="link" aria-haspopup="menu">${icon('reset',15)} Reset${icon('down',14)}</button>`}</div>
   ${view.layout==='drawn'?'':`<div class="setting">Flip direction${toggle('flip-direction','Flip direction',!!view.flipped)}</div>`}
+  <div class="setting">${set.length>1?'Route badges':'Route badge'}${toggle('view-badges',set.length>1?'Route badges':'Route badge',set.some(k=>!view.badges?.[k.id]?.hidden))}</div>
   <div class="setting">Connecting routes${toggle('connections','Connecting routes',showConnections(view))}</div>
   ${showConnections(view)&&!transfers.size&&!candidates.length?'<p class="hint">No visible routes connect on this day.</p>':''}${connecting}</div>
   <div class="section"><h2>Stops</h2>${stopList}</div>`:''

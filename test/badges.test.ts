@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {blank,pt,plus,sample,corridorDemo,isProject,newRoute,stopAt,type Project} from '../src/model.ts'
+import {blank,pt,plus,sample,corridorDemo,isProject,newRoute,stopAt,viewSettings,setBadgeSpot,removeRoute,type Project} from '../src/model.ts'
 import {prepare} from '../src/features.ts'
 import {layout,badgeWidth} from '../src/geometry.ts'
-import {placeBadges,endBadges,type BadgeView} from '../src/badges.ts'
+import {placeBadges,endBadges,spotFor,type BadgeView} from '../src/badges.ts'
 import {themes} from '../src/styles.ts'
 const settings={view:'network' as const,routeId:'',layout:'drawn' as const,sx:1,sy:1}
 const place=(p:Project,view:BadgeView)=>placeBadges(p,settings,layout(p,settings),view)
@@ -119,4 +119,31 @@ test('Route view artwork draws the end badge in every style without repeated att
       assert.equal(new Set(names).size,names.length,`${key}: ${tag.slice(0,120)}`)
     }
   }
+})
+test('a Route view badge can be moved, follows its end when flipped, and can be hidden',()=>{
+  const p=sample(),r=p.routes[0],v=routeView(p,r.id,'horizontal')
+  const at=(view=viewSettings(p,v))=>endBadges(p,view,layout(p,view))[0]
+  const usual=at()!
+  // Moved up and a little out: saved as an offset from the line's end.
+  const target=plus(usual.pos,pt(-10,-40))
+  setBadgeSpot(p,v,r.id,spotFor(usual,target))
+  const moved=at()!
+  assert.ok(moved.moved&&Math.abs(moved.pos.x-target.x)<.1&&Math.abs(moved.pos.y-target.y)<.1)
+  assert.ok(isProject(JSON.parse(JSON.stringify(p))),'the saved spot passes validation')
+  // Flipped, the badge moves to the new first stop and keeps its offset from it.
+  const flipped=at(viewSettings(p,{...v,flipped:true}))!
+  assert.ok(Math.abs(flipped.pos.x-flipped.from.x-(moved.pos.x-moved.from.x))<.1&&Math.abs(flipped.pos.y-flipped.from.y+40)<.1,'same offset from the new end')
+  setBadgeSpot(p,v,r.id,{...viewSettings(p,v).badges![r.id],hidden:true})
+  assert.equal(at(),undefined)
+  setBadgeSpot(p,v,r.id)
+  assert.deepEqual(at()!.pos,usual.pos,'reset returns it to its usual place')
+  assert.equal(p.routeViews?.[r.id]?.badges,undefined)
+  // Removing a route forgets its badge in other routes' views.
+  const other=p.routes[1]
+  setBadgeSpot(p,routeView(p,r.id,'drawn'),other.id,{hidden:true})
+  removeRoute(p,other)
+  assert.equal(p.routeViews?.[r.id]?.badges,undefined)
+  // Out-of-range or unknown entries are rejected.
+  const bad=JSON.parse(JSON.stringify(p));bad.routeViews[r.id].badges={[r.id]:{along:1e6}}
+  assert.ok(!isProject(bad))
 })

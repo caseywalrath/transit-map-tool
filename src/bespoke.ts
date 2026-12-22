@@ -215,41 +215,52 @@ function monoDash(index:number,w:number){
   return patterns[index%patterns.length]
 }
 // Every drawn stroke of one route run.
+// A line's ink in two parts: `under`, the casings, halos and pads wider than the line, bottom first, and `over`,
+// the line itself. Drawing every route's `under` layers beneath all lines keeps one route's casing from
+// covering the route beside it in a shared corridor, so the corridor reads as one cased band.
+export type RouteInk={under:string[],over:string}
 export function routeInk(t:MapTheme,points:XY[],color:string,width:number,dash:string,index:number,cars:CarContext={}){
+  const ink=routeLayers(t,points,color,width,dash,index,cars)
+  return ink.under.join('')+ink.over
+}
+export function routeLayers(t:MapTheme,points:XY[],color:string,width:number,dash:string,index:number,cars:CarContext={}):RouteInk{
   const b=t.bespoke,line=b?.line
   const path=(d:string,stroke:string,w:number,extra='')=>`<path d="${d}" stroke="${stroke}" stroke-width="${fixed(w)}" ${extra}/>`
   const dashed=dash&&dash!=='none'?`stroke-dasharray="${dash}"`:''
   // The main stroke of each run is the track that vehicles follow.
   const track='class="track"'
-  if(!b||!line)return path(rounded(points,t.radius),color,width,`${track} ${dashed}`)
+  const plain=(over:string):RouteInk=>({under:[],over})
+  if(!b||!line)return plain(path(rounded(points,t.radius),color,width,`${track} ${dashed}`))
   const d=()=>rounded(points,t.radius)
   switch(line){
     case 'glow':{
       const q=d()
-      return path(q,color,width*3.4,`stroke-opacity=".12" ${dashed}`)+path(q,color,width*2,`stroke-opacity=".3" ${dashed}`)+
-        path(q,color,width,`${track} ${dashed}`)+path(q,mix(color,'#ffffff',.72),Math.max(1.2,width*.3),dashed)
+      return {under:[path(q,color,width*3.4,`stroke-opacity=".12" ${dashed}`),path(q,color,width*2,`stroke-opacity=".3" ${dashed}`)],
+        over:path(q,color,width,`${track} ${dashed}`)+path(q,mix(color,'#ffffff',.72),Math.max(1.2,width*.3),dashed)}
     }
     case 'gold':{
       const q=d()
-      return path(q,b.gold||t.ink,width+5)+path(q,t.paper,width+1.8)+path(q,color,width,`${track} ${dashed}`)
+      return {under:[path(q,b.gold||t.ink,width+5),path(q,t.paper,width+1.8)],over:path(q,color,width,`${track} ${dashed}`)}
     }
     case 'frost':{
       const q=d()
-      return path(q,mix(color,'#ffffff',.62),width+4.5)+path(q,color,width,`${track} ${dashed}`)+path(q,'#ffffff',width*.26,`stroke-opacity=".85" ${dashed}`)
+      return {under:[path(q,mix(color,'#ffffff',.62),width+4.5)],
+        over:path(q,color,width,`${track} ${dashed}`)+path(q,'#ffffff',width*.26,`stroke-opacity=".85" ${dashed}`)}
     }
     case 'mono':{
       const pattern=dashed?dash:monoDash(index,width)
-      return path(d(),color,width,`${track} ${pattern?`stroke-dasharray="${pattern}"`:''}`)
+      return plain(path(d(),color,width,`${track} ${pattern?`stroke-dasharray="${pattern}"`:''}`))
     }
     case 'pixel':
-      return path(polyline(staircase(points,Math.max(6,width*1.1))),color,width,`${track} stroke-linecap="square" stroke-linejoin="miter" shape-rendering="crispEdges" ${dashed}`)
+      return plain(path(polyline(staircase(points,Math.max(6,width*1.1))),color,width,`${track} stroke-linecap="square" stroke-linejoin="miter" shape-rendering="crispEdges" ${dashed}`))
     case 'wobble':
-      return path(polyline(wobble(roundPoints(points,t.radius),1.1,index+1)),color,width,`${track} stroke-opacity=".93" ${dashed}`)
+      return plain(path(polyline(wobble(roundPoints(points,t.radius),1.1,index+1)),color,width,`${track} stroke-opacity=".93" ${dashed}`))
     case 'cars':return carTrack(t,points,color,width,cars)
     case 'trace':{
       // Copper under solder mask: a pale mask halo, the bright trace and a polished centre line.
       const q=polyline(chamfer(points,t.radius))
-      return path(q,mix(color,t.paper,.62),width+3.6,dashed)+path(q,color,width,`${track} ${dashed}`)+path(q,mix(color,'#ffffff',.55),Math.max(.8,width*.22),`stroke-opacity=".6" ${dashed}`)
+      return {under:[path(q,mix(color,t.paper,.62),width+3.6,dashed)],
+        over:path(q,color,width,`${track} ${dashed}`)+path(q,mix(color,'#ffffff',.55),Math.max(.8,width*.22),`stroke-opacity=".6" ${dashed}`)}
     }
     case 'marker':{
       // The track follows the hand-drawn line; the ink itself is a filled pen stroke that tapers
@@ -257,12 +268,13 @@ export function routeInk(t:MapTheme,points:XY[],color:string,width:number,dash:s
       const q=handLine(points,t.radius,1.5,index+1,cars.stops?.map(s=>s.at))
       const echo=handLine(points,t.radius,1.9,index+40,cars.stops?.map(s=>s.at))
       const shadow=path(polyline(roundPoints(points,t.radius)),'#8b8b96',width*.9,'transform="translate(2.6 3.2)" stroke-opacity=".3" stroke-dasharray="1.3 2.3" stroke-linecap="butt"')
-      if(dashed)return shadow+path(polyline(q),color,width,`${track} stroke-opacity=".9" ${dashed}`)+path(polyline(echo),color,width*.5,`stroke-opacity=".38" ${dashed}`)
-      return shadow+path(polyline(q),color,width,`${track} stroke-opacity="0"`)+
+      if(dashed)return {under:[shadow],over:path(polyline(q),color,width,`${track} stroke-opacity=".9" ${dashed}`)+path(polyline(echo),color,width*.5,`stroke-opacity=".38" ${dashed}`)}
+      return {under:[shadow],over:path(polyline(q),color,width,`${track} stroke-opacity="0"`)+
         `<path d="${penStroke(q,width,index+1)}" fill="${color}" fill-opacity=".9" stroke="none"/>`+
-        path(polyline(echo),color,width*.45,'stroke-opacity=".38"')
+        path(polyline(echo),color,width*.45,'stroke-opacity=".38"')}
     }
   }
+  return plain(path(d(),color,width,`${track} ${dashed}`))
 }
 
 // Train-car track, as on a railway board game: each stretch between two stations holds a whole
@@ -330,7 +342,7 @@ function locomotive(at:XY,dir:XY,size:number){
   const box=([s0,s1,q0,q1]:number[])=>'M'+[[s0,q0],[s1,q0],[s1,q1],[s0,q1]].map(([s,v])=>P(plus(at,plus(scale(dir,s*k),scale(n,v*k*up))))).join('L')+'Z'
   return [[-5,-1.5,-3.2,1.7],[-1.5,4.2,-1.6,1.7],[2,3.3,-3.1,-1.6],[-4.6,-2.9,1.7,2.9],[-.6,1,1.7,2.9],[2.2,3.8,1.7,2.9]].map(box).join('')
 }
-function carTrack(t:MapTheme,points:XY[],color:string,width:number,ctx:CarContext){
+function carTrack(t:MapTheme,points:XY[],color:string,width:number,ctx:CarContext):RouteInk{
   const {q,acc,cars}=carLayout(points,t.radius,width,ctx),half=width/2,cream=fillOf(t)
   let pad='',tunnel='',body='',engines=''
   cars.forEach((c,i)=>{
@@ -341,11 +353,12 @@ function carTrack(t:MapTheme,points:XY[],color:string,width:number,ctx:CarContex
   })
   // The invisible track keeps the line's shape for vehicles, with each space's extent along it.
   const spaces=cars.map(c=>r1(c.a)+','+r1(c.b)).join(' ')
-  return `<path d="${polyline(q)}" class="track" data-cars="${spaces}" stroke="${color}" stroke-width="${fixed(width)}" stroke-opacity="0"/>`+
-    (pad?`<path d="${pad}" fill="${cream}" fill-opacity=".8" stroke="none"/>`:'')+
+  // The cream pad around the spaces goes under every route, so a neighbor's pad never covers these cars.
+  return {under:pad?[`<path d="${pad}" fill="${cream}" fill-opacity=".8" stroke="none"/>`]:[],
+    over:`<path d="${polyline(q)}" class="track" data-cars="${spaces}" stroke="${color}" stroke-width="${fixed(width)}" stroke-opacity="0"/>`+
     (tunnel?`<path d="${tunnel}" fill="${cream}" stroke="${t.ink}" stroke-width="1.2" stroke-dasharray="3 2.2" stroke-linejoin="round"/>`:'')+
     (body?`<path d="${body}" fill="${color}" stroke="${t.ink}" stroke-width="${fixed(Math.max(.9,width*.1))}" stroke-linejoin="round"/>`:'')+
-    (engines?`<path d="${engines}" fill="${textColor(color)==='#fff'?cream:t.ink}" stroke="none"/>`:'')
+    (engines?`<path d="${engines}" fill="${textColor(color)==='#fff'?cream:t.ink}" stroke="none"/>`:'')}
 }
 
 // Station marks. Single-route stops draw at radius about 7, interchanges about 11.

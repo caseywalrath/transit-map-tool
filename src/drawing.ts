@@ -7,6 +7,7 @@ import {rayPoint} from './straighten.ts'
 import {runsOn,pt,minus,uid,length,stopAt,palette,type Route,type Branch,type XY,type Stop} from './model.ts'
 import {isLoop,hasStop,allStops} from './branches.ts'
 import {rounded,nearest,snap,elbow,coord} from './geometry.ts'
+import type {Segment} from './corridors.ts'
 import {drawZone,type Selection} from './render.ts'
 import type {Tool} from './ui.ts'
 import {stopName} from './whimsy.ts'
@@ -148,6 +149,19 @@ export function segmentAt(q:XY,id?:string){
     }
   }
   return match
+}
+// The other routes running alongside a route's line at a point: those whose stretch on the same
+// line overlaps it there.
+export function lanesAt(q:XY,id:string){
+  let best=Infinity,edge:Segment|undefined
+  for(const s of d.segments.values())for(const e of s){
+    if(e.r.id!==id)continue
+    const dist=length(minus(nearest(q,e.a,e.b),q))
+    if(dist<best){best=dist;edge=e}
+  }
+  if(!edge)return []
+  const at=nearest(q,edge.a,edge.b),t=at.x*edge.axis.x+at.y*edge.axis.y
+  return [...new Set(edge.peers.filter(e=>e.r.id!==id&&e.lo<=t+.5&&e.hi>=t-.5).map(e=>e.r.id))]
 }
 // Every route whose line runs through a point, so a stop placed on a shared
 // corridor is served by each route there rather than only the nearest one.
