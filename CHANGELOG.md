@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- With Snap on, Simplify network's compression sliders keep stops on the current grid and level and upright lines straight. Changing the grid while the panel is open updates the preview.
+- Detaching a route from a junction moves its bend visibly off the junction, and small drags no longer rejoin it by accident. Detaching a route's end from a shared stop puts the new end off to the side. Saved as an optional `apart` flag on the detached bend; older projects open unchanged.
 - In a horizontal or vertical Route view, a connecting route that leaves the line between two stops on the map is drawn as a loop beside it. Drag its badge, or use its menu, to set how far out it goes, switch sides or run it along the line. Saved as an optional `detours` map in each route's `routeViews` setup; older projects open unchanged.
 - Badge frequency (Normal, Fewer or One per route) and Combine badges (one badge for same-color routes on shared track), beside Badge size, make route badges less intrusive. Saved as optional `badgeEvery` and `badgeMerge`; older projects open unchanged.
 - In a horizontal or vertical Route view, a connecting route's arrow can turn straight back to run beside the line, and does so by itself when the route runs back along the line on the map. A saved arrow turn can now be −4 (180°) as well as −3 to 3; older projects open unchanged, but earlier versions reject a project that uses it.

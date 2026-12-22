@@ -5,7 +5,9 @@ export {palette}
 export type XY = {x:number,y:number}
 export type Lettering = {font?:Font,size?:number,bold?:boolean}
 // trips and timepoint come from a GTFS import and feed stop simplification.
-export type Stop = XY & Lettering & {id:string, name:string, label:XY, hidden?:boolean, bend?:boolean, auto?:boolean, anchor?:'start'|'middle'|'end', trips?:number, timepoint?:boolean}
+export type Stop = XY & Lettering & {id:string, name:string, label:XY, hidden?:boolean, bend?:boolean, auto?:boolean, anchor?:'start'|'middle'|'end', trips?:number, timepoint?:boolean,
+  // A bend detached from a junction, drawn where it is even close to another route's corner.
+  apart?:boolean}
 // How a line ends: at a terminus, or with an arrow that says it continues beyond the map.
 export type Cap = 'terminus'|'arrow'
 export const caps:Cap[]=['terminus','arrow']
@@ -364,7 +366,7 @@ export function isProject(v:Project):boolean{
     [v.locked,v.hidden].every(list=>list===undefined||Array.isArray(list)&&list.every(g=>groups.includes(g)))&&
     (v.features===undefined||Array.isArray(v.features)&&v.features.every(f=>validFeature(f)&&lettering(f)&&
       id(f.id)&&str(f.name)&&pos(f.label)&&f.points.every(pos)&&[f.color,f.outline,f.labelColor].every(color)))&&
-    v.stops.every(s=>lettering(s)&&id(s.id)&&str(s.name)&&pos(s)&&pos(s.label)&&(!s.anchor||['start','middle','end'].includes(s.anchor))&&(s.trips===undefined||Number.isFinite(s.trips))&&(s.timepoint===undefined||typeof s.timepoint==='boolean'))&&
+    v.stops.every(s=>lettering(s)&&id(s.id)&&str(s.name)&&pos(s)&&pos(s.label)&&(!s.anchor||['start','middle','end'].includes(s.anchor))&&(s.trips===undefined||Number.isFinite(s.trips))&&(s.timepoint===undefined||typeof s.timepoint==='boolean')&&(s.apart===undefined||typeof s.apart==='boolean'))&&
     v.routes.every(r=>id(r.id)&&str(r.name)&&str(r.code)&&modes.includes(r.mode)&&str(r.frequency)&&color(r.color)&&
       r.days.every(str)&&r.stops.every(i=>ids.has(i))&&(!r.skipped||r.skipped.every(i=>treeStops(r).includes(i))))&&
     v.zones.every(z=>lettering(z)&&id(z.id)&&str(z.name)&&str(z.type)&&(z.days===undefined||Array.isArray(z.days)&&z.days.every(str))&&(z.opacity===undefined||zoneFills.includes(z.opacity))&&color(z.color)&&z.points.length>=3&&z.points.every(pos)&&pos(z.label))&&

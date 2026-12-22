@@ -69,12 +69,13 @@ test('moving the end to open map moves a stop of its own, or gives it a new one 
   const ref:EndRef={route:p.routes[0].id,end:'end'}
   assert.ok(shared(p,ref))
   const at=beside(p,ref)!
-  assert.deepEqual(at,pt(96+24,0))
+  // Off to the side, clear of the line and the stop it left.
+  assert.deepEqual(at,pt(96,48))
   assert.equal(moveEnd(p,ref,{at}),'')
   const end=p.stops.find(s=>s.id===p.routes[0].stops.at(-1))!
   assert.notEqual(end.id,id('C'))
   assert.equal(end.name,'C')
-  assert.deepEqual([end.x,end.y],[120,0])
+  assert.deepEqual([end.x,end.y],[96,48])
   assert.deepEqual(names(p.routes[1].stops),['C','D'])
   assert.ok(!shared(p,ref))
   assert.equal(moveEnd(p,ref,{at:pt(200,200)}),'')

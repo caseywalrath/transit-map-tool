@@ -66,6 +66,7 @@ For development, use Node.js 24 with pnpm. Run `pnpm install`, `pnpm build`, `pn
 | `src/junctions.ts` | Junctions: bends several routes share, finding a bend to join, joining, detaching and the junctions among Route view's routes |
 | `src/simplify.ts` | Network graph, stop scoring and whole-network stop simplification |
 | `src/schematic.ts` | Whole-network layouts: compact scaling, greedy 45° straightening with refinement, the octilinear grid-graph schematic, and warping |
+| `src/gridAlign.ts` | Putting a compressed network back on the grid by whole rows and columns |
 | `src/compress.ts` | Space compression: radial falloff, density bands, shortened bridge runs, closing empty grid rows and columns, and nearest-stop carrying |
 | `src/insets.ts` | Inset frame resizing and pointer-centered zoom |
 | `src/pipeline.ts` | The Simplify network steps in order, with each step's result cached, plus presets and preview statistics |

@@ -12,7 +12,7 @@ import {phone} from './breakpoints.ts'
 import {$,svg,dialog,menu,inspector,navigatorPanel,drawn,val,toast} from './dom.ts'
 import {setDrawer} from './sheet.ts'
 import {base,home,fitMap,flyTo,zoomBy} from './camera.ts'
-import {simplifying,simplifyPanel,refreshSimplify} from './simplifyPanel.ts'
+import {simplifying,simplifyPanel,refreshSimplify,simplifyGrid} from './simplifyPanel.ts'
 import {streetAdjust,startStreetAdjust,endStreetAdjust,syncStreetFields} from './streetAdjust.ts'
 import {modal,showHelp} from './modal.ts'
 import {exportDialog} from './exportDialog.ts'
@@ -214,7 +214,7 @@ export function installActions(){
         checkpoint()
         const own=detachBend(p,el.dataset.rid||'',id)
         changed()
-        if(own){setSel({kind:'stop',id:own.id});draw();toast(`Detached ${route(el.dataset.rid)?.name||'the route'}. Drag its bend to move it.`)}
+        if(own){setSel({kind:'stop',id:own.id});draw();toast(`Detached ${route(el.dataset.rid)?.name||'the route'}. Drag its bend to place it.`)}
         break
       }
       case 'stop-service':{const k=route(inspector.dataset.id||'');if(k)editService(k);break}
@@ -325,6 +325,7 @@ export function installActions(){
       case 'fit':fitMap(true);break
       case 'view':showViewPanel(viewPanel.hidden);break
       case 'snap':case 'dots':case 'labels':case 'scenery':case 'codes':
+        if(simplifying&&act==='snap'){simplifyGrid(simplifying,{snap:!p.snap});break}
         checkpoint();p[act]=!p[act];changed();break
       case 'street':
         checkpoint();p.street.on=!p.street.on
@@ -373,7 +374,8 @@ export function installActions(){
       changed(s.id)
     }
     if(t.dataset.swap&&inspector.dataset.id){toggleSwap(inspector.dataset.id,t.dataset.swap);return}
-    if(t.hasAttribute('data-grid-size')){
+    if(t.hasAttribute('data-grid-size')&&simplifying)simplifyGrid(simplifying,{grid:gridSizes[Number(t.value)]})
+    else if(t.hasAttribute('data-grid-size')){
       if(!t.dataset.adjusting){checkpoint();t.dataset.adjusting='true'}
       p.grid=gridSizes[Number(t.value)];changed()
     }

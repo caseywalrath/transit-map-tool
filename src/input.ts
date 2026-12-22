@@ -21,7 +21,7 @@ import {streetAdjust,endStreetAdjust,zoomStreet} from './streetAdjust.ts'
 import {showHelp} from './modal.ts'
 import {save,checkpoint,changed,historyChange} from './projects.ts'
 import {closeMenu,dismissMenu,setHeldOpen} from './menus.ts'
-import {touchInput,setTouchInput,reach,gridPoint,bendSpot,preview,cancel,finish,extend,use,placeStop,insertBend,endStop,segmentAt} from './drawing.ts'
+import {touchInput,setTouchInput,reach,gridPoint,bendSpot,forgetBend,mayJoin,preview,cancel,finish,extend,use,placeStop,insertBend,endStop,segmentAt} from './drawing.ts'
 import {openLeg,addVertex,addZoneVertex,closeEditor,backToList,editStop,editNote,copyLabel,editable,edit,remove,duplicate,setRange,dropVertex} from './editors.ts'
 import {insetSettings,legendSettings} from './panels.ts'
 import {selectable,toggleMulti,deleteSelection,collectGroup,selectArea,pick as pickItem,stopPicking} from './multiSelect.ts'
@@ -174,6 +174,7 @@ export function installInput(){
   // is zoomed. On touch the snapping and closing distances grow too.
   for(const type of ['pointerdown','pointermove'] as const)svg.addEventListener(type,e=>{if(type==='pointerdown'||e.pointerType==='mouse')setTouchInput(e.pointerType!=='mouse')},{capture:true})
   svg.addEventListener('pointerdown',e=>{
+    forgetBend()
     const dismiss=!fingers.size&&drawerOpen()
     // A tap on a moving vehicle makes it jump; the tap still does whatever it would have done.
     if(!fingers.size&&e.button===0)poke(place(e))
@@ -269,7 +270,7 @@ export function installInput(){
         checkpoint();setSel(t)
         // Alt-drag on a junction pulls one route off it: the one whose lane the press was on.
         if(t.kind==='stop'&&e.altKey&&isJunction(p,t.id)){
-          const own=detachBend(p,laneAt(drag.start,t.id),t.id)
+          const own=detachBend(p,laneAt(drag.start,t.id),t.id,stop(t.id))
           if(own){t={kind:'stop',id:own.id,i:0};drag.target=t;drag.original=pt(own.x,own.y);setSel(t)}
         }
         if(t.kind==='midpoint')drag.original=addVertex(t,drag.start)
@@ -370,7 +371,7 @@ export function installInput(){
       // A bend let go on another route's bend joins it in a junction.
       const moved=t?.kind==='stop'?stop(t.id):undefined
       const onto=moved?.bend?joinableBend(p,moved,.01,moved.id):undefined
-      if(onto&&joinBends(p,moved!.id,onto.id)){setSel({kind:'stop',id:onto.id});changed(onto.id);return}
+      if(onto&&mayJoin(onto.id)&&joinBends(p,moved!.id,onto.id)){setSel({kind:'stop',id:onto.id});changed(onto.id);return}
       changed(t?.kind==='stop'?t.id:undefined);return
     }
     if(space||e.button===1)return

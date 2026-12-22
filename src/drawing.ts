@@ -34,10 +34,22 @@ function nearBend(q:XY,r?:Route){
   return joinableBend(p,gridPoint(q),reach(13)/camera.scale,undefined,r)
 }
 // Where a dragged bend goes: onto a bend it would join when close to one, otherwise the grid point.
+// One it started close to, such as the junction it was just detached from, takes it back only once it has
+// been out of reach, or has come at least halfway closer.
+let leaving:{id:string,from:Map<string,number>}|undefined
+export const forgetBend=()=>{leaving=undefined}
 export function bendSpot(id:string,q:XY){
-  const near=joinableBend(p,q,reach(13)/camera.scale,id)
-  return near?pt(near.x,near.y):gridPoint(q)
+  const within=reach(13)/camera.scale
+  if(leaving?.id!==id){
+    const s=stop(id)!
+    leaving={id,from:new Map(p.stops.filter(k=>k.bend&&k.id!==id).map(k=>[k.id,length(minus(k,s))] as const).filter(([,n])=>n<=within))}
+  }
+  for(const k of leaving.from.keys()){const s=stop(k);if(!s||length(minus(s,q))>within)leaving.from.delete(k)}
+  const near=joinableBend(p,q,within,id),start=near&&leaving.from.get(near.id)
+  return near&&(start===undefined||length(minus(near,q))<=start/2&&start>.01)?pt(near.x,near.y):gridPoint(q)
 }
+// Whether the bend just dragged may join the bend it was let go on.
+export const mayJoin=(id:string)=>!((leaving?.from.get(id)??1)<=.01)
 // The stop list the line tool adds to: the main line, or the branch being drawn.
 export function drawnBranch(r=route()){
   if(!r)return

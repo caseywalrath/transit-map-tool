@@ -2,6 +2,7 @@
 // it an end stop of its own. Only the route's own stop lists change; a stop other routes still use stays
 // where it is, and a stop nothing uses any more is deleted.
 import {type Project,type Route,type XY,type Stop,stopAt,removeStop,forgetInView,setService,dropTransfers,pt,plus,minus,scale,unit,length} from './model.ts'
+import {clearSpot,waysFrom} from './junctions.ts'
 import {branchOrder,isLoop,capOf} from './branches.ts'
 
 // One end of a route: the main line's start or end, or a branch's end.
@@ -128,7 +129,7 @@ export function shared(p:Project,ref:EndRef){
   const id=endStopId(p,ref)
   return !!id&&uses(p,id)>1
 }
-// A spot one grid step on from the end, away from the stop before it, for a detached end.
+// A spot off to the side of the line for a detached end, so the route no longer runs through the stop it left.
 export function beside(p:Project,ref:EndRef){
   const r=p.routes.find(k=>k.id===ref.route),line=r&&lineOf(r,ref)
   const id=endStopId(p,ref),s=p.stops.find(k=>k.id===id)
@@ -136,8 +137,7 @@ export function beside(p:Project,ref:EndRef){
   const before=ref.end==='start'?line.list[1]:line.list.at(-2)??(ref.branch?r.branches?.find(b=>b.id===ref.branch)?.from:undefined)
   const q=p.stops.find(k=>k.id===before)
   const away=q&&length(minus(s,q))>1e-6?unit(minus(s,q)):pt(0,-1)
-  const step=p.grid||24
-  return pt(Math.round((s.x+away.x*step)/step)*step,Math.round((s.y+away.y*step)/step)*step)
+  return clearSpot(p,s,r.id,waysFrom(away,[2,-2,1,-1,3,-3]))
 }
 // The ends of a route that can move: both ends of the main line unless it is a loop, and each branch end.
 export function routeEnds(r:Route):EndRef[]{

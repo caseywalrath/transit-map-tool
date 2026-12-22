@@ -324,9 +324,10 @@ function skipperSides(queue:Span[],scores:Map<string,number>,served:Map<string,S
 
 // For drawing only: corners of different routes that nearly meet, closer than `tol`, are drawn as one
 // point, and a corner close to another route's line is drawn on it, so the routes share track there
-// instead of overlapping a little apart. Stations never move. Points move in place; returns how far
+// instead of overlapping a little apart. Stations never move, and a piece
+// at a detached bend (apart) neither moves nor draws others to it. Points move in place; returns how far
 // each moved point went, keyed by its old pointKey.
-export type SnapPiece={route:string,pts:XY[],fixed:boolean[]}
+export type SnapPiece={route:string,pts:XY[],fixed:boolean[],apart?:boolean}
 export function snapNear(pieces:SnapPiece[],tol:number){
   type V={at:XY,routes:Set<string>,fixed:boolean,to?:V,onto?:XY}
   const verts=new Map<string,V>()
@@ -361,7 +362,7 @@ export function snapNear(pieces:SnapPiece[],tol:number){
   // in coarser cells, by points along them, each cell also holding the lines that pass beside it.
   const lineCell=cell*4,lineKey=(x:number,y:number)=>x+','+y
   const segs=new Map<string,{a:XY,b:XY,route:string}[]>()
-  for(const pc of pieces)for(let j=1;j<pc.pts.length;j++){
+  for(const pc of pieces)if(!pc.apart)for(let j=1;j<pc.pts.length;j++){
     const a=pc.pts[j-1],b=pc.pts[j],seg={a,b,route:pc.route}
     const n=Math.ceil(length(minus(b,a))/(lineCell/2))
     for(let i=0;i<=n;i++){

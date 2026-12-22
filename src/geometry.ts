@@ -66,7 +66,7 @@ export function layout(p:Project,view:Settings){
   const pieces:(SnapPiece&{leg:DrawnLeg,index:number})[]=[]
   for(const leg of legs){
     const r=leg.r,edges:Segment[]=[]
-    let prevBend=false
+    let prevBend=false,prevApart=false
     const seen=visited.get(r.id)||new Set<string>()
     visited.set(r.id,seen)
     let prev:XY|undefined,prevId=''
@@ -102,9 +102,11 @@ export function layout(p:Project,view:Settings){
         const corners=plan&&!tip?(leg.via?.get(prevId+'|'+id)||bendsBetween(plan,prevId,id)).map(k=>plan.pos.get(k)!):[]
         const pts=[prev,...(straight||tip?corners:elbow(prev,s)),raw].map(project)
         // Stations and arrow tips stay put; bends and the corners between stops may snap.
-        pieces.push({leg,index,route:r.id,pts,fixed:pts.map((_,j)=>!!leg.arrow||!!leg.connecting||j===0&&!prevBend||j===pts.length-1&&!s.bend)})
+        const apart=!!(s.bend&&s.apart||prevApart)
+        const own=(j:number)=>apart&&(j>0||prevApart)&&(j<pts.length-1||!!s.apart)
+        pieces.push({leg,index,route:r.id,pts,apart,fixed:pts.map((_,j)=>own(j)||!!leg.arrow||!!leg.connecting||j===0&&!prevBend||j===pts.length-1&&!s.bend)})
       }
-      prev=raw;prevId=id;prevBend=!!s.bend
+      prev=raw;prevId=id;prevBend=!!s.bend;prevApart=!!s.bend&&!!s.apart
     })
     segments.set(leg.id,edges)
   }
