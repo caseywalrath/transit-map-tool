@@ -56,6 +56,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- In Route view's sidebar, the route picker is a plain row without a box, lined up with the routes added below it, and long badges such as BRT-S stay on one line.
 - Bus lines and stops draw at the same size as other modes by default, so existing maps show thicker bus lines. Widths set in Style by mode are kept.
 - Corbusier, Moderne and Rohan fill the badges of modes set to Solid, where every badge was hollow before.
 - Parallel routes too close together to fit side by side are drawn as lanes of one corridor instead of overlapping, and a crossing two routes can't avoid is put under a stop they share. Saved positions don't change. Maps with Swap lanes on may need it turned off where the automatic order is now right.
