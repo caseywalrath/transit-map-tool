@@ -14,7 +14,7 @@ import {legendHome} from './panels.ts'
 import {editor,p,v,shape,tool,multi,undo,redo,camera,terrain,route,stop,chosenZone,single,type Target,setCorner,setTool,setSel,setCtx,setDrag,pending,d,sel,zoneDraft,nextBend,last,pressTimer} from './state.ts'
 import {render} from './hooks.ts'
 import {placeSegmentLabels} from './segmentLabels.ts'
-import {shapeTarget,shapeName,setShape,nudge,straightenFrom,bendAt,canBend,addBend,removeBend} from './shaping.ts'
+import {shapeTarget,shapeName,setShape,nudge,straightenFrom,bendAt,canBend,addBend,removeBend,setDetour} from './shaping.ts'
 import {describeChange} from './changeLabel.ts'
 
 export function pickAt(target:Element):Target|undefined{
@@ -181,11 +181,12 @@ export function contextAction(act:string,el:HTMLElement,keyboard:boolean){
     case 'ctx-hide-badge':if(c.t?.kind==='endBadge'){checkpoint();setBadgeSpot(p,v,c.t.id,{...v.badges?.[c.t.id],hidden:true});setSel(undefined);changed()}break
     case 'ctx-reset-badge':if(c.t?.kind==='endBadge'){checkpoint();setBadgeSpot(p,v,c.t.id);changed(c.t.id)}break
     case 'ctx-remove-dbend':if(c.t?.kind==='dbend')dropDiagramBend(c.t.id);break
-    case 'ctx-shape':case 'ctx-straighten-here':{
+    case 'ctx-shape':case 'ctx-detour':case 'ctx-straighten-here':{
       const s=shapeTarget(d,v,c.t)
       if(!s)break
       checkpoint()
       if(act==='ctx-shape')setShape(p,v,s,nudge(v,s,el.dataset.way as 'left'))
+      else if(act==='ctx-detour')setDetour(p,v,s,el.dataset.way as 'line')
       else straightenFrom(p,v,d,s)
       changed(c.t?.id)
       break

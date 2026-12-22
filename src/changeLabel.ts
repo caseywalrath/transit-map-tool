@@ -92,6 +92,10 @@ function viewChange(before:Project,after:Project){
     const name=(id:string)=>after.routes.find(k=>k.id===id)?.name||'a route'
     if(added)return 'Added '+name(added)+' to Route view'
     if(removed)return 'Removed '+name(removed)+' from Route view'
+    if(same(a?.shape,b?.shape)&&same(a?.arrowShapes,b?.arrowShapes)&&!same(a?.detours,b?.detours)){
+      const ids=new Set([...Object.keys(a?.detours||{}),...Object.keys(b?.detours||{})].filter(k=>a?.detours?.[k]!==b?.detours?.[k]).map(k=>k.split('@')[0]))
+      return ids.size===1?'Moved the path of '+name([...ids][0]):'Reset the shape of '+r.name
+    }
     if(!same(a?.shape,b?.shape)||!same(a?.arrowShapes,b?.arrowShapes)){
       // One stretch or arrow changed names its stop; a reset names only the route.
       const keys=(x?:Record<string,unknown>,y?:Record<string,unknown>)=>[...new Set([...Object.keys(x||{}),...Object.keys(y||{})])].filter(k=>!same(x?.[k],y?.[k]))

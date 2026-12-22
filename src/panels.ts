@@ -54,6 +54,8 @@ function styleApply(fd:FormData,t:HTMLInputElement){
     if(t.value)m.palette=[...themes[t.value].palette]
     else delete m.palette
   }else if(t.name==='badgeScale')p.badgeScale=Number(t.value)
+  else if(t.name==='badgeEvery'){if(t.value==='fewer'||t.value==='one')p.badgeEvery=t.value;else delete p.badgeEvery}
+  else if(t.name==='badgeMerge'){if(t.checked)p.badgeMerge=true;else delete p.badgeMerge}
   else if(t.name==='laneGap'){
     const n=Number(t.value)
     if(n)p.laneGap=n;else delete p.laneGap

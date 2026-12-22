@@ -1,6 +1,7 @@
 // Shaping a horizontal or vertical Route view: turning a stretch, a bend or an arrow in 45° steps and
 // changing its length in grid steps, by dragging, from the context menu or with the arrow keys.
 import {DIRS,bendNode,parseBend,type Plan,type Stretch} from './diagram.ts'
+import {MAX_OUT,USUAL_OUT} from './detours.ts'
 import {pt,clamp,maxBends,updateRouteView,type XY,type Turn,type Project,type Settings} from './model.ts'
 import {type Drawing} from './geometry.ts'
 
@@ -8,8 +9,10 @@ type Piece={turn:number,len:number}
 // What a drag or a menu turns: one piece of a stretch (the last for a stop, the one ending at a bend for a
 // bend) or an arrow. Turning the piece before a bend turns the next piece back by as much, so the line
 // beyond keeps its direction and only shifts: a jog. Turning a stop's piece turns everything beyond it.
-export type ShapeTarget={kind:'stop'|'arrow'|'bend',key:string,stop:string,piece:number,pieces:Piece[],
-  pivot:XY,base:number,turn:number,len:number,saved:boolean,min:number,max:number}
+export type ShapeTarget={kind:'stop'|'arrow'|'bend'|'detour',key:string,stop:string,piece:number,pieces:Piece[],
+  pivot:XY,base:number,turn:number,len:number,saved:boolean,min:number,max:number,
+  // For a connecting route's loop, whose len is signed steps off the line: the way it is measured.
+  side?:XY,auto?:number}
 const mod8=(n:number)=>((n%8)+8)%8
 // Turns run −4..3 from the base. A stretch may turn up to 90° either way; one that turns off a line
 // that carries on, up to 135°, so only straight back along the line is out of reach. An arrow turns all
@@ -53,6 +56,11 @@ export function shapeTarget(d:Drawing,v:Settings,t:{kind:string,id:string}|undef
     const b=parseBend(t.id)
     return b&&pieceTarget(plan,v,'bend',t.id,b.stop,b.k-1)
   }
+  if(t.kind==='detour'){
+    const k=plan.detours.find(q=>q.key===t.id),pivot=k&&mapPos(plan,v,k.mid)
+    if(!k||!pivot)return
+    return {kind:'detour',key:k.key,stop:k.a,piece:0,pieces:[],pivot,base:0,turn:0,len:k.out,saved:k.saved,min:0,max:0,side:k.side,auto:k.auto}
+  }
   if(t.kind==='arrow'){
     const a=plan.arrows.find(k=>k.key===t.id),pivot=a&&mapPos(plan,v,a.at)
     if(!a||!pivot)return
@@ -65,6 +73,7 @@ export function shapeTarget(d:Drawing,v:Settings,t:{kind:string,id:string}|undef
 export function shapeAt(d:Drawing,v:Settings,s:ShapeTarget,q:XY):Turn|undefined{
   const plan=d.plan!
   const delta=steps(plan,v,pt(q.x-s.pivot.x,q.y-s.pivot.y))
+  if(s.side)return {turn:0,len:Math.round(clamp(delta.x*s.side.x+delta.y*s.side.y,-MAX_OUT,MAX_OUT))}
   if(Math.hypot(delta.x,delta.y)<.35)return
   const turn=clamp(relative(Math.round(Math.atan2(delta.y,delta.x)/(Math.PI/4)),s.base),s.min,s.max)
   const u=DIRS[mod8(s.base+turn)]
@@ -73,6 +82,11 @@ export function shapeAt(d:Drawing,v:Settings,s:ShapeTarget,q:XY):Turn|undefined{
 }
 // Turn left or right, or grow or shrink, one step. Left and right are as seen on the map.
 export function nudge(v:Settings,s:ShapeTarget,change:'left'|'right'|'longer'|'shorter'):Turn{
+  // A loop moves across the line, or further from and nearer to it.
+  if(s.kind==='detour'){
+    const by=change==='right'?1:change==='left'?-1:(change==='longer'?1:-1)*(Math.sign(s.len)||Math.sign(s.auto||1))
+    return {turn:0,len:clamp(change==='shorter'&&!s.len?0:s.len+by,-MAX_OUT,MAX_OUT)}
+  }
   const way=(change==='right'?1:change==='left'?-1:0)*(v.flipped?-1:1)
   // An arrow goes on round past straight back.
   const turn=s.kind==='arrow'?relative(s.turn+way,0):clamp(s.turn+way,s.min,s.max)
@@ -86,6 +100,12 @@ function savePieces(p:Project,v:Settings,n:string,list:Piece[]){
 }
 // Saves a turn in the route's setup.
 export function setShape(p:Project,v:Settings,s:ShapeTarget,turn:Turn|undefined){
+  if(s.kind==='detour'){
+    const next={...(v.detours||{})}
+    if(turn)next[s.key]=turn.len||0;else delete next[s.key]
+    updateRouteView(p,v,{detours:Object.keys(next).length?next:undefined})
+    return
+  }
   if(s.kind==='arrow'||!turn){
     const field=s.kind==='arrow'?'arrowShapes':'shape'
     const next={...(v[field]||{})}
@@ -173,7 +193,7 @@ export function usualLengths(v:Settings,d:Drawing){
 }
 // Straighten here: the stretch and everything beyond it return to their usual shape.
 export function straightenFrom(p:Project,v:Settings,d:Drawing,s:ShapeTarget){
-  if(s.kind==='arrow'){setShape(p,v,s,undefined);return}
+  if(s.kind==='arrow'||s.kind==='detour'){setShape(p,v,s,undefined);return}
   const plan=d.plan!,beyond=new Set([s.stop])
   for(let grew=true;grew;){
     grew=false
@@ -184,13 +204,20 @@ export function straightenFrom(p:Project,v:Settings,d:Drawing,s:ShapeTarget){
   for(const a of plan.arrows)if(beyond.has(a.at))delete arrowShapes[a.key]
   updateRouteView(p,v,{shape,arrowShapes})
 }
+// Puts a connecting route along the line, on its own path beside it, or on the other side of the line.
+export function setDetour(p:Project,v:Settings,s:ShapeTarget,way:'line'|'own'|'flip'){
+  const len=way==='line'?0:way==='flip'?-s.len:s.len||s.auto||USUAL_OUT
+  setShape(p,v,s,{turn:0,len})
+}
 // The stop at the end of a stretch, the stop a bend leads to, or the route an arrow stands for.
 export function shapeName(p:Project,s:ShapeTarget){
+  if(s.kind==='detour')return p.routes.find(r=>r.id===s.key.split('@')[0])?.name||'Route'
   if(s.kind==='arrow')return (p.routes.find(r=>r.id===s.key.split('@')[0])?.name||'Route')+' arrow'
   const name=p.stops.find(k=>k.id===s.stop.split('-visit-')[0])?.name||'Stop'
   return s.kind==='bend'?'Bend toward '+name:name
 }
 // "90° · 3 steps", for the bar while dragging.
-export function describe(t:Turn){
+export function describe(t:Turn,kind?:ShapeTarget['kind']){
+  if(kind==='detour')return t.len?`Own path · ${Math.abs(t.len)} step${Math.abs(t.len)===1?'':'s'} out`:'Along the line'
   return `${Math.abs(t.turn)*45}° · ${t.len} step${t.len===1?'':'s'}`
 }

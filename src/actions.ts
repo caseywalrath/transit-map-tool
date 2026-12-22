@@ -166,12 +166,12 @@ export function installActions(){
       case 'detach-note':{const n=p.notes.find(k=>k.id===(inspector.dataset.id||''));if(n)detachNote(n);break}
       // One Reset: distances keep turns and bends; the whole shape goes back to the usual layout.
       case 'reset-menu':{
-        const shaped=!!v.shape&&Object.keys(v.shape).length>0||!!v.arrowShapes&&Object.keys(v.arrowShapes).length>0
+        const shaped=!!v.shape&&Object.keys(v.shape).length>0||!!v.arrowShapes&&Object.keys(v.arrowShapes).length>0||!!v.detours
         const spaced=v.sx!==1||v.sy!==1||!!usualLengths(v,d)
         popup(`<div role="menu" aria-label="Reset">${item('reset-distances','extend','Reset distances',spaced?'':'disabled')}${item('reset-shape','reset','Reset shape',shaped?'':'disabled')}</div>`,el,'Reset')
         break
       }
-      case 'reset-shape':closeMenu();viewChange({shape:undefined,arrowShapes:undefined},true);break
+      case 'reset-shape':closeMenu();viewChange({shape:undefined,arrowShapes:undefined,detours:undefined},true);break
       case 'reset-distances':{
         closeMenu()
         const lengths=usualLengths(v,d)
@@ -282,7 +282,7 @@ export function installActions(){
         checkpoint()
         // An older project could set the editor theme separately.
         if(act==='dark'){p.dark=!p.dark;delete (p as {darkUI?:boolean}).darkUI}
-        else {delete p.mods;delete p.badgeScale;delete p.laneGap}
+        else {delete p.mods;delete p.badgeScale;delete p.badgeEvery;delete p.badgeMerge;delete p.laneGap}
         swapPanel(editor?.reopen??styleSettings);changed();break
       case 'styles':styleSettings();break
       case 'style-gallery':styleGallery();break

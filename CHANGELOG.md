@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- In a horizontal or vertical Route view, a connecting route that leaves the line between two stops on the map is drawn as a loop beside it. Drag its badge, or use its menu, to set how far out it goes, switch sides or run it along the line. Saved as an optional `detours` map in each route's `routeViews` setup; older projects open unchanged.
+- Badge frequency (Normal, Fewer or One per route) and Combine badges (one badge for same-color routes on shared track), beside Badge size, make route badges less intrusive. Saved as optional `badgeEvery` and `badgeMerge`; older projects open unchanged.
 - In a horizontal or vertical Route view, a connecting route's arrow can turn straight back to run beside the line, and does so by itself when the route runs back along the line on the map. A saved arrow turn can now be −4 (180°) as well as −3 to 3; older projects open unchanged, but earlier versions reject a project that uses it.
 - An arrow at a route's end can run on any distance past its last stop: drag the plus handle beyond the arrow on the network map, and back onto the stop to return it to its usual length. The saved project shape is unchanged.
 - Bring to front and Send to back in a route's menu choose which line is drawn on top where routes cross, without reordering the route list. Saved as an optional `layer` on each route; older projects open unchanged.

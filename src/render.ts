@@ -4,7 +4,7 @@ import {Plane,Hospital,GraduationCap,Landmark,Trees,Trophy,Ship,SquareParking,Sh
 import {lineColor,themeFor,fonts,mix,dashArray,modeStyle,fillOf,type Landmark as SymbolName,type MapTheme as Theme} from './styles.ts'
 import {normal,laneOffset,pointKey,type Band} from './corridors.ts'
 import {runsOn,type Lettering,type Note,type Stop,type XY,type Project,type Settings,type Route,pt,plus,minus,mean,scale,length,unit,textColor,clamp,anchorFor,zoneFill,drawOrder} from './model.ts'
-import {type Drawing,badgeWidth,rounded,coord,world,ARROW_HEAD} from './geometry.ts'
+import {type Drawing,badgeWidth,nearest,rounded,coord,world,ARROW_HEAD} from './geometry.ts'
 import {placeSegmentLabels} from './segmentLabels.ts'
 import {placeBadges,endBadges,type BadgeView,type Rect} from './badges.ts'
 import {routeInk,routeLayers,shapedStop,shapedInterchange,seedOf,scribbleCapsule,scrawlZone,squareEnds,badgeShape,dimensionLine,decoFrame,cityMark,chipPad,inside,type CarContext} from './bespoke.ts'
@@ -357,6 +357,21 @@ function artworkLayers(p:Project,v:Settings,d:Drawing,sel?:Selection,flash?:stri
     if(!c)continue
     const w=badgeWidth(leg.r)*.8,reach=Math.abs(c.dir.x)*w/2+Math.abs(c.dir.y)*12+8
     codes+=`<g class="routeBadge arrowBadge" ${edit?`data-kind="arrow" data-id="${esc(leg.id)}"`:'pointer-events="none"'} transform="${at(plus(c.tip,scale(unit(c.dir),reach)))} scale(.8)">${edit?'<rect x="-24" y="-18" width="48" height="36" fill="transparent"/>':''}${routeBadge(theme,leg.r,p,colors.get(leg.id)!,badgeWidth(leg.r),26,15,theme.paper)}</g>`
+  }
+  // A connecting route's loop carries its badge, which also moves it.
+  if(show('transit')&&d.plan)for(const t of d.plan.detours){
+    if(!t.label)continue
+    const q=d.plan.pos.get(t.badge)!,want=pt(q.x*d.view.sx,q.y*d.view.sy)
+    let pos:XY|undefined
+    for(const leg of d.legs)if(leg.via&&leg.r===t.route){
+      const track=d.tracks.get(leg.id)||[]
+      for(let i=1;i<track.length;i++){
+        const near=nearest(want,track[i-1],track[i])
+        if(!pos||length(minus(near,want))<length(minus(pos,want)))pos=near
+      }
+    }
+    if(!pos)continue
+    codes+=`<g class="routeBadge detourBadge" ${edit?data('detour',t.key):'pointer-events="none"'} transform="${at(pos)} scale(.8)">${edit?'<rect x="-24" y="-18" width="48" height="36" fill="transparent"/>':''}${routeBadge(theme,t.route,p,colors.get(t.route.id)??lineColor(p,t.route),badgeWidth(t.route),26,15,theme.paper)}</g>`
   }
   if(show('transit')){
     const size=(p.badgeScale??100)/100

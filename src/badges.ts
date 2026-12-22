@@ -9,14 +9,26 @@ import {runsOn,anchorFor,pt,plus,minus,scale,unit,length,clamp,BADGE_REACH,type 
 export type Rect={x:number,y:number,w:number,h:number}
 // scale is the zoom the map is seen at; box, in map units, is the part that is seen. With no box the whole map counts.
 export type BadgeView={scale:number,box?:Rect}
+// A combined badge stands for several routes: r is one of them, carrying the joined code.
 export type PlacedBadge={r:Route,pos:XY}
+// "BRT-N" and "BRT-S" read "BRT-N · S": a start they share, up to a separator, is said once.
+export function joinCodes(codes:string[]){
+  const list=[...new Set(codes)].sort((a,b)=>a.localeCompare(b,'en',{numeric:true}))
+  let n=0
+  while(n<list[0].length&&list.every(c=>c[n]===list[0][n]))n++
+  while(n&&!/[^\p{L}\p{N}]/u.test(list[0][n-1]))n--
+  const cut=list.every(c=>c.length>n)?n:0
+  return list.map((c,i)=>i?c.slice(cut):c).join(' · ')
+}
+// Fewer spreads a route's badges this many times further apart.
+const FEWER=2.5
 
 // Screen distance between a route's badges, and the least distance in badge widths when zoomed far in.
 const GAP=240,WIDTHS=6
 const H=26
 
-type Candidate={r:Route,pos:XY,u:XY,k:number,level:number,arc:number,w:number}
-type Badge={r:Route,pos:XY,w:number,u:XY,k:number,group:Badge[]}
+type Candidate={r:Route,pos:XY,u:XY,k:number,level:number,arc:number,w:number,all:Route[]}
+type Badge={r:Route,all:Route[],pos:XY,w:number,u:XY,k:number,group:Badge[]}
 type Line={a:XY,b:XY,id:string,u:XY}
 
 // A segment's direction, made the same for both ways along it, so parallel lanes share slots.
@@ -171,6 +183,7 @@ export function placeBadges(p:Project,v:Settings,d:Drawing,view:BadgeView,extra:
   if(!routes.length)return []
   const size=(p.badgeScale??100)/100,h=H*size+4
   const spacing=Math.max(GAP/Math.max(view.scale,.01),WIDTHS*34*size)
+  const apart=p.badgeEvery==='fewer'?spacing*FEWER:spacing
   const step=2**Math.floor(Math.log2(spacing/4))
   const radius=themeFor(p).radius||0
   const {hard,soft}=obstacles(p,v,d,extra)
@@ -183,6 +196,26 @@ export function placeBadges(p:Project,v:Settings,d:Drawing,view:BadgeView,extra:
   const lineGrid=new Grid<Line&{box:Rect}>(96)
   for(const l of lines)lineGrid.add({...l,box:{x:Math.min(l.a.x,l.b.x),y:Math.min(l.a.y,l.b.y),w:Math.abs(l.a.x-l.b.x),h:Math.abs(l.a.y-l.b.y)}})
 
+  // The routes one badge at a slot stands for: with Combine badges, those of the same color in the lanes
+  // next to each other there, up to four. The badge goes at the middle of their lanes.
+  const joined=(r:Route,pos:XY,u:XY):{all:Route[],pos:XY,over:boolean}=>{
+    const alone={all:[r],pos,over:false}
+    if(!p.badgeMerge)return alone
+    const n=pt(-u.y,u.x),lanes=new Map<string,number>()
+    lineGrid.some({x:pos.x-30,y:pos.y-30,w:60,h:60},l=>{
+      const off=dot(minus(l.a,pos),n),t=dot(pos,u),ends=[dot(l.a,u),dot(l.b,u)]
+      if(Math.abs(cross(l.u,u))<.01&&Math.abs(off)<30&&Math.min(...ends)<=t&&Math.max(...ends)>=t&&!lanes.has(l.id))lanes.set(l.id,off)
+      return false
+    })
+    const row=[...lanes].filter(([id])=>id!==r.id).concat([[r.id,0]]).sort((a,b)=>a[1]-b[1])
+    const like=(id:string)=>routes.find(k=>k.id===id&&d.colors.get(k.id)===d.colors.get(r.id))
+    let lo=row.findIndex(([id])=>id===r.id),hi=lo
+    while(lo>0&&like(row[lo-1][0]))lo--
+    while(hi<row.length-1&&like(row[hi+1][0]))hi++
+    if(hi===lo||hi-lo>3)return alone
+    return {all:row.slice(lo,hi+1).map(([id])=>like(id)!),pos:plus(pos,scale(n,(row[lo][1]+row[hi][1])/2)),over:row.length>hi-lo+1}
+  }
+  const codeOf=(all:Route[])=>all.length>1?{...all[0],code:joinCodes(all.map(r=>r.code))}:all[0]
   // Candidate slots: lattice points along each straight stretch, clear of its corners and ends,
   // or the middle of a stretch too short to hold one.
   const pad=view.box?Math.max(view.box.w,view.box.h):0
@@ -205,9 +238,11 @@ export function placeBadges(p:Project,v:Settings,d:Drawing,view:BadgeView,extra:
           const from=Math.ceil(lo/step),to=Math.floor(hi/step)
           const start=dot(a,u)<dot(b,u)?a:b
           const add=(k:number,t:number,level:number)=>{
-            const pos=plus(start,scale(u,t-dot(start,u)))
-            if(limit&&!inside(pos,limit))return
-            list.push({r,pos,u,k,level,arc:arc+Math.abs(t-dot(a,u)),w})
+            const own=plus(start,scale(u,t-dot(start,u)))
+            if(limit&&!inside(own,limit))return
+            const {all,pos,over}=joined(r,own,u)
+            // A combined badge is wide, so slots where it would cover another route's lane come last.
+            list.push({r,all,pos,u,k,level:over?level-100:level,arc:arc+Math.abs(t-dot(a,u)),w:all.length>1?badgeWidth(codeOf(all))*size+4:w})
           }
           if(to-from>2000){arc+=span;continue}
           if(from<=to)for(let k=from;k<=to;k++)add(k,k*step,levelOf(k))
@@ -246,7 +281,7 @@ export function placeBadges(p:Project,v:Settings,d:Drawing,view:BadgeView,extra:
     }
     // Join a stack only on the same slot of a parallel corridor.
     const group=hits[0].group
-    if(Number.isNaN(c.k)||hits.some(b=>b.group!==group)||group.some(b=>b.r.id===c.r.id||b.k!==c.k||Math.abs(cross(b.u,c.u))>.01||Math.abs(cross(minus(b.pos,c.pos),c.u))>80))return
+    if(Number.isNaN(c.k)||hits.some(b=>b.group!==group)||group.some(b=>b.all.some(r=>c.all.includes(r))||b.k!==c.k||Math.abs(cross(b.u,c.u))>.01||Math.abs(cross(minus(b.pos,c.pos),c.u))>80))return
     const layout=stack(c,group)
     for(const q of layout){
       const box=rectOf(q.pos,q.w)
@@ -256,25 +291,26 @@ export function placeBadges(p:Project,v:Settings,d:Drawing,view:BadgeView,extra:
     return {members:group,layout}
   }
   function commit(c:Candidate,result:NonNullable<ReturnType<typeof attempt>>){
-    if(!result.members.length){placed.push({r:c.r,pos:c.pos,w:c.w,u:c.u,k:c.k,group:[]});placed.at(-1)!.group.push(placed.at(-1)!);return}
+    if(!result.members.length){placed.push({r:c.r,all:c.all,pos:c.pos,w:c.w,u:c.u,k:c.k,group:[]});placed.at(-1)!.group.push(placed.at(-1)!);return}
     const group=result.members
-    const badge:Badge={r:c.r,pos:c.pos,w:c.w,u:c.u,k:c.k,group}
+    const badge:Badge={r:c.r,all:c.all,pos:c.pos,w:c.w,u:c.u,k:c.k,group}
     group.push(badge);placed.push(badge)
     for(const q of result.layout)group.find(b=>b.r===q.r)!.pos=q.pos
   }
   const order=[...routes].sort((a,b)=>candidates.get(a.id)!.length-candidates.get(b.id)!.length||p.routes.indexOf(a)-p.routes.indexOf(b))
-  const tooClose=(c:Candidate,gap:number)=>placed.some(b=>b.r===c.r&&length(minus(b.pos,c.pos))<gap)
+  const tooClose=(c:Candidate,gap:number)=>placed.some(b=>b.all.includes(c.r)&&length(minus(b.pos,c.pos))<gap)
   // First, one badge for every route, near the middle of its line.
   for(const r of order){
+    if(placed.some(b=>b.all.includes(r)))continue
     const list=candidates.get(r.id)!,end=list.reduce((m,c)=>Math.max(m,c.arc),0)
     const ranked=[...list].sort((a,b)=>Math.round(Math.abs(a.arc-end/2)/spacing)-Math.round(Math.abs(b.arc-end/2)/spacing)||b.level-a.level||a.arc-b.arc)
     for(const c of ranked){const got=attempt(c,true);if(got){commit(c,got);break}}
   }
   // Then more along each line, wherever the gap since its last badge allows.
-  for(const r of order){
+  if(p.badgeEvery!=='one')for(const r of order){
     const ranked=[...candidates.get(r.id)!].sort((a,b)=>b.level-a.level||a.arc-b.arc)
     for(const c of ranked){
-      if(tooClose(c,spacing))continue
+      if(tooClose(c,apart))continue
       const got=attempt(c,true)
       if(got)commit(c,got)
     }
@@ -285,7 +321,7 @@ export function placeBadges(p:Project,v:Settings,d:Drawing,view:BadgeView,extra:
     shown=placed.filter(b=>inside(b.pos,box))
     // A route seen on screen without a badge there takes one in view, accepting a crowded spot if it must.
     for(const r of order){
-      if(shown.some(b=>b.r===r))continue
+      if(shown.some(b=>b.all.includes(r)))continue
       const centre=pt(box.x+box.w/2,box.y+box.h/2)
       const list=candidates.get(r.id)!.filter(c=>inside(c.pos,box)).sort((a,b)=>b.level-a.level||length(minus(a.pos,centre))-length(minus(b.pos,centre)))
       if(!list.length)continue
@@ -305,9 +341,9 @@ export function placeBadges(p:Project,v:Settings,d:Drawing,view:BadgeView,extra:
   }else{
     // A route with no badge at all takes the least crowded open slot.
     for(const r of order){
-      if(placed.some(b=>b.r===r))continue
+      if(placed.some(b=>b.all.includes(r)))continue
       for(const c of candidates.get(r.id)!){const got=attempt(c,true,true);if(got){commit(c,got);break}}
     }
   }
-  return shown.map(b=>({r:b.r,pos:b.pos}))
+  return shown.map(b=>({r:codeOf(b.all),pos:b.pos}))
 }

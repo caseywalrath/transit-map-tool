@@ -266,7 +266,9 @@ export function stylePicker(p:Project){
     }).join('')}</div>`
   }).join('')+'<p class="hint">Custom route colors are preserved. Fixed styles show them in the nearest color from their own palette.</p>'
 }
-const badgeSlider=(p:Project)=>slider('Badge size','badgeScale',p.badgeScale??100,150,60)+laneGapSlider(p)
+const badgeSlider=(p:Project)=>slider('Badge size','badgeScale',p.badgeScale??100,150,60)+
+  `<label>Badge frequency<select name="badgeEvery">${[['','Normal'],['fewer','Fewer'],['one','One per route']].map(([v,n])=>`<option value="${v}" ${(p.badgeEvery||'')===v?'selected':''}>${n}</option>`).join('')}</select></label>
+  <label class="setting badgeSwitch">Combine badges<input type="checkbox" class="switch" role="switch" name="badgeMerge" ${p.badgeMerge?'checked':''}></label>`+laneGapSlider(p)
 // Three steps; the readout names the step rather than a number.
 const laneGapSlider=(p:Project)=>{const n=p.laneGap??0
   return `<label>Space between routes<output id="laneGapOut">${laneGapNames[n]}</output><input type="range" name="laneGap" min="0" max="${laneGaps.length-1}" step="1" value="${n}" aria-valuetext="${laneGapNames[n]}"></label>`}

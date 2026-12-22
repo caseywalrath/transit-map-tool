@@ -135,7 +135,7 @@ function shapeDrag(s:ShapeTarget,t:Target,q:XY){
     if(shift.x||shift.y){camera.center=plus(camera.center,shift);moved()}
     Object.assign(s,next)
   }
-  const text=describe(turn)
+  const text=describe(turn,s.kind)
   if(text!==lastTurn){lastTurn=text;toast(text);navigator.vibrate?.(8)}
 }
 // A label on a stretch of line slides along it and switches sides as the pointer crosses the line.
@@ -217,7 +217,7 @@ export function installInput(){
     const unselectedBend=tool==='bend'&&target?.kind==='stop'&&!!stop(target.id)?.bend&&!selected
     // While drawing a route, the stop just placed can be dragged into place; any other drag pans the map.
     const last=tool==='line'&&e.button===0&&!space&&target?.kind==='stop'&&target.id===endStop()?.id?stop(target.id):undefined
-    // In a horizontal or vertical Route view a mouse drags any stop, or an arrow's badge, to shape the
+    // In a horizontal or vertical Route view a mouse drags any stop, or an arrow's or loop's badge, to shape the
     // diagram; a finger needs the item selected first, so that one finger still pans.
     const shaping=single()&&e.button===0&&!space&&target&&(e.pointerType==='mouse'||target.id===sel?.id)?shapeTarget(d,v,target):undefined
     // Dragging a selected route's end handle moves the end; a click still extends from it.

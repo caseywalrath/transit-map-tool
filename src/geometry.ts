@@ -30,7 +30,9 @@ export function nearest(p:XY,a:XY,b:XY){
 export {isLoop,path} from './branches.ts'
 // The line drawn for one leg of a route (its main line or a branch, see branches.ts), or for a connecting
 // route drawn into Route view. id is the leg id; route is the route it belongs to.
-export type DrawnLeg={id:string,r:Route,branch?:Branch,stops:string[],arrow?:boolean,connecting?:boolean}
+export type DrawnLeg={id:string,r:Route,branch?:Branch,stops:string[],arrow?:boolean,connecting?:boolean,
+  // The diagram nodes a connecting route's loop runs through between two stops, keyed "from|to".
+  via?:Map<string,string[]>}
 // An arrowhead at the end of a leg: the line runs from the end of its track to the tip.
 export type ArrowCap={id:string,from:XY,tip:XY,dir:XY,width:number}
 // How a stop's label sits in a horizontal or vertical diagram.
@@ -97,7 +99,7 @@ export function layout(p:Project,view:Settings){
       }
       if(prev){
         // A shaped diagram's stretch runs through its bends.
-        const corners=plan&&!tip?bendsBetween(plan,prevId,id).map(k=>plan.pos.get(k)!):[]
+        const corners=plan&&!tip?(leg.via?.get(prevId+'|'+id)||bendsBetween(plan,prevId,id)).map(k=>plan.pos.get(k)!):[]
         const pts=[prev,...(straight||tip?corners:elbow(prev,s)),raw].map(project)
         // Stations and arrow tips stay put; bends and the corners between stops may snap.
         pieces.push({leg,index,route:r.id,pts,fixed:pts.map((_,j)=>!!leg.arrow||!!leg.connecting||j===0&&!prevBend||j===pts.length-1&&!s.bend)})
