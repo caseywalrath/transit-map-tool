@@ -6,7 +6,14 @@ type Item={kind:string,name:string,obj:Record<string,unknown>,at?:XY}
 function items(q:Project){
   const list=new Map<string,Item>()
   for(const r of q.routes)list.set(r.id,{kind:'route',name:r.name,obj:r})
-  for(const s of q.stops)list.set(s.id,{kind:s.bend?'bend':'stop',name:s.bend?'a bend':s.name,obj:s,at:s})
+  // The bend a pulled-out arrow sits on reads as the arrow.
+  const tips=new Map<string,string>()
+  for(const r of q.routes){
+    if(r.ends?.start==='arrow')tips.set(r.stops[0],r.name)
+    if(r.ends?.end==='arrow')tips.set(r.stops.at(-1)!,r.name)
+    for(const b of r.branches||[])if(b.end==='arrow')tips.set(b.stops.at(-1)!,branchName(q,b))
+  }
+  for(const s of q.stops)list.set(s.id,{kind:s.bend?'bend':'stop',name:!s.bend?s.name:tips.has(s.id)?'the arrow on '+tips.get(s.id):'a bend',obj:s,at:s})
   for(const n of q.notes)list.set(n.id,{kind:n.symbol?'landmark':'label',name:n.text||'a label',obj:n,at:n})
   for(const z of q.zones)list.set(z.id,{kind:'zone',name:z.name,obj:z,at:z.points.length?mean(z.points):undefined})
   for(const f of q.features)list.set(f.id,{kind:'shape',name:f.name,obj:f,at:f.points.length?mean(f.points):undefined})
@@ -42,6 +49,7 @@ export function describeChange(before:Project,after:Project):Change|undefined{
     if(v)changed.push({item,verb:v})
   }
   // Adding or deleting a stop also edits its routes; the stop is what the step is about.
+  if(added.length===1&&added[0].name.startsWith('the arrow on ')&&added[0].kind==='bend')return {label:'Extended '+added[0].name,at:added[0].at}
   if(added.length)return {label:added.length===1?'Added '+added[0].name:'Added '+count(added.length,added),at:added[0].at}
   if(removed.length)return {label:removed.length===1?'Deleted '+removed[0].name:'Deleted '+count(removed.length,removed),at:removed[0].at}
   const branched=branchChange(before,after)

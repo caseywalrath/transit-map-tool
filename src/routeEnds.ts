@@ -2,7 +2,7 @@
 // it an end stop of its own. Only the route's own stop lists change; a stop other routes still use stays
 // where it is, and a stop nothing uses any more is deleted.
 import {type Project,type Route,type XY,type Stop,stopAt,removeStop,forgetInView,setService,dropTransfers,pt,plus,minus,scale,unit,length} from './model.ts'
-import {branchOrder,isLoop} from './branches.ts'
+import {branchOrder,isLoop,capOf} from './branches.ts'
 
 // One end of a route: the main line's start or end, or a branch's end.
 export type EndRef={route:string,end:'start'|'end',branch?:string}
@@ -102,11 +102,26 @@ export function moveEnd(p:Project,ref:EndRef,target:EndTarget):string{
   }
   const own=p.stops.find(s=>s.id===end)
   if(own&&uses(p,end)===1){Object.assign(own,pt(target.at.x,target.at.y));return ''}
-  const s:Stop=stopAt(target.at,target.name||own?.name||'Stop')
+  const s:Stop=stopAt(target.at,own?.bend?'Bend':target.name||own?.name||'Stop')
+  if(own?.bend)s.bend=true
   p.stops.push(s)
   list[at]=s.id
   release(p,r,[end])
   return ''
+}
+// Whether the end is an arrow, and so may run on past its last stop.
+export function arrowEnd(p:Project,ref:EndRef){
+  const r=p.routes.find(k=>k.id===ref.route)
+  return !!r&&capOf(r,ref.end,r.branches?.find(b=>b.id===ref.branch))==='arrow'
+}
+// Runs an arrow on from its end stop to a point: the line gains a bend there, which the arrowhead sits on.
+export function pullArrow(p:Project,ref:EndRef,at:XY){
+  const r=p.routes.find(k=>k.id===ref.route),line=r&&lineOf(r,ref)
+  if(!line?.list.length||!arrowEnd(p,ref))return false
+  const s:Stop={...stopAt(pt(at.x,at.y),'Bend'),bend:true}
+  p.stops.push(s)
+  if(ref.end==='start')line.list.unshift(s.id);else line.list.push(s.id)
+  return true
 }
 // Whether the end's stop is shared: with another route, or with this route elsewhere.
 export function shared(p:Project,ref:EndRef){
