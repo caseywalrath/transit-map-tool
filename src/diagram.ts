@@ -309,13 +309,14 @@ function connectingArrows(p:Project,v:Settings,routes:Route[],all:Map<string,Sto
       return length(u)>p.grid&&u.x*w.x+u.y*w.y>0&&Math.abs(u.x*w.y-u.y*w.x)/l<=p.grid
     })))
   }
+  // A connecting route passes a stop hidden here as if it weren't on the line.
   for(const id of v.arrows){
     const k=p.routes.find(r=>r.id===id)
     if(!k||inSet.has(id)||!k.visible||!runsOn(k,v.serviceDay))continue
     const lanes:string[][]=[]
     const done=new Set<string>()
     for(const j of journeys(k,v.serviceDay)){
-      const list=j.stops.filter(s=>{const q=all.get(s);return !!q&&!q.bend&&serves(k,q)})
+      const list=j.stops.filter(s=>{const q=all.get(s);return !!q&&!q.bend&&serves(k,q)&&!v.hiddenStops?.includes(s)})
       list.forEach((sid,i)=>{
         const node=nodeOf.get(sid)
         if(!node)return
@@ -432,7 +433,7 @@ export function drawnArrows(p:Project,v:Settings,routes:Route[],all:Map<string,S
     if(!k||inSet.has(id)||!k.visible||!runsOn(k,v.serviceDay))continue
     let lane=0
     for(const l of routeLegs(k)){
-      const list=l.stops.filter(s=>{const q=all.get(s);return !!q&&!q.bend&&serves(k,q)})
+      const list=l.stops.filter(s=>{const q=all.get(s);return !!q&&!q.bend&&serves(k,q)&&!v.hiddenStops?.includes(s)})
       let run:string[]=[]
       const flush=()=>{if(run.length>1)legs.push({id:k.id+'#'+lane++,r:k,stops:run,connecting:true});run=[]}
       list.forEach((sid,i)=>{

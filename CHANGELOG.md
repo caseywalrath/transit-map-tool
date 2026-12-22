@@ -80,11 +80,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- Hiding a stop in Route view no longer breaks a connecting route's line there into two arrows.
 - In Moderne, Wien, Flux, Solstice, Chiba, Hallows and Doodle, a line's edging, halo or pad no longer covers part of the line beside it in a shared corridor: edgings are drawn under all the lines, so every lane shows at its full width.
 - A project with a branch turned past 90° in Route view was rejected when reopened or imported; saved turns may now reach 135°.
 - Moving vehicles no longer speed up while a route is being adjusted; a redraw used to advance their clock.
 - On a touch screen, tapping a button or menu item no longer flashes gray before it acts: the browser's tap highlight is off and hover highlights apply only where a pointer can hover.
-- Route badge and marker text stays readable on light route colors: white while it keeps at least 3:1 contrast (the WCAG minimum for bold text), dark otherwise. Amber, green and cyan badges now take dark text on the map, in exports and in the interface.
+- Route badge and marker text stays readable on light route colors: white unless the color is too light for it (below 2.4:1 contrast), dark otherwise. Amber and cyan badges now take dark text, while green, orange and pink keep white, on the map, in exports and in the interface.
 - A click in the sidebar in the first moments after the page loads is no longer ignored.
 
 ## [0.1.0]

@@ -151,12 +151,13 @@ export const luminance = (color:string)=>{
   const [r,g,b]=[1,3,5].map(i=>{const c=parseInt(color.slice(i,i+2),16)/255;return c<=.03928?c/12.92:((c+.055)/1.055)**2.4})
   return .2126*r+.7152*g+.0722*b
 }
-// Text on a route or marker color: white while it keeps at least 3:1 contrast, the WCAG minimum for
-// bold text (badge codes are bold), otherwise dark. Picking the higher contrast outright would put
-// dark text on reds and oranges, where white reads better than the formula suggests.
+// The least contrast white text may have on a route or marker color. It is below WCAG's 3:1 for bold
+// text on purpose, so mid-tone greens, oranges and pinks keep white, as transit signs do.
+export const WHITE_TEXT=2.4
+// Text on a route or marker color: white unless the color is too light for it, such as amber, then dark.
 export const textColor = (color:string)=>{
   const l=luminance(color)
-  return Number.isNaN(l)||1.05/(l+.05)>=3?'#fff':'#182134'
+  return Number.isNaN(l)||1.05/(l+.05)>=WHITE_TEXT?'#fff':'#182134'
 }
 export function sample():Project {
   const p=blank('Harbor City')

@@ -264,3 +264,13 @@ test('an arrow back along its line runs beside it, by itself and when dragged th
   bend.x=200;bend.y=60
   assert.notEqual(see().a.dir,(a.base+4)%8)
 })
+test('hiding a stop in Route view keeps a connecting route whole past it',()=>{
+  const p=forked(),r=p.r,k=newRoute(1)
+  k.stops=[p.ids.a,p.ids.b,p.ids.c];p.p.routes.push(k)
+  for(const kind of ['horizontal','drawn'] as const){
+    updateRouteView(p.p,routeView(p.p,r.id,kind),{layout:kind,arrows:[k.id],hiddenStops:[p.ids.b]})
+    const d=layout(p.p,routeView(p.p,r.id,kind))
+    assert.equal(d.legs.filter(l=>l.r.id===k.id&&l.arrow).length,0,kind)
+    assert.equal(d.legs.filter(l=>l.r.id===k.id).length,1,kind)
+  }
+})

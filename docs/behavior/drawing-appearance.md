@@ -33,4 +33,4 @@ Route badges sit on their own lines and are placed automatically each time the m
 
 The Route badges switch under Map options → Display hides them for the whole map, and Show badges on map in Route settings or the route's context menu hides them for one route. Badge size under Customize style scales them.
 
-Route badges, landmark markers and color swatches draw their text in white while white keeps at least 3:1 contrast with the color (the WCAG minimum for bold text), and in dark ink otherwise (`textColor` in `src/model.ts`). Amber, green and cyan routes take dark text; reds, blues, violets and dark colors keep white.
+Route badges, landmark markers and color swatches draw their text in white unless the color is too light for it: below 2.4:1 contrast (`WHITE_TEXT`) they use dark ink (`textColor` in `src/model.ts`). Amber, yellow and cyan routes take dark text; greens, oranges, pinks, reds, blues, violets and dark colors keep white. The limit is below the WCAG minimum for bold text (3:1), so a map that must meet it needs darker greens, oranges and pinks.
