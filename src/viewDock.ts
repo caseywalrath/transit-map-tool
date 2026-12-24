@@ -17,7 +17,8 @@ function viewControls(id:string){
     setting('dots','grid','Show',p.dots)+setting('snap','magnet','Snap',p.snap)+setting('angles','angles','Draw lines at 45°',!!p.angles)
 }
 // Keep the lower-right controls mounted during redraws so a drag keeps its pointer and focus.
-$('bottom').innerHTML=`<div id="viewDock" class="float">
+$('bottom').innerHTML=`<button id="explore" class="float" aria-haspopup="dialog">${icon('box')}Explore 3D</button>
+  <div id="viewDock" class="float">
     <button id="viewButton" class="view-btn" data-act="view" aria-label="Grid" aria-controls="viewPanel" aria-expanded="false">
       ${icon('sliders',17)}<span>Grid</span>${icon('up',15)}
     </button>

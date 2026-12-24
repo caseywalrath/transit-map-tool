@@ -1,4 +1,5 @@
 import {
+  Box,Plane,TrainFront,Pause,Play,Orbit,View,
   Lock,LockOpen,Anchor,ChevronUp,ArrowLeftRight,Moon,MousePointer2,Palette,Route as Line,Type,Pentagon,Eraser,Undo2,Redo2,Cloud as CloudCheck,CloudOff,
   Save,Download,ChevronDown,ChevronRight,Plus,Minus,Maximize,Eye,EyeOff,Ellipsis,BusFront,
   Map,Magnet,Settings2,HelpCircle,X,Check,Trash2,Copy,Pencil,
@@ -21,7 +22,7 @@ import {branchOrder,branchName} from './branches.ts'
 import {arrowCandidates} from './diagram.ts'
 const icons={locked:Lock,unlocked:LockOpen,up:ChevronUp,reverse:ArrowLeftRight,moon:Moon,pointer:MousePointer2,styles:Palette,landmark:MapPin,line:Line,stop:Circle,text:Type,zone:Pentagon,erase:Eraser,undo:Undo2,redo:Redo2,
   saved:CloudCheck,unsaved:CloudOff,save:Save,download:Download,down:ChevronDown,right:ChevronRight,add:Plus,minus:Minus,fit:Maximize,eye:Eye,hide:EyeOff,more:Ellipsis,
-  Bus:BusFront,
+  Bus:BusFront,box:Box,fly:Plane,train:TrainFront,pause:Pause,play:Play,orbit:Orbit,cab:View,
   map:Map,magnet:Magnet,settings:Settings2,help:HelpCircle,close:X,check:Check,trash:Trash2,copy:Copy,edit:Pencil,new:FilePlus2,
   folder:FolderOpen,upload:Upload,json:FileJson,keyboard:Keyboard,sidebar:PanelLeft,waypoints:Waypoints,forward:MoveRight,
   backward:MoveLeft,arrow:ArrowRight,layers:Layers,reset:RotateCcw,harbor:Anchor,grid:Grip,dashed:SquareDashed,network:Network,

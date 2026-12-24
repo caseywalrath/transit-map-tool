@@ -28,6 +28,7 @@ import {backToList,closeEditor,editRoute,editStop,editable,edit,swapPanel,editFe
 import {baseSettings,toggleLegend,legendSettings} from './panels.ts'
 import {selectionSummary,multiOverlay} from './multiSelect.ts'
 import {syncGrid} from './viewDock.ts'
+import {explore} from './diorama.ts'
 import {labelHandle,installInput,installInsetDrag} from './input.ts'
 import {installActions,installProjectName} from './actions.ts'
 import {bind} from './hooks.ts'
@@ -154,6 +155,7 @@ installStreetAdjust()
 installSimplify()
 installActions()
 installInput()
+$('explore').onclick=()=>explore(p,v.serviceDay)
 window.addEventListener('pagehide',save)
 let tileFailed=false
 svg.addEventListener('error',e=>{
